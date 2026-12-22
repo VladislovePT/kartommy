@@ -93,11 +93,13 @@ class RaceBoxParser {
         i++;
         continue;
       }
-      messages.add(RaceBoxMessage(
-        data[i + 2],
-        data[i + 3],
-        Uint8List.sublistView(data, i + 6, end - 2),
-      ));
+      messages.add(
+        RaceBoxMessage(
+          data[i + 2],
+          data[i + 3],
+          Uint8List.sublistView(data, i + 6, end - 2),
+        ),
+      );
       i = end;
     }
     _buffer = Uint8List.fromList(Uint8List.sublistView(data, i));
@@ -112,9 +114,14 @@ Sample decodeLiveData(Uint8List payload) {
   }
   final d = ByteData.sublistView(payload);
   const le = Endian.little;
-  final time = DateTime.utc(d.getUint16(4, le), payload[6], payload[7],
-          payload[8], payload[9], payload[10])
-      .microsecondsSinceEpoch;
+  final time = DateTime.utc(
+    d.getUint16(4, le),
+    payload[6],
+    payload[7],
+    payload[8],
+    payload[9],
+    payload[10],
+  ).microsecondsSinceEpoch;
   final validity = payload[11];
   return Sample(
     // The nanosecond field is signed and corrects the whole second.

@@ -28,8 +28,13 @@ class FakeDevice implements KartDevice {
   void drive(int fromSecond, int toSecond) {
     final data = BytesBuilder();
     for (var i = fromSecond * 25; i < toSecond * 25; i++) {
-      data.add(RaceBoxProtocol.frame(
-          0xFF, 0x01, encodeLiveData(_sim.sampleAt(i / 25))));
+      data.add(
+        RaceBoxProtocol.frame(
+          0xFF,
+          0x01,
+          encodeLiveData(_sim.sampleAt(i / 25)),
+        ),
+      );
     }
     final all = data.takeBytes();
     for (var i = 0; i < all.length; i += 61) {

@@ -25,21 +25,25 @@ void main() {
   late FakeDevice kart;
 
   setUpAll(() async {
-    if (!screenshots) return;
+    // Real fonts: the standard test font is far wider than a phone's.
     final fonts = Directory(
-        '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts');
+      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts',
+    );
     Future<void> load(String family, List<String> files) async {
       final loader = FontLoader(family);
       for (final f in files) {
-        loader.addFont(File('${fonts.path}/$f')
-            .readAsBytes()
-            .then(ByteData.sublistView));
+        loader.addFont(
+          File('${fonts.path}/$f').readAsBytes().then(ByteData.sublistView),
+        );
       }
       await loader.load();
     }
 
-    await load('Roboto',
-        ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf']);
+    await load('Roboto', [
+      'Roboto-Regular.ttf',
+      'Roboto-Medium.ttf',
+      'Roboto-Bold.ttf',
+    ]);
     await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
   });
 
@@ -48,11 +52,11 @@ void main() {
     app = AppController(Store(dir));
     kart = FakeDevice();
     // The map asks for a folder to keep its pictures in.
-    TestWidgetsFlutterBinding.ensureInitialized()
-        .defaultBinaryMessenger
+    TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger
         .setMockMethodCallHandler(
-            const MethodChannel('plugins.flutter.io/path_provider'),
-            (_) async => dir.path);
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => dir.path,
+        );
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
@@ -65,7 +69,9 @@ void main() {
   Future<void> shot(WidgetTester tester, String name) async {
     if (screenshots) {
       await expectLater(
-          find.byType(MaterialApp).first, matchesGoldenFile('shots/$name.png'));
+        find.byType(MaterialApp).first,
+        matchesGoldenFile('shots/$name.png'),
+      );
     }
   }
 
@@ -85,11 +91,17 @@ void main() {
     expect(again.sessions.single.bestLapUs, info.bestLapUs);
     expect(again.tracks.single.name, 'Demo circuit');
     final replay = LapTimer.replay(
-        info.track!, await again.store.loadSamples(info.id));
-    expect([for (final l in replay.laps) l.sectorsUs],
-        [for (final l in live) l.sectorsUs]);
-    expect([for (final l in replay.laps) l.durationUs],
-        [for (final l in live) l.durationUs]);
+      info.track!,
+      await again.store.loadSamples(info.id),
+    );
+    expect(
+      [for (final l in replay.laps) l.sectorsUs],
+      [for (final l in live) l.sectorsUs],
+    );
+    expect(
+      [for (final l in replay.laps) l.durationUs],
+      [for (final l in live) l.durationUs],
+    );
   });
 
   test('a session cut off mid-message still opens', () async {
@@ -168,14 +180,18 @@ void main() {
 
     late SessionInfo info;
     await tester.runAsync(() async => info = (await app.stopSession())!);
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(
+      MaterialApp(
         key: UniqueKey(),
         theme: Theme.of(tester.element(find.byType(Scaffold).first)),
-        home: SessionScreen(app, info)));
+        home: SessionScreen(app, info),
+      ),
+    );
     // Reading the recording takes a few rounds of real file access.
     for (var i = 0; i < 10; i++) {
       await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
       await tester.pump();
     }
     expect(find.text('Best lap'), findsOneWidget);
@@ -209,6 +225,8 @@ void main() {
     await tester.pump();
     expect(find.text('Direction'), findsOneWidget);
     await shot(tester, 'track_small');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 560);
+    await tester.pump();
     await tester.enterText(find.byType(TextField), 'Home track');
     await tester.runAsync(() async {
       await tester.tap(find.text('Save'));

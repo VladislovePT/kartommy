@@ -55,7 +55,7 @@ class KartSimulator {
     final leadIn = _leadIn * lapSeconds.first;
     if (t < leadIn) return t / lapSeconds.first - _leadIn;
     var rest = t - leadIn;
-    for (var lap = 0;; lap++) {
+    for (var lap = 0; ; lap++) {
       final d = lapSeconds[lap % lapSeconds.length];
       if (rest < d) return lap + rest / d;
       rest -= d;
@@ -69,15 +69,21 @@ class KartSimulator {
     final p = _positionAt(t), a = _positionAt(t - h), b = _positionAt(t + h);
     final v = Point((b.x - a.x) / (2 * h), (b.y - a.y) / (2 * h));
     final acc = Point(
-        (b.x - 2 * p.x + a.x) / (h * h), (b.y - 2 * p.y + a.y) / (h * h));
+      (b.x - 2 * p.x + a.x) / (h * h),
+      (b.y - 2 * p.y + a.y) / (h * h),
+    );
     final speed = v.magnitude;
     double noise() => noiseMetres == 0
         ? 0
         : noiseMetres *
-            sqrt(-2 * log(1 - _random.nextDouble())) *
-            cos(2 * pi * _random.nextDouble());
-    final (lat, lon) =
-        fromMetres(p.x + noise(), p.y + noise(), originLat, originLon);
+              sqrt(-2 * log(1 - _random.nextDouble())) *
+              cos(2 * pi * _random.nextDouble());
+    final (lat, lon) = fromMetres(
+      p.x + noise(),
+      p.y + noise(),
+      originLat,
+      originLon,
+    );
     double g(double x) => (x / 9.81).clamp(-3.0, 3.0);
     return Sample(
       timeUs: startUs + (t * 1e6).round(),

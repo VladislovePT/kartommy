@@ -51,8 +51,10 @@ class RaceBoxDevice implements KartDevice {
       link.value = LinkState.disconnected;
       _scheduleRetry();
     });
-    _values = UniversalBle.characteristicValueStream(id, RaceBoxProtocol.txUuid)
-        .listen(_bytes.add);
+    _values = UniversalBle.characteristicValueStream(
+      id,
+      RaceBoxProtocol.txUuid,
+    ).listen(_bytes.add);
     _attempt();
   }
 
@@ -67,10 +69,13 @@ class RaceBoxDevice implements KartDevice {
     link.value = LinkState.connecting;
     try {
       await UniversalBle.requestPermissions();
-      await UniversalBle.connect(id,
-          timeout: const Duration(seconds: 15),
-          platformConfig: ConnectionPlatformConfig(
-              android: AndroidConnectionOptions(closeGattOnDetach: true)));
+      await UniversalBle.connect(
+        id,
+        timeout: const Duration(seconds: 15),
+        platformConfig: ConnectionPlatformConfig(
+          android: AndroidConnectionOptions(closeGattOnDetach: true),
+        ),
+      );
       await UniversalBle.discoverServices(id);
       // Both only speed the link up, and not every phone supports them.
       try {
@@ -81,13 +86,18 @@ class RaceBoxDevice implements KartDevice {
       if (defaultTargetPlatform == TargetPlatform.android) {
         try {
           await UniversalBle.requestConnectionPriority(
-              id, BleConnectionPriority.highPerformance);
+            id,
+            BleConnectionPriority.highPerformance,
+          );
         } catch (e) {
           debugPrint('Connection priority failed: $e');
         }
       }
       await UniversalBle.subscribeNotifications(
-          id, RaceBoxProtocol.serviceUuid, RaceBoxProtocol.txUuid);
+        id,
+        RaceBoxProtocol.serviceUuid,
+        RaceBoxProtocol.txUuid,
+      );
       if (_open) link.value = LinkState.connected;
     } catch (e) {
       debugPrint('Connecting to $name failed: $e');
@@ -148,14 +158,20 @@ class SimulatedDevice implements KartDevice {
   void open() {
     if (_timer != null) return;
     final sim = KartSimulator(
-        startUs: DateTime.now().toUtc().microsecondsSinceEpoch,
-        noiseMetres: 0.03);
+      startUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+      noiseMetres: 0.03,
+    );
     link.value = LinkState.connected;
     _clock.start();
     _timer = Timer.periodic(const Duration(milliseconds: 20), (_) {
       while (_sent * 40 <= _clock.elapsedMilliseconds) {
-        _bytes.add(RaceBoxProtocol.frame(
-            0xFF, 0x01, encodeLiveData(sim.sampleAt(_sent * 0.04))));
+        _bytes.add(
+          RaceBoxProtocol.frame(
+            0xFF,
+            0x01,
+            encodeLiveData(sim.sampleAt(_sent * 0.04)),
+          ),
+        );
         _sent++;
       }
     });

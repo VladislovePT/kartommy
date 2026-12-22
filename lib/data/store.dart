@@ -29,33 +29,33 @@ class SessionInfo {
   final int? bestLapUs;
 
   SessionInfo withLaps(Track? track, LapTimer? timer) => SessionInfo(
-        id: id,
-        startedAt: startedAt,
-        deviceName: deviceName,
-        track: track,
-        lapCount: timer?.laps.length ?? 0,
-        bestLapUs: timer?.best?.durationUs,
-      );
+    id: id,
+    startedAt: startedAt,
+    deviceName: deviceName,
+    track: track,
+    lapCount: timer?.laps.length ?? 0,
+    bestLapUs: timer?.best?.durationUs,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'startedAt': startedAt.toUtc().toIso8601String(),
-        'device': deviceName,
-        'track': track?.toJson(),
-        'laps': lapCount,
-        'bestUs': bestLapUs,
-      };
+    'id': id,
+    'startedAt': startedAt.toUtc().toIso8601String(),
+    'device': deviceName,
+    'track': track?.toJson(),
+    'laps': lapCount,
+    'bestUs': bestLapUs,
+  };
 
   factory SessionInfo.fromJson(Map<String, dynamic> j) => SessionInfo(
-        id: j['id'] as String,
-        startedAt: DateTime.parse(j['startedAt'] as String),
-        deviceName: j['device'] as String,
-        track: j['track'] == null
-            ? null
-            : Track.fromJson(j['track'] as Map<String, dynamic>),
-        lapCount: j['laps'] as int,
-        bestLapUs: j['bestUs'] as int?,
-      );
+    id: j['id'] as String,
+    startedAt: DateTime.parse(j['startedAt'] as String),
+    deviceName: j['device'] as String,
+    track: j['track'] == null
+        ? null
+        : Track.fromJson(j['track'] as Map<String, dynamic>),
+    lapCount: j['laps'] as int,
+    bestLapUs: j['bestUs'] as int?,
+  );
 }
 
 /// Files under one folder:
@@ -100,10 +100,9 @@ class Store {
   Future<void> saveTracks(List<Track> tracks) =>
       _write(_tracks, [for (final t in tracks) t.toJson()]);
 
-  Future<Map<String, dynamic>> loadSettings() async =>
-      await _settings.exists()
-          ? jsonDecode(await _settings.readAsString()) as Map<String, dynamic>
-          : {};
+  Future<Map<String, dynamic>> loadSettings() async => await _settings.exists()
+      ? jsonDecode(await _settings.readAsString()) as Map<String, dynamic>
+      : {};
 
   Future<void> saveSettings(Map<String, dynamic> s) => _write(_settings, s);
 
@@ -114,8 +113,11 @@ class Store {
     await for (final dir in _sessions.list()) {
       final file = File('${dir.path}/session.json');
       try {
-        result.add(SessionInfo.fromJson(
-            jsonDecode(await file.readAsString()) as Map<String, dynamic>));
+        result.add(
+          SessionInfo.fromJson(
+            jsonDecode(await file.readAsString()) as Map<String, dynamic>,
+          ),
+        );
       } catch (_) {
         continue;
       }
@@ -126,14 +128,14 @@ class Store {
   Future<void> saveSession(SessionInfo s) =>
       _write(File('${_session(s.id).path}/session.json'), s.toJson());
 
-  Future<void> deleteSession(String id) =>
-      _session(id).delete(recursive: true);
+  Future<void> deleteSession(String id) => _session(id).delete(recursive: true);
 
   Future<SessionRecorder> record(SessionInfo info) async {
     await saveSession(info);
     return SessionRecorder._(
-        await File('${_session(info.id).path}/data.rbx')
-            .open(mode: FileMode.append));
+      await File('${_session(info.id).path}/data.rbx')
+          .open(mode: FileMode.append),
+    );
   }
 
   Future<List<Sample>> loadSamples(String id) async {

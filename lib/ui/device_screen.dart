@@ -42,13 +42,14 @@ class _DeviceScreenState extends State<DeviceScreen> {
       final state = await UniversalBle.getBluetoothAvailabilityState();
       if (!mounted) return;
       if (state != AvailabilityState.poweredOn) {
-        setState(() => _problem = switch (state) {
-              AvailabilityState.unauthorized =>
-                'Allow Bluetooth for KarTommy in your phone\'s settings, then come back.',
-              AvailabilityState.unsupported =>
-                'This phone has no Bluetooth Low Energy.',
-              _ => 'Turn Bluetooth on to find your RaceBox.',
-            });
+        setState(
+          () => _problem = switch (state) {
+            AvailabilityState.unauthorized => 'Allow Bluetooth for KarTommy in your phone\'s settings, then come back.',
+            AvailabilityState.unsupported =>
+              'This phone has no Bluetooth Low Energy.',
+            _ => 'Turn Bluetooth on to find your RaceBox.',
+          },
+        );
         return;
       }
       setState(() => _problem = null);
@@ -78,56 +79,66 @@ class _DeviceScreenState extends State<DeviceScreen> {
     final current = widget.app.device;
     return Scaffold(
       appBar: AppBar(title: const Text('Connect')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        if (current != null) ...[
-          Card(
-            child: ListTile(
-              title: Text(current.name),
-              subtitle: const Text('Current device'),
-              trailing: TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  widget.app.disconnect();
-                },
-                child: const Text('Disconnect'),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-        ],
-        if (_problem != null)
-          Text(_problem!, style: const TextStyle(color: Kt.slow))
-        else if (_found.isEmpty)
-          const Row(children: [
-            SizedBox.square(
-                dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-            SizedBox(width: 12),
-            Expanded(
-                child: Text('Searching. Switch your RaceBox on and close other '
-                    'apps that use it.')),
-          ]),
-        for (final d in _found.values)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Card(
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (current != null) ...[
+            Card(
               child: ListTile(
-                leading: const Icon(Icons.bluetooth),
-                title: Text(d.name!),
-                subtitle: Text('Signal ${d.rssi ?? '?'} dBm'),
-                onTap: () =>
-                    _connect(RaceBoxDevice(id: d.deviceId, name: d.name!)),
+                title: Text(current.name),
+                subtitle: const Text('Current device'),
+                trailing: TextButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    widget.app.disconnect();
+                  },
+                  child: const Text('Disconnect'),
+                ),
               ),
             ),
+            const SizedBox(height: 24),
+          ],
+          if (_problem != null)
+            Text(_problem!, style: const TextStyle(color: Kt.slow))
+          else if (_found.isEmpty)
+            const Row(
+              children: [
+                SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Searching. Switch your RaceBox on and close other '
+                    'apps that use it.',
+                  ),
+                ),
+              ],
+            ),
+          for (final d in _found.values)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Card(
+                child: ListTile(
+                  leading: const Icon(Icons.bluetooth),
+                  title: Text(d.name!),
+                  subtitle: Text('Signal ${d.rssi ?? '?'} dBm'),
+                  onTap: () =>
+                      _connect(RaceBoxDevice(id: d.deviceId, name: d.name!)),
+                ),
+              ),
+            ),
+          const SizedBox(height: 32),
+          const Text('No RaceBox with you?', style: Kt.label),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _connect(SimulatedDevice()),
+            icon: const Icon(Icons.play_circle_outline),
+            label: const Text('Try the simulated kart'),
           ),
-        const SizedBox(height: 32),
-        const Text('No RaceBox with you?', style: Kt.label),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () => _connect(SimulatedDevice()),
-          icon: const Icon(Icons.play_circle_outline),
-          label: const Text('Try the simulated kart'),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }

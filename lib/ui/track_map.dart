@@ -39,33 +39,36 @@ class _TrackMapState extends State<TrackMap> {
   bool _satellite = true;
 
   static List<LatLng> _points(List<Sample> samples) => [
-        for (final s in samples)
-          if (s.positionValid) LatLng(s.latitude, s.longitude),
-      ];
+    for (final s in samples)
+      if (s.positionValid) LatLng(s.latitude, s.longitude),
+  ];
 
   static List<Polyline> _gate(Gate g, Color color) {
     final ends = [for (final (lat, lon) in g.ends) LatLng(lat, lon)];
     final (tipLat, tipLon) = _ahead(g, g.width * 0.6);
     return [
       Polyline(
-          points: ends,
-          color: color,
-          strokeWidth: 5,
-          borderColor: Colors.black,
-          borderStrokeWidth: 1.5),
+        points: ends,
+        color: color,
+        strokeWidth: 5,
+        borderColor: Colors.black,
+        borderStrokeWidth: 1.5,
+      ),
       Polyline(
-          points: [LatLng(g.latitude, g.longitude), LatLng(tipLat, tipLon)],
-          color: color,
-          strokeWidth: 2.5,
-          borderColor: Colors.black,
-          borderStrokeWidth: 1),
+        points: [LatLng(g.latitude, g.longitude), LatLng(tipLat, tipLon)],
+        color: color,
+        strokeWidth: 2.5,
+        borderColor: Colors.black,
+        borderStrokeWidth: 1,
+      ),
     ];
   }
 
   static (double, double) _ahead(Gate g, double metres) {
     // The right-hand end of a gate turned 90° left points straight ahead.
-    final (lat, lon) =
-        g.copyWith(heading: g.heading - 90, width: metres * 2).ends[1];
+    final (lat, lon) = g
+        .copyWith(heading: g.heading - 90, width: metres * 2)
+        .ends[1];
     return (lat, lon);
   }
 
@@ -73,77 +76,91 @@ class _TrackMapState extends State<TrackMap> {
   Widget build(BuildContext context) {
     final trace = _points(widget.trace);
     final highlight = _points(widget.highlight);
-    return Stack(children: [
-      FlutterMap(
-        mapController: widget.controller,
-        options: MapOptions(
-          initialCenter: widget.center,
-          initialZoom: widget.zoom,
-          initialCameraFit: widget.fitTrace && trace.length > 1
-              ? CameraFit.coordinates(
-                  coordinates: trace,
-                  padding: const EdgeInsets.all(32),
-                  maxZoom: 19)
-              : null,
-          maxZoom: 21,
-          backgroundColor: Kt.panel,
-        ),
-        children: [
-          TileLayer(
-            key: ValueKey(_satellite),
-            urlTemplate: _satellite
-                ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-                : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            maxNativeZoom: _satellite ? 18 : 19,
-            userAgentPackageName: 'pt.kartommy.kartommy',
+    return Stack(
+      children: [
+        FlutterMap(
+          mapController: widget.controller,
+          options: MapOptions(
+            initialCenter: widget.center,
+            initialZoom: widget.zoom,
+            initialCameraFit: widget.fitTrace && trace.length > 1
+                ? CameraFit.coordinates(
+                    coordinates: trace,
+                    padding: const EdgeInsets.all(32),
+                    maxZoom: 19,
+                  )
+                : null,
+            maxZoom: 21,
+            backgroundColor: Kt.panel,
           ),
-          if (trace.length > 1)
-            PolylineLayer(polylines: [
-              Polyline(
-                  points: trace,
-                  color: Colors.white.withValues(alpha: 0.75),
-                  strokeWidth: 2),
-            ]),
-          if (highlight.length > 1)
-            PolylineLayer(polylines: [
-              Polyline(points: highlight, color: Kt.best, strokeWidth: 3.5),
-            ]),
-          PolylineLayer(polylines: [
-            for (final s in widget.sectors) ..._gate(s, Kt.slow),
-            if (widget.finish != null) ..._gate(widget.finish!, Kt.good),
-          ]),
-          if (widget.kart case final k? when k.positionValid)
-            CircleLayer(circles: [
-              CircleMarker(
-                  point: LatLng(k.latitude, k.longitude),
-                  radius: 7,
-                  color: Kt.danger,
-                  borderColor: Colors.white,
-                  borderStrokeWidth: 2),
-            ]),
-          Align(
-            alignment: Alignment.bottomRight,
-            child: Container(
-              color: Kt.background.withValues(alpha: 0.7),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              child: Text(
+          children: [
+            TileLayer(
+              key: ValueKey(_satellite),
+              urlTemplate: _satellite
+                  ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+                  : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              maxNativeZoom: _satellite ? 18 : 19,
+              userAgentPackageName: 'pt.kartommy.kartommy',
+            ),
+            if (trace.length > 1)
+              PolylineLayer(
+                polylines: [
+                  Polyline(
+                    points: trace,
+                    color: Colors.white.withValues(alpha: 0.75),
+                    strokeWidth: 2,
+                  ),
+                ],
+              ),
+            if (highlight.length > 1)
+              PolylineLayer(
+                polylines: [
+                  Polyline(points: highlight, color: Kt.best, strokeWidth: 3.5),
+                ],
+              ),
+            PolylineLayer(
+              polylines: [
+                for (final s in widget.sectors) ..._gate(s, Kt.slow),
+                if (widget.finish != null) ..._gate(widget.finish!, Kt.good),
+              ],
+            ),
+            if (widget.kart case final k? when k.positionValid)
+              CircleLayer(
+                circles: [
+                  CircleMarker(
+                    point: LatLng(k.latitude, k.longitude),
+                    radius: 7,
+                    color: Kt.danger,
+                    borderColor: Colors.white,
+                    borderStrokeWidth: 2,
+                  ),
+                ],
+              ),
+            Align(
+              alignment: Alignment.bottomRight,
+              child: Container(
+                color: Kt.background.withValues(alpha: 0.7),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Text(
                   _satellite
                       ? 'Esri, Maxar, Earthstar Geographics'
                       : '© OpenStreetMap contributors',
-                  style: const TextStyle(fontSize: 11, color: Kt.text)),
+                  style: const TextStyle(fontSize: 11, color: Kt.text),
+                ),
+              ),
             ),
-          ),
-        ],
-      ),
-      Positioned(
-        top: 8,
-        right: 8,
-        child: IconButton.filledTonal(
-          tooltip: _satellite ? 'Show street map' : 'Show satellite photo',
-          onPressed: () => setState(() => _satellite = !_satellite),
-          icon: Icon(_satellite ? Icons.map_outlined : Icons.satellite_alt),
+          ],
         ),
-      ),
-    ]);
+        Positioned(
+          top: 8,
+          right: 8,
+          child: IconButton.filledTonal(
+            tooltip: _satellite ? 'Show street map' : 'Show satellite photo',
+            onPressed: () => setState(() => _satellite = !_satellite),
+            icon: Icon(_satellite ? Icons.map_outlined : Icons.satellite_alt),
+          ),
+        ),
+      ],
+    );
   }
 }

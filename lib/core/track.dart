@@ -5,18 +5,24 @@ const _metresPerDegree = 111319.49;
 /// Position of a point in metres east and north of an origin. Accurate to well
 /// under a millimetre per metre over the size of a kart track.
 Point<double> toMetres(
-        double lat, double lon, double originLat, double originLon) =>
-    Point(
-      (lon - originLon) * _metresPerDegree * cos(originLat * pi / 180),
-      (lat - originLat) * _metresPerDegree,
-    );
+  double lat,
+  double lon,
+  double originLat,
+  double originLon,
+) => Point(
+  (lon - originLon) * _metresPerDegree * cos(originLat * pi / 180),
+  (lat - originLat) * _metresPerDegree,
+);
 
 (double lat, double lon) fromMetres(
-        double east, double north, double originLat, double originLon) =>
-    (
-      originLat + north / _metresPerDegree,
-      originLon + east / (_metresPerDegree * cos(originLat * pi / 180)),
-    );
+  double east,
+  double north,
+  double originLat,
+  double originLon,
+) => (
+  originLat + north / _metresPerDegree,
+  originLon + east / (_metresPerDegree * cos(originLat * pi / 180)),
+);
 
 /// A timing line across the track that counts only when crossed in the
 /// direction of [heading].
@@ -64,25 +70,25 @@ class Gate {
   }
 
   Gate copyWith({double? heading, double? width}) => Gate(
-        latitude: latitude,
-        longitude: longitude,
-        heading: heading ?? this.heading,
-        width: width ?? this.width,
-      );
+    latitude: latitude,
+    longitude: longitude,
+    heading: heading ?? this.heading,
+    width: width ?? this.width,
+  );
 
   Map<String, dynamic> toJson() => {
-        'lat': latitude,
-        'lon': longitude,
-        'heading': heading,
-        'width': width,
-      };
+    'lat': latitude,
+    'lon': longitude,
+    'heading': heading,
+    'width': width,
+  };
 
   factory Gate.fromJson(Map<String, dynamic> j) => Gate(
-        latitude: (j['lat'] as num).toDouble(),
-        longitude: (j['lon'] as num).toDouble(),
-        heading: (j['heading'] as num).toDouble(),
-        width: (j['width'] as num).toDouble(),
-      );
+    latitude: (j['lat'] as num).toDouble(),
+    longitude: (j['lon'] as num).toDouble(),
+    heading: (j['heading'] as num).toDouble(),
+    width: (j['width'] as num).toDouble(),
+  );
 }
 
 class Track {
@@ -101,19 +107,19 @@ class Track {
   final List<Gate> sectors;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'finish': finish.toJson(),
-        'sectors': [for (final s in sectors) s.toJson()],
-      };
+    'id': id,
+    'name': name,
+    'finish': finish.toJson(),
+    'sectors': [for (final s in sectors) s.toJson()],
+  };
 
   factory Track.fromJson(Map<String, dynamic> j) => Track(
-        id: j['id'] as String,
-        name: j['name'] as String,
-        finish: Gate.fromJson(j['finish'] as Map<String, dynamic>),
-        sectors: [
-          for (final s in j['sectors'] as List)
-            Gate.fromJson(s as Map<String, dynamic>),
-        ],
-      );
+    id: j['id'] as String,
+    name: j['name'] as String,
+    finish: Gate.fromJson(j['finish'] as Map<String, dynamic>),
+    sectors: [
+      for (final s in j['sectors'] as List)
+        Gate.fromJson(s as Map<String, dynamic>),
+    ],
+  );
 }

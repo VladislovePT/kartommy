@@ -17,12 +17,12 @@ abstract final class Kt {
   static const digits = [FontFeature.tabularFigures()];
 
   static TextStyle time(double size, {Color color = text}) => TextStyle(
-        fontSize: size,
-        height: 1.05,
-        color: color,
-        fontWeight: FontWeight.w700,
-        fontFeatures: digits,
-      );
+    fontSize: size,
+    height: 1.05,
+    color: color,
+    fontWeight: FontWeight.w700,
+    fontFeatures: digits,
+  );
 
   static const label = TextStyle(color: muted, fontSize: 14);
 }
@@ -42,13 +42,16 @@ ThemeData karTommyTheme() {
     colorScheme: scheme,
     scaffoldBackgroundColor: Kt.background,
     appBarTheme: const AppBarTheme(
-        backgroundColor: Kt.background, scrolledUnderElevation: 0),
+      backgroundColor: Kt.background,
+      scrolledUnderElevation: 0,
+    ),
     cardTheme: const CardThemeData(
       color: Kt.panel,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(14))),
+        borderRadius: BorderRadius.all(Radius.circular(14)),
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -57,6 +60,7 @@ ThemeData karTommyTheme() {
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48))),
+      style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48)),
+    ),
   );
 }

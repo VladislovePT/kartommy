@@ -58,7 +58,8 @@ class LapTimer {
   Lap? get best => bestOf(laps);
 
   /// The best lap before the last one, to compare the last one with.
-  Lap? get previousBest => laps.isEmpty ? null : bestOf(laps.take(laps.length - 1));
+  Lap? get previousBest =>
+      laps.isEmpty ? null : bestOf(laps.take(laps.length - 1));
 
   static Lap? bestOf(Iterable<Lap> laps) {
     Lap? best;
@@ -91,7 +92,11 @@ class LapTimer {
     final gap = sample.timeUs - prev.timeUs > maxGapUs;
     int? cross(Gate g) {
       final f = g.crossing(
-          prev.latitude, prev.longitude, sample.latitude, sample.longitude);
+        prev.latitude,
+        prev.longitude,
+        sample.latitude,
+        sample.longitude,
+      );
       return f == null
           ? null
           : prev.timeUs + ((sample.timeUs - prev.timeUs) * f).round();

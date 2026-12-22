@@ -13,7 +13,7 @@ import 'device/kart_device.dart';
 /// A session being recorded.
 class LiveSession {
   LiveSession(this.info, this.recorder)
-      : timer = info.track == null ? null : LapTimer(info.track!);
+    : timer = info.track == null ? null : LapTimer(info.track!);
 
   SessionInfo info;
   final SessionRecorder recorder;
@@ -63,12 +63,12 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _saveSettings() => store.saveSettings({
-        'track': _selected?.id,
-        if (device case final RaceBoxDevice d) ...{
-          'deviceId': d.id,
-          'deviceName': d.name,
-        },
-      });
+    'track': _selected?.id,
+    if (device case final RaceBoxDevice d) ...{
+      'deviceId': d.id,
+      'deviceName': d.name,
+    },
+  });
 
   Future<void> connect(KartDevice next) async {
     await _closeDevice();
@@ -132,10 +132,14 @@ class AppController extends ChangeNotifier {
         final wasRunning = session.timer?.running ?? false;
         final lap = session.timer?.add(sample);
         if (lap != null) {
-          session.info = session.info.withLaps(session.info.track, session.timer);
+          session.info = session.info.withLaps(
+            session.info.track,
+            session.timer,
+          );
           unawaited(store.saveSession(session.info));
         }
-        changed |= lap != null || wasRunning != (session.timer?.running ?? false);
+        changed |=
+            lap != null || wasRunning != (session.timer?.running ?? false);
       }
       latest.value = sample;
       if (changed) notifyListeners();
@@ -190,7 +194,10 @@ class AppController extends ChangeNotifier {
 
   /// Works a saved session's laps out again with another track.
   Future<SessionInfo> retime(
-      SessionInfo session, Track? track, List<Sample> samples) async {
+    SessionInfo session,
+    Track? track,
+    List<Sample> samples,
+  ) async {
     final timer = track == null ? null : LapTimer.replay(track, samples);
     final updated = session.withLaps(track, timer);
     await store.saveSession(updated);
