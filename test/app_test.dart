@@ -1,0 +1,237 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kartommy/app_controller.dart';
+import 'package:kartommy/core/lap_timer.dart';
+import 'package:kartommy/core/racebox_protocol.dart';
+import 'package:kartommy/core/simulator.dart';
+import 'package:kartommy/core/track.dart';
+import 'package:kartommy/data/store.dart';
+import 'package:kartommy/device/kart_device.dart';
+import 'package:kartommy/main.dart';
+import 'package:kartommy/ui/session_screen.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fake_device.dart';
+
+/// Set to save pictures of the screens: flutter test --update-goldens
+/// --dart-define=SCREENSHOTS=true test/app_test.dart
+const screenshots = bool.fromEnvironment('SCREENSHOTS');
+
+void main() {
+  late Directory dir;
+  late AppController app;
+  late FakeDevice kart;
+
+  setUpAll(() async {
+    if (!screenshots) return;
+    final fonts = Directory(
+        '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts');
+    Future<void> load(String family, List<String> files) async {
+      final loader = FontLoader(family);
+      for (final f in files) {
+        loader.addFont(File('${fonts.path}/$f')
+            .readAsBytes()
+            .then(ByteData.sublistView));
+      }
+      await loader.load();
+    }
+
+    await load('Roboto',
+        ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf']);
+    await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
+  });
+
+  setUp(() {
+    dir = Directory.systemTemp.createTempSync('kartommy');
+    app = AppController(Store(dir));
+    kart = FakeDevice();
+    // The map asks for a folder to keep its pictures in.
+    TestWidgetsFlutterBinding.ensureInitialized()
+        .defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('plugins.flutter.io/path_provider'),
+            (_) async => dir.path);
+  });
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  void phone(WidgetTester tester, [Size size = const Size(393, 852)]) {
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = size * 2;
+    addTearDown(tester.view.reset);
+  }
+
+  Future<void> shot(WidgetTester tester, String name) async {
+    if (screenshots) {
+      await expectLater(
+          find.byType(MaterialApp).first, matchesGoldenFile('shots/$name.png'));
+    }
+  }
+
+  test('records a drive, saves it and reads back the same laps', () async {
+    await app.connect(kart);
+    await app.saveTrack(KartSimulator.track);
+    await app.startSession();
+    kart.drive(0, 150);
+    final live = app.live!.timer!.laps;
+    expect(live, hasLength(3));
+    final info = (await app.stopSession())!;
+    expect(info.lapCount, 3);
+
+    // As if the app had been restarted.
+    final again = AppController(Store(dir));
+    await again.load();
+    expect(again.sessions.single.bestLapUs, info.bestLapUs);
+    expect(again.tracks.single.name, 'Demo circuit');
+    final replay = LapTimer.replay(
+        info.track!, await again.store.loadSamples(info.id));
+    expect([for (final l in replay.laps) l.sectorsUs],
+        [for (final l in live) l.sectorsUs]);
+    expect([for (final l in replay.laps) l.durationUs],
+        [for (final l in live) l.durationUs]);
+  });
+
+  test('a session cut off mid-message still opens', () async {
+    await app.connect(kart);
+    await app.startSession();
+    kart.drive(0, 20);
+    final info = (await app.stopSession())!;
+    final file = File('${dir.path}/sessions/${info.id}/data.rbx');
+    final bytes = await file.readAsBytes();
+    await file.writeAsBytes(bytes.sublist(0, bytes.length - 30));
+    expect(await app.store.loadSamples(info.id), hasLength(499));
+  });
+
+  test('times a drive recorded without a track afterwards', () async {
+    await app.connect(kart);
+    await app.selectTrack(null);
+    await app.startSession();
+    kart.drive(0, 110);
+    final info = (await app.stopSession())!;
+    expect(info.bestLapUs, isNull);
+    final samples = await app.store.loadSamples(info.id);
+    final timed = await app.retime(info, KartSimulator.track, samples);
+    expect(timed.lapCount, 2);
+    expect(app.sessions.single.bestLapUs! / 1e6, closeTo(46.9, 0.002));
+  });
+
+  test('keeps timing through a lost connection', () async {
+    await app.connect(kart);
+    await app.saveTrack(KartSimulator.track);
+    await app.startSession();
+    kart.drive(0, 30);
+    kart.link.value = LinkState.disconnected;
+    expect(app.ready, isFalse);
+    kart.link.value = LinkState.connected;
+    kart.drive(33, 150);
+    expect(app.ready, isTrue);
+    expect(app.live!.timer!.laps, hasLength(3));
+    expect(app.live!.timer!.laps.any((l) => l.approximate), isFalse);
+    await app.stopSession();
+  });
+
+  testWidgets('home, live timing and results', (tester) async {
+    phone(tester);
+    await tester.runAsync(() async {
+      await app.connect(kart);
+      await app.saveTrack(KartSimulator.track);
+    });
+    await tester.pumpWidget(KarTommyApp(app));
+    await tester.runAsync(() async => kart.drive(0, 1));
+    await tester.pump();
+    expect(find.textContaining('Ready, 18 satellites'), findsOneWidget);
+    await shot(tester, 'home');
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Start session'));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Cross the start line to begin'), findsOneWidget);
+    await tester.runAsync(() async => kart.drive(1, 126));
+    await tester.pump();
+    expect(find.text('Lap 3'), findsOneWidget);
+    expect(find.text('Recording'), findsOneWidget);
+    await shot(tester, 'live');
+    phone(tester, const Size(852, 393));
+    await tester.pump();
+    await shot(tester, 'live_wide');
+    phone(tester);
+
+    kart.link.value = LinkState.disconnected;
+    await tester.pump();
+    expect(find.text('RaceBox lost, reconnecting'), findsOneWidget);
+    kart.link.value = LinkState.connected;
+    await tester.runAsync(() async => kart.drive(126, 250));
+
+    late SessionInfo info;
+    await tester.runAsync(() async => info = (await app.stopSession())!);
+    await tester.pumpWidget(MaterialApp(
+        key: UniqueKey(),
+        theme: Theme.of(tester.element(find.byType(Scaffold).first)),
+        home: SessionScreen(app, info)));
+    // Reading the recording takes a few rounds of real file access.
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.text('Best lap'), findsOneWidget);
+    expect(find.byType(DataTable), findsOneWidget);
+    await shot(tester, 'results');
+    await tester.runAsync(app.disconnect);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('small phone, large text: no screen overflows', (tester) async {
+    phone(tester, const Size(320, 568));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.runAsync(() async {
+      await app.connect(kart);
+      await app.saveTrack(KartSimulator.track);
+      await app.startSession();
+    });
+    await tester.runAsync(() async => kart.drive(0, 110));
+    await tester.pumpWidget(KarTommyApp(app));
+    await tester.pump();
+    await tester.runAsync(app.stopSession);
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.flag));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New track'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('At the kart'));
+    await tester.pump();
+    expect(find.text('Direction'), findsOneWidget);
+    await shot(tester, 'track_small');
+    await tester.enterText(find.byType(TextField), 'Home track');
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save'));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pump(const Duration(seconds: 1));
+    final Track saved = app.selectedTrack!;
+    expect(saved.name, 'Home track');
+    expect(saved.finish.heading, closeTo(app.latest.value!.heading, 0.01));
+    await tester.runAsync(app.disconnect);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  test('the simulated kart sends valid live data', () async {
+    final sim = SimulatedDevice();
+    final parser = RaceBoxParser();
+    var count = 0;
+    sim.bytes.listen((b) => count += parser.add(b).length);
+    sim.open();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    await sim.close();
+    expect(count, inInclusiveRange(20, 30));
+    expect(parser.corrupt, 0);
+  });
+}

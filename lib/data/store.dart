@@ -1,0 +1,182 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import '../core/lap_timer.dart';
+import '../core/racebox_protocol.dart';
+import '../core/sample.dart';
+import '../core/track.dart';
+
+class SessionInfo {
+  const SessionInfo({
+    required this.id,
+    required this.startedAt,
+    required this.deviceName,
+    this.track,
+    this.lapCount = 0,
+    this.bestLapUs,
+  });
+
+  final String id;
+  final DateTime startedAt;
+  final String deviceName;
+
+  /// A copy of the track, so later edits do not change old sessions.
+  final Track? track;
+
+  /// Summary for the list. Laps themselves are worked out from the recording.
+  final int lapCount;
+  final int? bestLapUs;
+
+  SessionInfo withLaps(Track? track, LapTimer? timer) => SessionInfo(
+        id: id,
+        startedAt: startedAt,
+        deviceName: deviceName,
+        track: track,
+        lapCount: timer?.laps.length ?? 0,
+        bestLapUs: timer?.best?.durationUs,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'startedAt': startedAt.toUtc().toIso8601String(),
+        'device': deviceName,
+        'track': track?.toJson(),
+        'laps': lapCount,
+        'bestUs': bestLapUs,
+      };
+
+  factory SessionInfo.fromJson(Map<String, dynamic> j) => SessionInfo(
+        id: j['id'] as String,
+        startedAt: DateTime.parse(j['startedAt'] as String),
+        deviceName: j['device'] as String,
+        track: j['track'] == null
+            ? null
+            : Track.fromJson(j['track'] as Map<String, dynamic>),
+        lapCount: j['laps'] as int,
+        bestLapUs: j['bestUs'] as int?,
+      );
+}
+
+/// Files under one folder:
+///   settings.json, tracks.json
+///   sessions/ID/session.json   summary and track
+///   sessions/ID/data.rbx       the messages from the RaceBox, unchanged
+class Store {
+  Store(this.root);
+
+  final Directory root;
+
+  File get _tracks => File('${root.path}/tracks.json');
+  File get _settings => File('${root.path}/settings.json');
+  Directory get _sessions => Directory('${root.path}/sessions');
+  Directory _session(String id) => Directory('${_sessions.path}/$id');
+
+  Future<void> _lastWrite = Future.value();
+
+  /// Writes to a second file first, so a crash cannot leave half a file. One
+  /// write at a time, in order, so that two saves cannot get in each other's way.
+  Future<void> _write(File file, Object json) {
+    final text = jsonEncode(json);
+    final write = _lastWrite.then((_) async {
+      await file.parent.create(recursive: true);
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsString(text, flush: true);
+      await tmp.rename(file.path);
+    });
+    // A failed write is reported to its caller and must not block later ones.
+    _lastWrite = write.catchError((Object _) {});
+    return write;
+  }
+
+  Future<List<Track>> loadTracks() async {
+    if (!await _tracks.exists()) return [];
+    return [
+      for (final t in jsonDecode(await _tracks.readAsString()) as List)
+        Track.fromJson(t as Map<String, dynamic>),
+    ];
+  }
+
+  Future<void> saveTracks(List<Track> tracks) =>
+      _write(_tracks, [for (final t in tracks) t.toJson()]);
+
+  Future<Map<String, dynamic>> loadSettings() async =>
+      await _settings.exists()
+          ? jsonDecode(await _settings.readAsString()) as Map<String, dynamic>
+          : {};
+
+  Future<void> saveSettings(Map<String, dynamic> s) => _write(_settings, s);
+
+  /// Newest first. A session that cannot be read is skipped, not deleted.
+  Future<List<SessionInfo>> loadSessions() async {
+    if (!await _sessions.exists()) return [];
+    final result = <SessionInfo>[];
+    await for (final dir in _sessions.list()) {
+      final file = File('${dir.path}/session.json');
+      try {
+        result.add(SessionInfo.fromJson(
+            jsonDecode(await file.readAsString()) as Map<String, dynamic>));
+      } catch (_) {
+        continue;
+      }
+    }
+    return result..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+  }
+
+  Future<void> saveSession(SessionInfo s) =>
+      _write(File('${_session(s.id).path}/session.json'), s.toJson());
+
+  Future<void> deleteSession(String id) =>
+      _session(id).delete(recursive: true);
+
+  Future<SessionRecorder> record(SessionInfo info) async {
+    await saveSession(info);
+    return SessionRecorder._(
+        await File('${_session(info.id).path}/data.rbx')
+            .open(mode: FileMode.append));
+  }
+
+  Future<List<Sample>> loadSamples(String id) async {
+    final file = File('${_session(id).path}/data.rbx');
+    if (!await file.exists()) return [];
+    return [
+      for (final m in RaceBoxParser().add(await file.readAsBytes()))
+        if (m.isLiveData) decodeLiveData(m.payload),
+    ];
+  }
+}
+
+/// Saves about once a second, so a flat phone battery costs a second of data.
+class SessionRecorder {
+  SessionRecorder._(this._file);
+
+  final RandomAccessFile _file;
+  final _pending = BytesBuilder();
+  Future<void> _writes = Future.value();
+
+  /// Set when the phone could not save, for example because it is full.
+  Object? error;
+
+  void add(Uint8List frame) {
+    _pending.add(frame);
+    if (_pending.length >= 25 * 88) _flush();
+  }
+
+  void _flush() {
+    final bytes = _pending.takeBytes();
+    _writes = _writes.then((_) async {
+      try {
+        await _file.writeFrom(bytes);
+        await _file.flush();
+      } catch (e) {
+        error = e;
+      }
+    });
+  }
+
+  Future<void> close() async {
+    _flush();
+    await _writes;
+    await _file.close();
+  }
+}
