@@ -103,6 +103,12 @@ class LapTrace {
     return fromMetres(p.x, p.y, originLat, originLon);
   }
 
+  /// Seconds into the lap at which the kart had driven [metres].
+  double timeAt(double metres) {
+    final i = distance.indexWhere((d) => d >= metres);
+    return i < 0 ? time.last : time[i];
+  }
+
   /// The direction the kart was moving in [seconds] into the lap.
   double headingAt(double seconds) => _mix(heading, at(seconds));
 
@@ -187,6 +193,7 @@ class Zone {
     required this.first,
     required this.last,
     required this.apex,
+    required this.refFirst,
     required this.slips,
   });
 
@@ -197,6 +204,10 @@ class Zone {
 
   /// Points of the compared lap.
   final int first, last, apex;
+
+  /// The point of the reference lap where this zone begins. The same for every
+  /// lap compared with that reference.
+  final int refFirst;
 
   /// What was different, the most telling first.
   final List<Slip> slips;
@@ -228,6 +239,11 @@ class LapComparison {
   /// the reference lap [refSeconds]. Negative when it is behind.
   double gapMetres(double seconds, double refSeconds) =>
       LapTrace._mix(reference.distance, reference.at(refSeconds)) -
+      distanceAt(seconds);
+
+  /// Metres along the reference lap that the kart has reached [seconds] into
+  /// its lap.
+  double distanceAt(double seconds) =>
       LapTrace._mix(refDistance, lap.at(seconds));
 
   /// Time lost per metre around point [i], for colouring the driven line.
@@ -303,6 +319,7 @@ class LapComparison {
           first: a,
           last: b,
           apex: apex,
+          refFirst: cuts[z],
           slips: _slips(a, b, apex, cuts[z], cuts[z + 1], slow[z]),
         ),
       );

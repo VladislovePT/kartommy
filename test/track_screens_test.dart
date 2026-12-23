@@ -209,6 +209,76 @@ void main() {
     await shot(tester, 'compare_speed');
   });
 
+  testWidgets('all laps together: replay, corners and choosing laps', (
+    tester,
+  ) async {
+    phone(tester, const Size(393, 852));
+    late SessionInfo info;
+    await tester.runAsync(() async => info = await app.addExampleSession());
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: karTommyTheme(),
+        home: SessionScreen(app, info),
+      ),
+    );
+    await settle(tester);
+    await tester.tap(find.text('See all laps together'));
+    await settle(tester);
+    int karts() => find
+        .descendant(
+          of: find.byType(MarkerLayer),
+          matching: find.byType(KartArrow),
+        )
+        .evaluate()
+        .length;
+    expect(karts(), 6);
+    expect(find.textContaining('these 6 laps'), findsOneWidget);
+    await tester.tap(find.byTooltip('Play all karts'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 40));
+    await tester.tap(find.byTooltip('Pause'));
+    await settle(tester);
+    expect(find.textContaining('is last'), findsOneWidget);
+    await shot(tester, 'all_laps');
+
+    // Leaving a lap out starts over without it.
+    await tester.scrollUntilVisible(
+      find.byType(FilterChip).at(1),
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.byType(FilterChip).at(1));
+    await settle(tester);
+    expect(karts(), 5);
+    await tester.tap(find.byType(FilterChip).at(1));
+    await settle(tester);
+    expect(karts(), 6);
+
+    await tester.scrollUntilVisible(
+      find.textContaining('Best on lap').first,
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pump();
+    await tester.tap(find.textContaining('Best on lap').first);
+    await settle(tester);
+    await tester.tap(find.byTooltip('Play all karts'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    await settle(tester);
+    await shot(tester, 'all_laps_corner');
+    await tester.pump(const Duration(seconds: 60));
+    expect(find.byTooltip('Play all karts'), findsOneWidget);
+
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final size in const [Size(320, 568), Size(568, 320)]) {
+      phone(tester, size);
+      await settle(tester);
+    }
+  });
+
   testWidgets('compare screen fits a small phone and a sideways one', (
     tester,
   ) async {

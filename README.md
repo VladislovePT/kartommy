@@ -10,6 +10,7 @@ Bluetooth. Made for personal use.
   <img src="docs/screenshots/compare_time.png" width="230" alt="Two laps compared on the satellite photo of Batalha, coloured by time lost">
   <img src="docs/screenshots/compare_corner.png" width="230" alt="Zoomed in on corner T6, with the reasons it cost 0.74 seconds">
   <img src="docs/screenshots/replay_corner.png" width="230" alt="Replay of corner T6: lap 2 has dropped behind lap 6">
+  <img src="docs/screenshots/all_laps.png" width="230" alt="Six laps together, with a chart of where each one lost time">
   <img src="docs/screenshots/settings.png" width="230" alt="Settings for line width, opacity and triangle size, with a preview">
   <img src="docs/screenshots/track_page.png" width="230" alt="Track page of Euroindy Batalha with its layout and numbered corners">
 </p>
@@ -35,6 +36,8 @@ The laps in these pictures are simulated.
 - Replay of both laps at once, from a quarter to double speed. Triangles show
   the direction each kart is moving, with the gap in seconds and metres. Tap a
   corner to replay only that corner.
+- All laps of a session on the map at once, with every kart replaying together,
+  and the corners you drive least consistently. Choose which laps count.
 - Settings for the look of the map: width and opacity of the track line and the
   lap lines, and the size of the kart triangles.
 - A simulated kart and an example session, to try it all without a RaceBox.
@@ -93,6 +96,8 @@ the connection when you switch to another app.
 - Lap comparison (`lib/core/analysis.dart`) matches two laps by position, so the
   delta is between the same places on the track. Differences below 1.5 m sideways
   or 5 m in slowing down are left out, because GPS cannot show them reliably.
+- Consistency (`lib/core/consistency.dart`) is the standard deviation of the time
+  through each corner. Laps more than 7% off the best start switched off.
 - To add a track, add a `Venue` to `lib/core/venues.dart`: outline, corners,
   timing lines and where the facts come from.
 - The pictures above come from the tests: `flutter test --update-goldens

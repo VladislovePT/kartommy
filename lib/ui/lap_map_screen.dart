@@ -1,15 +1,15 @@
-import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart' hide Path;
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../core/analysis.dart';
 import '../core/lap_timer.dart';
 import '../core/sample.dart';
+import 'delta_chart.dart';
+import 'replay.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
@@ -48,15 +48,18 @@ class _LapMapScreenState extends State<LapMapScreen>
   LapComparison? _comparison;
   _View _view = _View.time;
 
-  /// Seconds into the lap. Both karts are drawn at this moment. Kept apart
-  /// from setState, so that playing redraws only what moves.
-  final _clock = ValueNotifier<double>(0);
-  late final Ticker _ticker = createTicker(_tick);
-  Duration _ticked = Duration.zero;
-  static const _speeds = [0.25, 0.5, 1.0, 2.0];
-  double _speed = 1;
-  bool _follow = false;
-  StreamSubscription<MapEvent>? _gestures;
+  // The chart, kept while the same laps are compared.
+  List<DeltaLine> _deltas = [];
+  List<(double, String)> _corners = [];
+
+  /// Runs in seconds of [_lap].
+  late final Replay _replay = Replay(
+    vsync: this,
+    map: _map,
+    start: () => _start,
+    end: () => _end,
+    kart: () => _comparison!.lap.positionAt(_replay.clock.value),
+  );
 
   /// The corner being replayed on its own, with both karts entering together.
   Zone? _zone;
@@ -77,17 +80,11 @@ class _LapMapScreenState extends State<LapMapScreen>
       _reference = LapTimer.bestOf(others) ?? others.first;
     }
     _compare();
-    _gestures = _map.mapEventStream.listen((e) {
-      // Moving the map by hand takes over from following the kart.
-      if (_follow && e is MapEventMoveStart) setState(() => _follow = false);
-    });
   }
 
   @override
   void dispose() {
-    _ticker.dispose();
-    _gestures?.cancel();
-    _clock.dispose();
+    _replay.dispose();
     _map.dispose();
     super.dispose();
   }
@@ -96,10 +93,16 @@ class _LapMapScreenState extends State<LapMapScreen>
     final finish = widget.timer.track.finish;
     final a = LapTrace.build(widget.samples, _lap, finish);
     final b = LapTrace.build(widget.samples, _reference, finish);
-    _comparison = a == null || b == null ? null : LapComparison(a, b);
-    _ticker.stop();
+    final c = a == null || b == null ? null : LapComparison(a, b);
+    _comparison = c;
     _zone = null;
-    _clock.value = 0;
+    _replay.reset();
+    if (c == null) return;
+    _deltas = [DeltaLine(c.lap.distance, c.delta)];
+    _corners = [
+      for (final z in c.zones)
+        (c.lap.distance[z.apex] / c.lap.distance.last, z.name),
+    ];
   }
 
   void _pick({Lap? lap, Lap? reference}) => setState(() {
@@ -133,42 +136,9 @@ class _LapMapScreenState extends State<LapMapScreen>
         : c.lap.time[z.last] + max(0, -z.lossSeconds);
   }
 
-  void _tick(Duration elapsed) {
-    final step = (elapsed - _ticked).inMicroseconds / 1e6 * _speed;
-    _ticked = elapsed;
-    final next = _clock.value + step;
-    _clock.value = min(next, _end);
-    if (_follow) _centre();
-    if (next >= _end) setState(_ticker.stop);
-  }
-
-  void _togglePlay() => setState(() {
-    if (_ticker.isActive) {
-      _ticker.stop();
-      return;
-    }
-    if (_clock.value >= _end) _clock.value = _start;
-    _ticked = Duration.zero;
-    _ticker.start();
-  });
-
-  void _centre() {
-    final (lat, lon) = _comparison!.lap.positionAt(_clock.value);
-    _map.move(LatLng(lat, lon), _map.camera.zoom);
-  }
-
-  void _toggleFollow() {
-    setState(() => _follow = !_follow);
-    if (!_follow) return;
-    final (lat, lon) = _comparison!.lap.positionAt(_clock.value);
-    _map.move(LatLng(lat, lon), max(_map.camera.zoom, 19));
-  }
-
   void _wholeLap() {
-    setState(() {
-      _zone = null;
-      _follow = false;
-    });
+    setState(() => _zone = null);
+    _replay.stopFollowing();
     _map.fitCamera(
       CameraFit.coordinates(
         coordinates: _line(_comparison!.lap),
@@ -187,12 +157,10 @@ class _LapMapScreenState extends State<LapMapScreen>
   ];
 
   void _show(Zone zone) {
-    setState(() {
-      _ticker.stop();
-      _follow = false;
-      _zone = zone;
-      _clock.value = _start;
-    });
+    setState(() => _zone = zone);
+    _replay
+      ..stopFollowing()
+      ..reset();
     _map.fitCamera(
       CameraFit.coordinates(
         coordinates: _line(_comparison!.lap, zone.first, zone.last),
@@ -316,7 +284,7 @@ class _LapMapScreenState extends State<LapMapScreen>
               ],
             ),
             ValueListenableBuilder(
-              valueListenable: _clock,
+              valueListenable: _replay.clock,
               builder: (context, now, _) => MarkerLayer(
                 markers: [
                   kartMarker(c.reference, now - _shift, Kt.best, style),
@@ -346,53 +314,14 @@ class _LapMapScreenState extends State<LapMapScreen>
           ),
         ),
         Positioned(left: 8, bottom: 8, child: _legend(c)),
-        Positioned(right: 8, bottom: 26, child: _controls()),
+        Positioned(
+          right: 8,
+          bottom: 26,
+          child: ReplayControls(_replay, playLabel: 'Play both karts'),
+        ),
       ],
     );
   }
-
-  Widget _controls() => Row(
-    children: [
-      IconButton.filled(
-        tooltip: _follow ? 'Stop following the kart' : 'Follow the kart',
-        style: IconButton.styleFrom(
-          backgroundColor: _follow ? Kt.slow : Kt.background,
-          foregroundColor: _follow ? Colors.black : Kt.text,
-        ),
-        onPressed: _toggleFollow,
-        icon: const Icon(Icons.my_location),
-      ),
-      TextButton(
-        style: TextButton.styleFrom(
-          backgroundColor: Kt.background,
-          foregroundColor: Kt.text,
-          minimumSize: const Size(48, 40),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-        ),
-        onPressed: () => setState(
-          () =>
-              _speed = _speeds[(_speeds.indexOf(_speed) + 1) % _speeds.length],
-        ),
-        child: Text(
-          switch (_speed) {
-            0.25 => '¼×',
-            0.5 => '½×',
-            _ => '${_speed.round()}×',
-          },
-          semanticsLabel: 'Speed $_speed',
-          textScaler: TextScaler.noScaling,
-          style: const TextStyle(fontSize: 17),
-        ),
-      ),
-      const SizedBox(width: 4),
-      IconButton.filled(
-        tooltip: _ticker.isActive ? 'Pause' : 'Play both karts',
-        iconSize: 32,
-        onPressed: _togglePlay,
-        icon: Icon(_ticker.isActive ? Icons.pause : Icons.play_arrow),
-      ),
-    ],
-  );
 
   Widget _legend(LapComparison c) {
     final entries = switch (_view) {
@@ -471,7 +400,7 @@ class _LapMapScreenState extends State<LapMapScreen>
         ),
         const SizedBox(height: 12),
         ValueListenableBuilder(
-          valueListenable: _clock,
+          valueListenable: _replay.clock,
           builder: (context, now, _) => _moment(c, now),
         ),
         const SizedBox(height: 4),
@@ -562,13 +491,13 @@ class _LapMapScreenState extends State<LapMapScreen>
           ],
         ),
         const SizedBox(height: 8),
-        _DeltaChart(
-          comparison: c,
-          cursor: cursor,
-          onMoved: (i) {
+        DeltaChart(
+          lines: _deltas,
+          corners: _corners,
+          cursor: c.lap.distance[cursor] / c.lap.distance.last,
+          onMoved: (x) {
             if (_zone != null) setState(() => _zone = null);
-            _clock.value = c.lap.time[i];
-            if (_follow) _centre();
+            _replay.seek(c.lap.timeAt(x * c.lap.distance.last));
           },
         ),
       ],
@@ -601,106 +530,4 @@ class _LapMapScreenState extends State<LapMapScreen>
         ],
         onChanged: (n) => onChanged(_laps.firstWhere((l) => l.number == n)),
       );
-}
-
-/// Seconds behind the other lap, along the lap.
-class _DeltaChart extends StatelessWidget {
-  const _DeltaChart({
-    required this.comparison,
-    required this.cursor,
-    required this.onMoved,
-  });
-
-  final LapComparison comparison;
-  final int cursor;
-  final ValueChanged<int> onMoved;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      void move(Offset at) {
-        final metres =
-            (at.dx / box.maxWidth).clamp(0.0, 1.0) *
-            comparison.lap.distance.last;
-        final i = comparison.lap.distance.indexWhere((d) => d >= metres);
-        onMoved(i < 0 ? comparison.lap.length - 1 : i);
-      }
-
-      return Semantics(
-        label: 'Time difference along the lap',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (d) => move(d.localPosition),
-          onHorizontalDragUpdate: (d) => move(d.localPosition),
-          child: CustomPaint(
-            size: Size(box.maxWidth, 90),
-            painter: _DeltaPainter(
-              comparison,
-              cursor,
-              DefaultTextStyle.of(context).style
-                  .copyWith(fontSize: 10, color: Kt.muted),
-            ),
-          ),
-        ),
-      );
-    },
-  );
-}
-
-class _DeltaPainter extends CustomPainter {
-  _DeltaPainter(this.c, this.cursor, this.label);
-
-  final LapComparison c;
-  final int cursor;
-  final TextStyle label;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final area = Offset.zero & size;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(area, const Radius.circular(8)),
-      Paint()..color = Kt.panel,
-    );
-    final top = max(c.delta.reduce(max), 0.05) * 1.15;
-    final bottom = min(c.delta.reduce(min), -0.05) * 1.15;
-    double x(int i) => c.lap.distance[i] / c.lap.distance.last * size.width;
-    // Slower is up, as on a delta display.
-    double y(double d) => (top - d) / (top - bottom) * size.height;
-    canvas.drawLine(
-      Offset(0, y(0)),
-      Offset(size.width, y(0)),
-      Paint()..color = Kt.muted.withValues(alpha: 0.5),
-    );
-    final path = Path()..moveTo(0, y(c.delta.first));
-    for (var i = 1; i < c.lap.length; i++) {
-      path.lineTo(x(i), y(c.delta[i]));
-    }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = Kt.slow
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5,
-    );
-    canvas.drawLine(
-      Offset(x(cursor), 0),
-      Offset(x(cursor), size.height),
-      Paint()
-        ..color = Colors.white
-        ..strokeWidth = 1.5,
-    );
-    for (final z in c.zones) {
-      final text = TextPainter(
-        text: TextSpan(text: z.name.replaceFirst('Corner ', ''), style: label),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      text.paint(
-        canvas,
-        Offset(x(z.apex) - text.width / 2, size.height - text.height - 2),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DeltaPainter old) => old.c != c || old.cursor != cursor;
 }

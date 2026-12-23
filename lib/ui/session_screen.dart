@@ -6,6 +6,7 @@ import '../core/lap_timer.dart';
 import '../core/sample.dart';
 import '../core/track.dart';
 import '../data/store.dart';
+import 'all_laps_screen.dart';
 import 'home_screen.dart';
 import 'lap_map_screen.dart';
 import 'theme.dart';
@@ -227,6 +228,21 @@ class _SessionScreenState extends State<SessionScreen> {
                     ),
                     icon: const Icon(Icons.compare_arrows),
                     label: const Text('Compare laps on the track'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => AllLapsScreen(
+                          app: widget.app,
+                          timer: timer,
+                          samples: samples,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.layers_outlined),
+                    label: const Text('See all laps together'),
                   ),
                   const SizedBox(height: 20),
                 ],
