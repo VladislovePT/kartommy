@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -6,6 +8,7 @@ import '../core/lap_timer.dart';
 import '../core/sample.dart';
 import '../core/track.dart';
 import '../data/store.dart';
+import '../sync/friends.dart';
 import 'all_laps_screen.dart';
 import 'home_screen.dart';
 import 'lap_map_screen.dart';
@@ -14,10 +17,13 @@ import 'track_edit_screen.dart';
 import 'track_map.dart';
 
 class SessionScreen extends StatefulWidget {
-  const SessionScreen(this.app, this.session, {super.key});
+  const SessionScreen(this.app, this.session, {super.key, this.friend});
 
   final AppController app;
   final SessionInfo session;
+
+  /// Whose session it is, when it was downloaded from a friend.
+  final Friend? friend;
 
   @override
   State<SessionScreen> createState() => _SessionScreenState();
@@ -29,6 +35,10 @@ class _SessionScreenState extends State<SessionScreen> {
   LapTimer? _timer;
   int? _selectedLap;
 
+  /// The session being fetched to compare with.
+  String? _loading;
+  bool _allRivals = false;
+
   @override
   void initState() {
     super.initState();
@@ -36,13 +46,75 @@ class _SessionScreenState extends State<SessionScreen> {
   }
 
   Future<void> _load() async {
-    final samples = await widget.app.store.loadSamples(_session.id);
+    final samples = await _read(SessionRef(_session, widget.friend));
     if (!mounted) return;
     setState(() {
       _samples = samples;
       _useTrack(_session.track);
     });
   }
+
+  Future<List<Sample>> _read(SessionRef ref) => switch (ref.friend) {
+    null => widget.app.store.loadSamples(ref.info.id),
+    final friend => widget.app.store.loadFriendSamples(friend.id, ref.info.id),
+  };
+
+  void _say(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _share(bool shared) async {
+    final updated = await widget.app.share(_session, shared);
+    if (mounted) setState(() => _session = updated);
+  }
+
+  Future<void> _removeDownload() async {
+    Navigator.pop(context);
+    await widget.app.sync!.friends.remove(widget.friend!, _session);
+  }
+
+  /// Downloads a friend's session if needed, times it with this session's
+  /// lines and puts the two side by side.
+  Future<void> _compareWith(SessionRef ref) async {
+    if (_loading != null) return;
+    setState(() => _loading = _key(ref));
+    String? problem;
+    LapTimer? timer;
+    List<Sample> samples = const [];
+    try {
+      final friend = ref.friend, sync = widget.app.sync;
+      if (friend != null && !sync!.friends.isDownloaded(friend, ref.info)) {
+        problem = await sync.download(friend, ref.info);
+      }
+      if (problem == null) {
+        samples = await _read(ref);
+        timer = LapTimer.replay(_session.track!, samples);
+        if (timer.laps.isEmpty) {
+          problem = 'No full laps over the start line of this session.';
+        }
+      }
+    } on FileSystemException {
+      problem = 'This recording could not be read.';
+    }
+    if (!mounted) return;
+    setState(() => _loading = null);
+    if (problem != null) return _say(problem);
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LapMapScreen(
+          app: widget.app,
+          timer: _timer!,
+          samples: _samples!,
+          lapNumber: _selectedLap,
+          who: widget.friend?.name ?? 'You',
+          other: OtherLaps(ref.who, timer!, samples),
+        ),
+      ),
+    );
+  }
+
+  static String _key(SessionRef ref) => '${ref.friend?.id}/${ref.info.id}';
 
   void _useTrack(Track? track) {
     _timer = track == null ? null : LapTimer.replay(track, _samples!);
@@ -131,7 +203,16 @@ class _SessionScreenState extends State<SessionScreen> {
       appBar: AppBar(
         title: Text(_session.track?.name ?? 'No track'),
         actions: [
-          if (samples != null)
+          if (widget.friend != null)
+            PopupMenuButton<void>(
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  onTap: _removeDownload,
+                  child: const Text('Remove from this phone'),
+                ),
+              ],
+            )
+          else if (samples != null)
             PopupMenuButton<void>(
               itemBuilder: (_) => [
                 if (_session.track != null)
@@ -191,12 +272,16 @@ class _SessionScreenState extends State<SessionScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${formatDate(_session.startedAt)}, ${_session.deviceName}',
+                '${formatDate(_session.startedAt)}, '
+                '${widget.friend?.name ?? _session.deviceName}',
                 style: Kt.label,
               ),
               const SizedBox(height: 16),
+              _sharing(),
               if (positions.isEmpty)
                 const Text('This session has no GPS positions.')
+              else if (timer == null && widget.friend != null)
+                const Text('No start line was set for this session.')
               else if (timer == null) ...[
                 const Text(
                   'Put a start/finish line on this drive to get your '
@@ -208,9 +293,12 @@ class _SessionScreenState extends State<SessionScreen> {
                   child: const Text('Make a track from this drive'),
                 ),
               ] else if (timer.laps.isEmpty)
-                const Text(
-                  'No full laps. If you did drive some, check the start '
-                  'line and its direction with "Adjust the lines" in the menu.',
+                Text(
+                  widget.friend != null
+                      ? 'No full laps.'
+                      : 'No full laps. If you did drive some, check the start '
+                            'line and its direction with "Adjust the lines" in '
+                            'the menu.',
                 )
               else ...[
                 if (LapMapScreen.canCompare(timer)) ...[
@@ -246,12 +334,111 @@ class _SessionScreenState extends State<SessionScreen> {
                   ),
                   const SizedBox(height: 20),
                 ],
+                _rivals(),
                 _laps(timer),
               ],
             ],
           ),
         ),
       ],
+    );
+  }
+
+  /// Only for real sessions of someone who is signed in.
+  Widget _sharing() {
+    final sync = widget.app.sync;
+    if (sync == null || widget.friend != null || _session.simulated) {
+      return const SizedBox.shrink();
+    }
+    return ListenableBuilder(
+      listenable: Listenable.merge([sync, sync.friends]),
+      builder: (context, _) => !sync.signedIn || sync.friends.serverTooOld
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Card(
+                clipBehavior: Clip.antiAlias,
+                child: SwitchListTile(
+                  title: const Text('Share with friends'),
+                  subtitle: Text(
+                    _session.shared
+                        ? 'Everyone on your server can download it. If you '
+                              'stop sharing, copies they have stay with them.'
+                        : 'Only you can see this session.',
+                  ),
+                  value: _session.shared,
+                  onChanged: _share,
+                ),
+              ),
+            ),
+    );
+  }
+
+  /// Other people's sessions at this track.
+  Widget _rivals() {
+    final app = widget.app;
+    return ListenableBuilder(
+      listenable: Listenable.merge([app, app.sync, app.sync?.friends]),
+      builder: (context, _) {
+        final all = app.rivals(_session, widget.friend);
+        if (all.isEmpty) return const SizedBox.shrink();
+        const few = 4;
+        final shown = _allRivals ? all : all.take(few);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 20),
+          child: Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                  child: Text(
+                    widget.friend == null
+                        ? 'Compare with friends'
+                        : 'Compare with',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                for (final ref in shown) _rival(ref),
+                if (all.length > shown.length)
+                  TextButton(
+                    onPressed: () => setState(() => _allRivals = true),
+                    child: Text('Show all ${all.length}'),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _rival(SessionRef ref) {
+    final friend = ref.friend;
+    final here =
+        friend == null ||
+        widget.app.sync!.friends.isDownloaded(friend, ref.info);
+    return ListTile(
+      title: Text(ref.who, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(formatDate(ref.info.startedAt)),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(formatLap(ref.info.bestLapUs), style: Kt.time(20)),
+          const SizedBox(width: 12),
+          SizedBox.square(
+            dimension: 24,
+            child: _loading == _key(ref)
+                ? const CircularProgressIndicator(strokeWidth: 3)
+                : Icon(
+                    here ? Icons.compare_arrows : Icons.download,
+                    semanticLabel: here ? 'Compare' : 'Download and compare',
+                  ),
+          ),
+        ],
+      ),
+      onTap: () => _compareWith(ref),
     );
   }
 

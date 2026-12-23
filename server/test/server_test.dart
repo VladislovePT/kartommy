@@ -170,6 +170,67 @@ void main() {
     expect((await raw('GET', '/api/data/1', note: note)).$1, 404);
   });
 
+  test('friends see only what is shared, and no email or serial', () async {
+    const ana = 'ana@example.com';
+    final anas = access.note(email: ana),
+        vlads = access.note(email: 'vlad@example.com');
+    for (final id in ['1', '2', '3']) {
+      await call(
+        'PUT',
+        '/api/items/session/$id',
+        as: ana,
+        body: {
+          'id': id,
+          'device': 'RaceBox Mini S 123',
+          if (id != '1') 'shared': true,
+        },
+      );
+      // The recording of 3 did not arrive yet.
+      if (id == '3') continue;
+      await raw('PUT', '/api/data/$id', note: anas, body: [1, 2, 3]);
+    }
+    await call('GET', '/api/items');
+
+    Future<Map> people() async => (await call('GET', '/api/people')).$2;
+    var seen = await people();
+    expect(seen['name'], 'vlad');
+    final friend = (seen['people'] as List).single as Map;
+    expect(friend['name'], 'ana');
+    expect(friend['sessions'], [
+      {'id': '2', 'device': '', 'shared': true},
+    ]);
+    expect(jsonEncode(seen), isNot(contains('example.com')));
+    final base = '/api/people/${friend['id']}/data';
+    expect((await raw('GET', '$base/2', note: vlads)).$2, [1, 2, 3]);
+    expect((await raw('GET', '$base/1', note: vlads)).$1, 404);
+    expect((await raw('GET', '$base/3', note: vlads)).$1, 404);
+    expect((await raw('GET', '/api/people/x/data/2', note: vlads)).$1, 404);
+    expect((await raw('GET', '$base/2')).$1, 403);
+    // Looking is all a friend can do.
+    expect((await raw('PUT', '$base/2', note: vlads, body: [9])).$1, 404);
+
+    // A name of her own, also after a restart.
+    final (_, renamed) = await call(
+      'PUT',
+      '/api/name',
+      as: ana,
+      body: {'name': ' Ana\n Kart '},
+    );
+    expect(renamed, {'name': 'Ana Kart'});
+    for (final bad in ['', '  ', 'x' * 41, 7]) {
+      expect((await call('PUT', '/api/name', body: {'name': bad})).$1, 400);
+    }
+    await http.close(force: true);
+    await start();
+    seen = await people();
+    expect((seen['people'] as List).single['name'], 'Ana Kart');
+
+    // No longer shared, or deleted: gone at once.
+    await call('PUT', '/api/items/session/2', as: ana, body: {'id': '2'});
+    expect((await raw('GET', '$base/2', note: vlads)).$1, 404);
+    expect((await people())['people'].single['sessions'], isEmpty);
+  });
+
   test('refuses strange names, kinds, contents and sizes', () async {
     for (final path in [
       '/api/items/track/..%2F..%2Fx',

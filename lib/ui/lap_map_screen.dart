@@ -17,6 +17,16 @@ import 'track_map.dart';
 
 enum _View { time, speed, lines }
 
+/// The laps to compare with when they are not from the same session. Timed with
+/// the same track.
+class OtherLaps {
+  const OtherLaps(this.who, this.timer, this.samples);
+
+  final String who;
+  final LapTimer timer;
+  final List<Sample> samples;
+}
+
 /// Two laps on the satellite photo: where time was lost, speed, and the lines
 /// driven.
 class LapMapScreen extends StatefulWidget {
@@ -26,12 +36,18 @@ class LapMapScreen extends StatefulWidget {
     required this.timer,
     required this.samples,
     this.lapNumber,
+    this.who = 'You',
+    this.other,
   });
 
   final AppController app;
   final LapTimer timer;
   final List<Sample> samples;
   final int? lapNumber;
+
+  /// Who drove [timer]'s laps. Only shown next to the [other] driver.
+  final String who;
+  final OtherLaps? other;
 
   static bool canCompare(LapTimer timer) =>
       timer.laps.length > 1 && timer.best != null;
@@ -43,7 +59,7 @@ class LapMapScreen extends StatefulWidget {
 class _LapMapScreenState extends State<LapMapScreen>
     with SingleTickerProviderStateMixin {
   final _map = MapController();
-  late Lap _reference = widget.timer.best!;
+  late Lap _reference;
   late Lap _lap;
   LapComparison? _comparison;
   _View _view = _View.time;
@@ -65,10 +81,19 @@ class _LapMapScreenState extends State<LapMapScreen>
   Zone? _zone;
 
   List<Lap> get _laps => widget.timer.laps;
+  LapTimer get _otherTimer => widget.other?.timer ?? widget.timer;
+
+  String _name(Lap lap) {
+    final other = widget.other;
+    if (other == null) return 'Lap ${lap.number}';
+    return '${identical(lap, _lap) ? widget.who : other.who}, '
+        'lap ${lap.number}';
+  }
 
   @override
   void initState() {
     super.initState();
+    _reference = _otherTimer.best ?? _otherTimer.laps.first;
     // Opened from the best lap, compare it with the runner-up: it still shows
     // where the best lap could have been better.
     _lap = _laps.firstWhere(
@@ -92,7 +117,11 @@ class _LapMapScreenState extends State<LapMapScreen>
   void _compare() {
     final finish = widget.timer.track.finish;
     final a = LapTrace.build(widget.samples, _lap, finish);
-    final b = LapTrace.build(widget.samples, _reference, finish);
+    final b = LapTrace.build(
+      widget.other?.samples ?? widget.samples,
+      _reference,
+      finish,
+    );
     final c = a == null || b == null ? null : LapComparison(a, b);
     _comparison = c;
     _zone = null;
@@ -364,7 +393,7 @@ class _LapMapScreenState extends State<LapMapScreen>
                   dimension: 14,
                   child: KartArrow(heading: 0, color: colour),
                 ),
-                'Lap ${lap.number}',
+                _name(lap),
               ),
           ],
         ),
@@ -377,7 +406,14 @@ class _LapMapScreenState extends State<LapMapScreen>
     children: [
       sign,
       const SizedBox(width: 6),
-      Text(text, style: const TextStyle(fontSize: 12)),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 130),
+        child: Text(
+          text,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12),
+        ),
+      ),
     ],
   );
 
@@ -390,12 +426,26 @@ class _LapMapScreenState extends State<LapMapScreen>
       children: [
         Row(
           children: [
-            Expanded(child: _picker(_lap, (l) => _pick(lap: l))),
+            Expanded(
+              child: _picker(
+                _lap,
+                widget.timer,
+                widget.who,
+                (l) => _pick(lap: l),
+              ),
+            ),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 10),
               child: Text('vs', style: Kt.label),
             ),
-            Expanded(child: _picker(_reference, (l) => _pick(reference: l))),
+            Expanded(
+              child: _picker(
+                _reference,
+                _otherTimer,
+                widget.other?.who,
+                (l) => _pick(reference: l),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -455,6 +505,8 @@ class _LapMapScreenState extends State<LapMapScreen>
     final (index, fraction) = c.lap.at(now);
     final cursor = fraction < 0.5 ? index : index + 1;
     final delta = c.delta[cursor] - _shift;
+    final speed = (c.lap.speed[cursor] * 3.6).round();
+    final refSpeed = (c.refSpeed[cursor] * 3.6).round();
     final metres = c.gapMetres(now, now - _shift).round();
     final gap = switch (metres) {
       0 => 'side by side',
@@ -480,13 +532,15 @@ class _LapMapScreenState extends State<LapMapScreen>
             ),
             const SizedBox(width: 16),
             Expanded(
-              child: Text(
-                'Lap ${_lap.number} is $gap\n'
-                '${(c.lap.speed[cursor] * 3.6).round()} km/h, lap '
-                '${_reference.number} did '
-                '${(c.refSpeed[cursor] * 3.6).round()} here',
-                style: Kt.label.copyWith(fontFeatures: Kt.digits),
-              ),
+              child: Text(switch (widget.other) {
+                null =>
+                  'Lap ${_lap.number} is $gap\n'
+                      '$speed km/h, lap ${_reference.number} did '
+                      '$refSpeed here',
+                final other =>
+                  '${widget.who}: $gap, $speed km/h\n'
+                      '${other.who}: $refSpeed km/h here',
+              }, style: Kt.label.copyWith(fontFeatures: Kt.digits)),
             ),
           ],
         ),
@@ -504,30 +558,35 @@ class _LapMapScreenState extends State<LapMapScreen>
     );
   }
 
-  Widget _picker(Lap value, ValueChanged<Lap> onChanged) =>
-      DropdownButtonFormField<int>(
-        // Rebuilt when the other picker swaps the laps.
-        key: ValueKey((identical(value, _lap), value.number)),
-        initialValue: value.number,
-        isExpanded: true,
-        decoration: const InputDecoration(
-          border: OutlineInputBorder(),
-          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        ),
-        items: [
-          for (final l in _laps)
-            DropdownMenuItem(
-              value: l.number,
-              child: Text(
-                '${l.number}:  ${formatLap(l.durationUs)}',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFeatures: Kt.digits,
-                  color: identical(l, widget.timer.best) ? Kt.best : Kt.text,
-                ),
-              ),
+  Widget _picker(
+    Lap value,
+    LapTimer timer,
+    String? who,
+    ValueChanged<Lap> onChanged,
+  ) => DropdownButtonFormField<int>(
+    // Rebuilt when the other picker swaps the laps.
+    key: ValueKey((identical(value, _lap), value.number)),
+    initialValue: value.number,
+    isExpanded: true,
+    decoration: InputDecoration(
+      labelText: widget.other == null ? null : who,
+      border: const OutlineInputBorder(),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    ),
+    items: [
+      for (final l in timer.laps)
+        DropdownMenuItem(
+          value: l.number,
+          child: Text(
+            '${l.number}:  ${formatLap(l.durationUs)}',
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFeatures: Kt.digits,
+              color: identical(l, timer.best) ? Kt.best : Kt.text,
             ),
-        ],
-        onChanged: (n) => onChanged(_laps.firstWhere((l) => l.number == n)),
-      );
+          ),
+        ),
+    ],
+    onChanged: (n) => onChanged(timer.laps.firstWhere((l) => l.number == n)),
+  );
 }

@@ -14,6 +14,7 @@ import 'core/track.dart';
 import 'core/venues.dart';
 import 'data/store.dart';
 import 'device/kart_device.dart';
+import 'sync/friends.dart';
 import 'sync/sync_controller.dart';
 import 'sync/sync_run.dart';
 
@@ -323,6 +324,50 @@ class AppController extends ChangeNotifier implements SyncLocal {
     return updated;
   }
 
+  /// Lets friends on the same server see and download a session, or stops that.
+  Future<SessionInfo> share(SessionInfo session, bool shared) async {
+    final updated = session.withShared(shared);
+    if (!sessions.any((s) => s.id == session.id)) return updated;
+    sessions = [for (final s in sessions) s.id == updated.id ? updated : s];
+    notifyListeners();
+    await store.saveSession(updated);
+    sync?.changed();
+    return updated;
+  }
+
+  /// Sessions to compare [session] with, fastest first: those of friends and,
+  /// when it is a friend's itself, the user's own.
+  List<SessionRef> rivals(SessionInfo session, Friend? owner) {
+    final track = session.track;
+    if (track == null) return [];
+    bool fits(SessionInfo s) =>
+        s.bestLapUs != null && s.track != null && _samePlace(track, s.track!);
+    return [
+      if (owner != null)
+        for (final s in sessions)
+          if (!s.simulated && fits(s)) SessionRef(s),
+      for (final f in sync?.friends.people ?? const <Friend>[])
+        if (f.id != owner?.id)
+          for (final s in f.sessions)
+            if (fits(s.info)) SessionRef(s.info, f),
+    ]..sort((a, b) => a.info.bestLapUs!.compareTo(b.info.bestLapUs!));
+  }
+
+  /// Friends may have drawn the same track themselves, under another ID. Laps
+  /// are timed again with one start line, so near each other is enough.
+  static bool _samePlace(Track a, Track b) {
+    if (a.id == b.id) return true;
+    // The two directions of one track.
+    if (isBuiltIn(a) && isBuiltIn(b)) return false;
+    final p = toMetres(
+      a.finish.latitude,
+      a.finish.longitude,
+      b.finish.latitude,
+      b.finish.longitude,
+    );
+    return p.magnitude < 1500;
+  }
+
   Future<void> deleteSession(SessionInfo session) async {
     sync?.markDeleted('session/${session.id}');
     await _removeSession(session);
@@ -364,13 +409,10 @@ class AppController extends ChangeNotifier implements SyncLocal {
     return (key.substring(0, slash), key.substring(slash + 1));
   }
 
-  /// IDs become folder names, so one from outside is checked first.
-  static final _safeId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]*$');
-
   @override
   Future<void> applyItem(String key, Map<String, dynamic> value) async {
     final (kind, id) = _split(key);
-    if (value['id'] != id || !_safeId.hasMatch(id)) {
+    if (value['id'] != id || !Store.safeId.hasMatch(id)) {
       throw FormatException('Not the item that was asked for', key);
     }
     if (kind == 'track') {
@@ -407,9 +449,19 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   @override
   Future<void> saveData(String sessionId, Stream<List<int>> bytes) {
-    if (!_safeId.hasMatch(sessionId)) {
+    if (!Store.safeId.hasMatch(sessionId)) {
       throw FormatException('Not a session', sessionId);
     }
     return store.saveData(sessionId, bytes);
   }
+}
+
+/// A session and whose it is: a friend's, or the user's own.
+class SessionRef {
+  const SessionRef(this.info, [this.friend]);
+
+  final SessionInfo info;
+  final Friend? friend;
+
+  String get who => friend?.name ?? 'You';
 }

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+
 import 'access.dart';
 import 'archive.dart';
 
@@ -22,12 +24,19 @@ class _Refusal implements Exception {
 ///   DELETE /api/items/KIND/ID       {rev}
 ///   GET    /api/data/ID             the recording of a session
 ///   PUT    /api/data/ID
+///   GET    /api/people              {name, people: [{id, name, sessions}]}
+///   PUT    /api/name                {name}
+///   GET    /api/people/ID/data/ID   the recording of a shared session
+///
+/// Everything belongs to the person who is logged in, except what others share
+/// under /api/people. A session is shared when it says so itself: "shared".
 class KartommyServer {
   KartommyServer(this.guard, this.folder);
 
   final AccessGuard guard;
   final Directory folder;
 
+  static const maxName = 40;
   static const maxItem = 1024 * 1024;
 
   /// About twelve hours of driving, and the most Cloudflare lets through.
@@ -97,6 +106,16 @@ class KartommyServer {
         await _item(method, archive, '$kind/$id', request);
       case (final method, ['api', 'data', final id]) when Archive.validId(id):
         await _data(method, archive, id, request);
+      case ('GET', ['api', 'people']):
+        _json(response, {
+          'name': _name(email, archive),
+          'people': await _people(except: email),
+        });
+      case ('PUT', ['api', 'name']):
+        await _rename(archive, request);
+      case ('GET', ['api', 'people', final person, 'data', final id])
+          when Archive.validId(id):
+        await _sharedData(person, id, response);
       default:
         throw const _Refusal(404, 'No such address');
     }
@@ -114,21 +133,97 @@ class KartommyServer {
         if (value == null) throw const _Refusal(404, 'Not here');
         _json(request.response, value);
       case 'PUT':
-        final bytes = BytesBuilder(copy: false);
-        await _limited(request, maxItem).forEach(bytes.add);
-        final Object? value;
-        try {
-          value = jsonDecode(utf8.decode(bytes.takeBytes()));
-        } on FormatException {
-          throw const _Refusal(400, 'Not JSON');
-        }
-        if (value is! Map) throw const _Refusal(400, 'Not an object');
+        final value = await _object(request);
         _json(request.response, {'rev': await archive.put(key, value)});
       case 'DELETE':
         _json(request.response, {'rev': await archive.put(key, null)});
       default:
         throw const _Refusal(405, 'Not possible here');
     }
+  }
+
+  static Future<Map<dynamic, dynamic>> _object(HttpRequest request) async {
+    final bytes = BytesBuilder(copy: false);
+    await _limited(request, maxItem).forEach(bytes.add);
+    final Object? value;
+    try {
+      value = jsonDecode(utf8.decode(bytes.takeBytes()));
+    } on FormatException {
+      throw const _Refusal(400, 'Not JSON');
+    }
+    if (value is! Map) throw const _Refusal(400, 'Not an object');
+    return value;
+  }
+
+  /// Friends get to see this instead of the email address.
+  static String _personId(String email) =>
+      sha256.convert(utf8.encode(email)).toString().substring(0, 20);
+
+  static String _name(String email, Archive archive) =>
+      archive.name ?? email.split('@').first;
+
+  /// Everyone who has ever signed in.
+  Future<List<String>> _emails() async => [
+    if (await folder.exists())
+      await for (final dir in folder.list())
+        if (dir is Directory)
+          if (dir.uri.pathSegments.lastWhere((s) => s.isNotEmpty)
+              case final name when _email.hasMatch(name))
+            name,
+  ];
+
+  Future<List<Object>> _people({required String except}) async {
+    final people = <Object>[];
+    for (final email in await _emails()) {
+      if (email == except) continue;
+      try {
+        final archive = await _open(email);
+        people.add({
+          'id': _personId(email),
+          'name': _name(email, archive),
+          'sessions': [
+            // The device name holds the serial number of the RaceBox.
+            for (final s in archive.shared) {...s, 'device': ''},
+          ],
+        });
+      } catch (e) {
+        // One damaged folder must not hide everyone else.
+        stderr.writeln('Could not read $email: $e');
+      }
+    }
+    return people;
+  }
+
+  Future<void> _rename(Archive archive, HttpRequest request) async {
+    final name = (await _object(request))['name'];
+    final clean = name is! String
+        ? ''
+        : name.replaceAll(RegExp(r'[\x00-\x1f\x7f\s]+'), ' ').trim();
+    if (clean.isEmpty || clean.length > maxName) {
+      throw const _Refusal(400, 'A name has 1 to $maxName characters');
+    }
+    await archive.rename(clean);
+    _json(request.response, {'name': clean});
+  }
+
+  Future<void> _sharedData(
+    String person,
+    String id,
+    HttpResponse response,
+  ) async {
+    for (final email in await _emails()) {
+      if (_personId(email) != person) continue;
+      final file = (await _open(email)).sharedData(id);
+      if (file != null) return _send(file, response);
+    }
+    throw const _Refusal(404, 'Not shared');
+  }
+
+  static Future<void> _send(File file, HttpResponse response) async {
+    response.headers
+      ..contentType = ContentType.binary
+      ..contentLength = await file.length();
+    await response.addStream(file.openRead());
   }
 
   Future<void> _data(
@@ -141,10 +236,7 @@ class KartommyServer {
       case 'GET':
         final file = archive.data(id);
         if (!await file.exists()) throw const _Refusal(404, 'Not here');
-        request.response.headers
-          ..contentType = ContentType.binary
-          ..contentLength = await file.length();
-        await request.response.addStream(file.openRead());
+        await _send(file, request.response);
       case 'PUT':
         await archive.putData(id, _limited(request, maxData));
         _json(request.response, {'ok': true});
@@ -163,9 +255,11 @@ class KartommyServer {
     }
   }
 
+  static final _email = RegExp(r'^[a-z0-9._+-]{1,100}@[a-z0-9.-]{1,100}$');
+
   Future<Archive> _open(String email) {
     // The address is used as the folder name, so that you can tell whose it is.
-    if (!RegExp(r'^[a-z0-9._+-]{1,100}@[a-z0-9.-]{1,100}$').hasMatch(email)) {
+    if (!_email.hasMatch(email)) {
       throw const _Refusal(403, 'This email address is not supported');
     }
     return _archives[email] ??= Archive.open(Directory('${folder.path}/$email'))

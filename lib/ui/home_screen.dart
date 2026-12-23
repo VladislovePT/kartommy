@@ -1,13 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
-import '../core/lap_timer.dart';
 import '../core/sample.dart';
-import '../data/store.dart';
 import '../device/kart_device.dart';
 import 'device_screen.dart';
 import 'live_screen.dart';
-import 'session_screen.dart';
+import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'sync_screen.dart';
 import 'theme.dart';
@@ -49,79 +47,106 @@ class HomeScreen extends StatelessWidget {
     ),
     body: ListenableBuilder(
       listenable: app,
-      builder: (context, _) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: ListTile(
-              leading: Icon(
-                Icons.sensors,
-                color: app.ready ? Kt.good : Kt.muted,
+      builder: (context, _) => PullToSync(
+        app.sync,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
+            Card(
+              child: ListTile(
+                leading: Icon(
+                  Icons.sensors,
+                  color: app.ready ? Kt.good : Kt.muted,
+                ),
+                title: Text(app.device?.name ?? 'Connect your RaceBox'),
+                subtitle: ValueListenableBuilder(
+                  valueListenable: app.latest,
+                  builder: (context, s, _) => Text(_status(s)),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _push(context, DeviceScreen(app)),
               ),
-              title: Text(app.device?.name ?? 'Connect your RaceBox'),
-              subtitle: ValueListenableBuilder(
-                valueListenable: app.latest,
-                builder: (context, s, _) => Text(_status(s)),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              child: ListTile(
+                leading: Icon(
+                  Icons.flag,
+                  color: app.selectedTrack == null ? Kt.muted : Kt.good,
+                ),
+                title: Text(app.selectedTrack?.name ?? 'Choose a track'),
+                subtitle: app.selectedTrack == null
+                    ? const Text('You can also record without one')
+                    : null,
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _push(context, TracksScreen(app)),
               ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _push(context, DeviceScreen(app)),
             ),
-          ),
-          const SizedBox(height: 8),
-          Card(
-            child: ListTile(
-              leading: Icon(
-                Icons.flag,
-                color: app.selectedTrack == null ? Kt.muted : Kt.good,
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: app.ready ? () => _start(context) : null,
+              child: Text(
+                app.selectedTrack == null
+                    ? 'Record without a track'
+                    : 'Start session',
               ),
-              title: Text(app.selectedTrack?.name ?? 'Choose a track'),
-              subtitle: app.selectedTrack == null
-                  ? const Text('You can also record without one')
-                  : null,
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _push(context, TracksScreen(app)),
             ),
-          ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: app.ready ? () => _start(context) : null,
-            child: Text(
-              app.selectedTrack == null
-                  ? 'Record without a track'
-                  : 'Start session',
-            ),
-          ),
-          if (app.sync case final sync?)
+            if (app.sync case final sync?)
+              ListenableBuilder(
+                listenable: sync,
+                // Only when it needs the user. The rest is in the settings.
+                builder: (context, _) => sync.needsSignIn
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: SyncTile(sync),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            const SizedBox(height: 32),
+            Text('Profiles', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
             ListenableBuilder(
-              listenable: sync,
-              // Only when it needs the user. The rest is in the settings.
-              builder: (context, _) => sync.needsSignIn
-                  ? Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: SyncTile(sync),
-                    )
-                  : const SizedBox.shrink(),
+              listenable: Listenable.merge([app.sync, app.sync?.friends]),
+              builder: (context, _) => _profiles(),
             ),
-          const SizedBox(height: 32),
-          Text('Sessions', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
-          if (app.sessions.isEmpty)
-            const Text(
-              'Your recorded sessions will appear here.',
-              style: Kt.label,
-            ),
-          for (final s in app.sessions)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _SessionTile(
-                s,
-                () => _push(context, SessionScreen(app, s)),
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
     ),
   );
+
+  Widget _profiles() {
+    final sync = app.sync;
+    final friends = sync?.friends.people ?? const [];
+    final hint = sync == null
+        ? null
+        : !sync.signedIn
+        ? 'Sign in to a KarTommy server in the settings to share sessions with '
+              'friends.'
+        : sync.friends.serverTooOld
+        ? 'Your server needs an update before you can share sessions with '
+              'friends. Run its installer again.'
+        : friends.isEmpty && sync.lastSync != null
+        ? 'Friends appear here once they have signed in to the same server.'
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ProfileTile(app),
+        for (final f in friends)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: ProfileTile(app, friend: f),
+          ),
+        if (hint != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(hint, style: Kt.label),
+          ),
+      ],
+    );
+  }
 
   String _status(Sample? s) {
     if (app.device == null) return 'Or try the simulated kart';
@@ -135,29 +160,4 @@ class HomeScreen extends StatelessWidget {
         ? 'Ready, ${s.satellites} satellites. $battery'
         : 'Waiting for GPS, ${s.satellites} satellites. $battery';
   }
-}
-
-class _SessionTile extends StatelessWidget {
-  const _SessionTile(this.session, this.onTap);
-
-  final SessionInfo session;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Card(
-    child: ListTile(
-      title: Text(session.track?.name ?? 'No track'),
-      subtitle: Text(
-        '${formatDate(session.startedAt)}, '
-        '${session.lapCount} ${session.lapCount == 1 ? 'lap' : 'laps'}',
-      ),
-      trailing: session.bestLapUs == null
-          ? null
-          : Text(
-              formatLap(session.bestLapUs),
-              style: Kt.time(20, color: Kt.best),
-            ),
-      onTap: onTap,
-    ),
-  );
 }
