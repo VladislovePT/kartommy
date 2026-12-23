@@ -11,7 +11,9 @@ import '../data/store.dart';
 import '../sync/friends.dart';
 import 'all_laps_screen.dart';
 import 'home_screen.dart';
+import 'glass.dart';
 import 'lap_map_screen.dart';
+import 'pages.dart';
 import 'theme.dart';
 import 'track_edit_screen.dart';
 import 'track_map.dart';
@@ -199,149 +201,142 @@ class _SessionScreenState extends State<SessionScreen> {
   @override
   Widget build(BuildContext context) {
     final samples = _samples;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_session.track?.name ?? 'No track'),
-        actions: [
-          if (widget.friend != null)
-            PopupMenuButton<void>(
-              itemBuilder: (_) => [
+    final bar = TopBar(
+      title: _session.track?.name ?? 'No track',
+      actions: [
+        if (widget.friend != null)
+          GlassMenu<VoidCallback>(
+            onSelected: (action) => action(),
+            items: (_) => [
+              PopupMenuItem(
+                value: _removeDownload,
+                child: const Text('Remove from this phone'),
+              ),
+            ],
+          )
+        else if (samples != null)
+          GlassMenu<VoidCallback>(
+            onSelected: (action) => action(),
+            items: (_) => [
+              if (_session.track != null)
                 PopupMenuItem(
-                  onTap: _removeDownload,
-                  child: const Text('Remove from this phone'),
+                  value: _editTrack,
+                  child: const Text('Adjust the lines'),
                 ),
-              ],
-            )
-          else if (samples != null)
-            PopupMenuButton<void>(
-              itemBuilder: (_) => [
-                if (_session.track != null)
-                  PopupMenuItem(
-                    onTap: _editTrack,
-                    child: const Text('Adjust the lines'),
-                  ),
-                if (widget.app.tracks.isNotEmpty)
-                  PopupMenuItem(
-                    onTap: _chooseTrack,
-                    child: const Text('Use another track'),
-                  ),
+              if (widget.app.tracks.isNotEmpty)
                 PopupMenuItem(
-                  onTap: _delete,
-                  child: const Text('Delete session'),
+                  value: _chooseTrack,
+                  child: const Text('Use another track'),
                 ),
-              ],
-            ),
-        ],
-      ),
-      body: samples == null
+              PopupMenuItem(
+                value: _delete,
+                child: const Text('Delete session'),
+              ),
+            ],
+          ),
+      ],
+    );
+    return MapPage(
+      bar: bar,
+      open: 0.5,
+      map: (context, covered) => samples == null
           ? const Center(child: CircularProgressIndicator())
-          : _content(samples),
+          : _map(samples, covered),
+      children: samples == null ? const [] : _content(samples),
     );
   }
 
-  Widget _content(List<Sample> samples) {
+  Widget _map(List<Sample> samples, EdgeInsets covered) {
     final positions = samples.where((s) => s.positionValid).toList();
-    final timer = _timer;
-    final lap = timer?.laps.where((l) => l.number == _selectedLap).firstOrNull;
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
-      children: [
-        if (positions.isNotEmpty)
-          SizedBox(
-            height: 280,
-            child: TrackMap(
-              center: LatLng(
-                positions.first.latitude,
-                positions.first.longitude,
-              ),
-              fitTrace: true,
-              trace: positions,
-              highlight: lap == null
-                  ? const []
-                  : [
-                      for (final s in positions)
-                        if (s.timeUs >= lap.startUs && s.timeUs <= lap.endUs) s,
-                    ],
-              finish: _session.track?.finish,
-              sectors: _session.track?.sectors ?? const [],
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${formatDate(_session.startedAt)}, '
-                '${widget.friend?.name ?? _session.deviceName}',
-                style: Kt.label,
-              ),
-              const SizedBox(height: 16),
-              _sharing(),
-              if (positions.isEmpty)
-                const Text('This session has no GPS positions.')
-              else if (timer == null && widget.friend != null)
-                const Text('No start line was set for this session.')
-              else if (timer == null) ...[
-                const Text(
-                  'Put a start/finish line on this drive to get your '
-                  'lap times.',
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: _newTrack,
-                  child: const Text('Make a track from this drive'),
-                ),
-              ] else if (timer.laps.isEmpty)
-                Text(
-                  widget.friend != null
-                      ? 'No full laps.'
-                      : 'No full laps. If you did drive some, check the start '
-                            'line and its direction with "Adjust the lines" in '
-                            'the menu.',
-                )
-              else ...[
-                if (LapMapScreen.canCompare(timer)) ...[
-                  FilledButton.icon(
-                    onPressed: () => Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => LapMapScreen(
-                          app: widget.app,
-                          timer: timer,
-                          samples: samples,
-                          lapNumber: _selectedLap,
-                        ),
-                      ),
-                    ),
-                    icon: const Icon(Icons.compare_arrows),
-                    label: const Text('Compare laps on the track'),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => AllLapsScreen(
-                          app: widget.app,
-                          timer: timer,
-                          samples: samples,
-                        ),
-                      ),
-                    ),
-                    icon: const Icon(Icons.layers_outlined),
-                    label: const Text('See all laps together'),
-                  ),
-                  const SizedBox(height: 20),
-                ],
-                _rivals(),
-                _laps(timer),
-              ],
+    if (positions.isEmpty) return const SizedBox.shrink();
+    final lap = _timer?.laps.where((l) => l.number == _selectedLap).firstOrNull;
+    return TrackMap(
+      insets: covered,
+      center: LatLng(positions.first.latitude, positions.first.longitude),
+      fitTrace: true,
+      trace: positions,
+      highlight: lap == null
+          ? const []
+          : [
+              for (final s in positions)
+                if (s.timeUs >= lap.startUs && s.timeUs <= lap.endUs) s,
             ],
-          ),
-        ),
-      ],
+      finish: _session.track?.finish,
+      sectors: _session.track?.sectors ?? const [],
     );
+  }
+
+  List<Widget> _content(List<Sample> samples) {
+    final noPositions = !samples.any((s) => s.positionValid);
+    final timer = _timer;
+    return [
+      Text(
+        '${formatDate(_session.startedAt)}, '
+        '${widget.friend?.name ?? _session.deviceName}',
+        style: Kt.label,
+      ),
+      const SizedBox(height: 16),
+      _sharing(),
+      if (noPositions)
+        const Text('This session has no GPS positions.')
+      else if (timer == null && widget.friend != null)
+        const Text('No start line was set for this session.')
+      else if (timer == null) ...[
+        const Text(
+          'Put a start/finish line on this drive to get your '
+          'lap times.',
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          onPressed: _newTrack,
+          child: const Text('Make a track from this drive'),
+        ),
+      ] else if (timer.laps.isEmpty)
+        Text(
+          widget.friend != null
+              ? 'No full laps.'
+              : 'No full laps. If you did drive some, check the start '
+                    'line and its direction with "Adjust the lines" in '
+                    'the menu.',
+        )
+      else ...[
+        if (LapMapScreen.canCompare(timer)) ...[
+          FilledButton.icon(
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => LapMapScreen(
+                  app: widget.app,
+                  timer: timer,
+                  samples: samples,
+                  lapNumber: _selectedLap,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.compare_arrows),
+            label: const Text('Compare laps on the track'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AllLapsScreen(
+                  app: widget.app,
+                  timer: timer,
+                  samples: samples,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.layers_outlined),
+            label: const Text('See all laps together'),
+          ),
+          const SizedBox(height: 20),
+        ],
+        _rivals(),
+        _laps(timer),
+      ],
+    ];
   }
 
   /// Only for real sessions of someone who is signed in.
@@ -425,7 +420,7 @@ class _SessionScreenState extends State<SessionScreen> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(formatLap(ref.info.bestLapUs), style: Kt.time(20)),
+          Text(formatLap(ref.info.bestLapUs), style: Kt.time(25)),
           const SizedBox(width: 12),
           SizedBox.square(
             dimension: 24,
@@ -464,7 +459,7 @@ class _SessionScreenState extends State<SessionScreen> {
       children: [
         if (best != null) ...[
           const Text('Best lap', style: Kt.label),
-          Text(formatLap(best.durationUs), style: Kt.time(44, color: Kt.best)),
+          Text(formatLap(best.durationUs), style: Kt.time(52, color: Kt.best)),
           const SizedBox(height: 16),
         ],
         SingleChildScrollView(

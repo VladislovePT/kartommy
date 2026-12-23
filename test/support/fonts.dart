@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:kartommy/ui/glass.dart';
 
 /// Loads the real fonts: the standard test font is far wider than a phone's.
 Future<void> loadFonts() async {
@@ -19,4 +20,20 @@ Future<void> loadFonts() async {
     }
     await loader.load();
   }
+  for (final MapEntry(key: family, value: weights) in {
+    'Barlow': ['Barlow-Medium', 'Barlow-SemiBold', 'Barlow-Bold'],
+    'Barlow Semi Condensed': [
+      'BarlowSemiCondensed-SemiBold',
+      'BarlowSemiCondensed-Bold',
+    ],
+  }.entries) {
+    final loader = FontLoader(family);
+    for (final w in weights) {
+      loader.addFont(
+        File('assets/fonts/$w.ttf').readAsBytes().then(ByteData.sublistView),
+      );
+    }
+    await loader.load();
+  }
+  await Glass.load();
 }

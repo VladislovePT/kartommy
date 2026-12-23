@@ -1,3 +1,7 @@
+/// How two laps are shown in the comparison: on the satellite photo, on a street
+/// map, or as glowing lines with a magnifying lens on one corner.
+enum CompareStyle { satellite, street, lights }
+
 /// How tracks, laps and karts are drawn on the map. Chosen in the settings.
 class MapStyle {
   const MapStyle({

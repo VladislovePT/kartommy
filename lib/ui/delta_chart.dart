@@ -55,8 +55,11 @@ class DeltaChart extends StatelessWidget {
                   painter: _LinesPainter(
                     lines,
                     corners,
-                    DefaultTextStyle.of(context).style
-                        .copyWith(fontSize: 10, color: Kt.muted),
+                    DefaultTextStyle.of(context).style.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Kt.muted,
+                    ),
                   ),
                 ),
               ),
@@ -77,7 +80,7 @@ class _CursorPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) => canvas.drawLine(
     Offset(cursor * size.width, 0),
-    Offset(cursor * size.width, size.height),
+    Offset(cursor * size.width, size.height - 16),
     Paint()
       ..color = Colors.white
       ..strokeWidth = 1.5,
@@ -96,10 +99,6 @@ class _LinesPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(8)),
-      Paint()..color = Kt.panel,
-    );
     var top = 0.05, bottom = -0.05;
     for (final l in lines) {
       top = max(top, l.seconds.reduce(max));
@@ -107,7 +106,9 @@ class _LinesPainter extends CustomPainter {
     }
     top *= 1.15;
     bottom *= 1.15;
-    double y(double d) => (top - d) / (top - bottom) * size.height;
+    // The names go below the lines.
+    final height = size.height - 18;
+    double y(double d) => (top - d) / (top - bottom) * height;
     canvas.drawLine(
       Offset(0, y(0)),
       Offset(size.width, y(0)),
@@ -123,7 +124,8 @@ class _LinesPainter extends CustomPainter {
         Paint()
           ..color = l.color
           ..style = PaintingStyle.stroke
-          ..strokeWidth = lines.length > 1 ? 1.5 : 2.5,
+          ..strokeWidth = lines.length > 1 ? 1.75 : 3
+          ..strokeJoin = StrokeJoin.round,
       );
     }
     for (final (x, name) in corners) {

@@ -79,6 +79,9 @@ class AppController extends ChangeNotifier implements SyncLocal {
         DeltaTarget.values.asNameMap()[settings['target']] ??
         DeltaTarget.session;
     _mapStyle = MapStyle.fromJson(settings['map']);
+    _compareStyle =
+        CompareStyle.values.asNameMap()[settings['compareStyle']] ??
+        CompareStyle.satellite;
     final id = settings['deviceId'], name = settings['deviceName'];
     if (id is String && name is String) {
       connect(RaceBoxDevice(id: id, name: name));
@@ -90,6 +93,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'track': _selected?.id,
     'target': _target.name,
     'map': _mapStyle.toJson(),
+    'compareStyle': _compareStyle.name,
     if (device case final RaceBoxDevice d) ...{
       'deviceId': d.id,
       'deviceName': d.name,
@@ -229,6 +233,16 @@ class AppController extends ChangeNotifier implements SyncLocal {
   Future<void> setTarget(DeltaTarget target) async {
     _target = target;
     live?.delta?.target = target;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  CompareStyle _compareStyle = CompareStyle.satellite;
+  CompareStyle get compareStyle => _compareStyle;
+
+  /// Remembered for next time.
+  Future<void> setCompareStyle(CompareStyle style) async {
+    _compareStyle = style;
     notifyListeners();
     await _saveSettings();
   }

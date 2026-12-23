@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
@@ -7,7 +9,10 @@ import '../core/map_style.dart';
 import '../core/sample.dart';
 import '../core/track.dart';
 import '../core/venues.dart';
+import 'glass.dart';
 import 'theme.dart';
+
+enum MapLayer { satellite, street }
 
 /// The map used for setting up tracks and looking at sessions.
 class TrackMap extends StatefulWidget {
@@ -24,6 +29,8 @@ class TrackMap extends StatefulWidget {
     this.fitTrace = false,
     this.fit = const [],
     this.overlays = const [],
+    this.insets = EdgeInsets.zero,
+    this.layer,
   });
 
   final LatLng center;
@@ -42,6 +49,30 @@ class TrackMap extends StatefulWidget {
   /// Extra map layers, drawn above the timing lines.
   final List<Widget> overlays;
 
+  /// The parts of the map that something else covers.
+  final EdgeInsets insets;
+
+  /// What to draw below the lines. Null lets the map have its own button.
+  final MapLayer? layer;
+
+  /// Room around a track that is shown whole.
+  static EdgeInsets padding(EdgeInsets insets, [double around = 28]) =>
+      insets + EdgeInsets.all(around);
+
+  /// Turns a track that is longer from west to east upright on an upright
+  /// phone, so that it fills the screen.
+  static double rotationFor(List<LatLng> points, BoxConstraints room) {
+    if (points.length < 2) return 0;
+    final (width, height) = sizeOf(points);
+    return width > height * 1.15 && room.maxHeight > room.maxWidth ? 90 : 0;
+  }
+
+  /// West to east and south to north, in degrees of latitude.
+  static (double, double) sizeOf(List<LatLng> points) {
+    final b = LatLngBounds.fromPoints(points);
+    return ((b.east - b.west) * cos(b.center.latitudeInRad), b.north - b.south);
+  }
+
   /// Lets tests draw saved map pictures instead of downloading them.
   @visibleForTesting
   static TileProvider? testTiles;
@@ -51,7 +82,11 @@ class TrackMap extends StatefulWidget {
 }
 
 class _TrackMapState extends State<TrackMap> {
-  bool _satellite = true;
+  bool _own = true;
+  bool get _satellite => switch (widget.layer) {
+    null => _own,
+    final layer => layer == MapLayer.satellite,
+  };
 
   static List<LatLng> _points(List<Sample> samples) => [
     for (final s in samples)
@@ -97,107 +132,156 @@ class _TrackMapState extends State<TrackMap> {
     final imageryZoom =
         venueAt(widget.center.latitude, widget.center.longitude)?.imageryZoom ??
         18;
-    return Stack(
-      children: [
-        FlutterMap(
-          mapController: widget.controller,
-          options: MapOptions(
-            initialCenter: widget.center,
-            initialZoom: widget.zoom,
-            initialCameraFit: fit.length > 1
-                ? CameraFit.coordinates(
-                    coordinates: fit,
-                    padding: const EdgeInsets.all(32),
-                    maxZoom: 19,
+    return LayoutBuilder(
+      builder: (context, room) => Stack(
+        children: [
+          FlutterMap(
+            // Fitted again when the phone is turned.
+            key: ValueKey(
+              fit.isEmpty ? null : MediaQuery.orientationOf(context),
+            ),
+            mapController: widget.controller,
+            options: MapOptions(
+              initialCenter: widget.center,
+              initialZoom: widget.zoom,
+              initialRotation: TrackMap.rotationFor(fit, room),
+              initialCameraFit: fit.length > 1
+                  ? CameraFit.coordinates(
+                      coordinates: fit,
+                      padding: TrackMap.padding(widget.insets),
+                      maxZoom: 19,
+                    )
+                  : null,
+              maxZoom: 21,
+              backgroundColor: Kt.panel,
+            ),
+            children: [
+              MapTiles(
+                key: ValueKey(_satellite),
+                satellite: _satellite,
+                imageryZoom: imageryZoom,
+              ),
+              if (trace.length > 1)
+                LapLines([
+                  Polyline(
+                    points: trace,
+                    color: Colors.white,
+                    strokeWidth: style.lapWidth * 4 / 9,
+                  ),
+                ]),
+              if (highlight.length > 1)
+                LapLines([
+                  Polyline(
+                    points: highlight,
+                    color: Kt.best,
+                    strokeWidth: style.lapWidth * 7 / 9,
+                  ),
+                ]),
+              PolylineLayer(
+                polylines: [
+                  for (final s in widget.sectors) ..._gate(s, Kt.slow),
+                  if (widget.finish != null) ..._gate(widget.finish!, Kt.good),
+                ],
+              ),
+              if (widget.kart case final k? when k.positionValid)
+                if (k.headingKnown)
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: LatLng(k.latitude, k.longitude),
+                        width: style.kartSize,
+                        height: style.kartSize,
+                        child: KartArrow(heading: k.heading, color: Kt.danger),
+                      ),
+                    ],
                   )
-                : null,
-            maxZoom: 21,
-            backgroundColor: Kt.panel,
+                else
+                  CircleLayer(
+                    circles: [
+                      CircleMarker(
+                        point: LatLng(k.latitude, k.longitude),
+                        radius: style.kartSize / 4,
+                        color: Kt.danger,
+                        borderColor: Colors.white,
+                        borderStrokeWidth: 2,
+                      ),
+                    ],
+                  ),
+              ...widget.overlays,
+              MapCredit(
+                text: _satellite ? MapCredit.satellite : MapCredit.street,
+                padding: widget.insets.copyWith(top: 0),
+              ),
+            ],
           ),
-          children: [
-            TileLayer(
-              key: ValueKey(_satellite),
-              urlTemplate: _satellite
-                  ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-                  : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              maxNativeZoom: _satellite ? imageryZoom : 19,
-              tileProvider: TrackMap.testTiles,
-              userAgentPackageName: 'pt.kartommy.kartommy',
-            ),
-            if (trace.length > 1)
-              LapLines([
-                Polyline(
-                  points: trace,
-                  color: Colors.white,
-                  strokeWidth: style.lapWidth * 4 / 9,
-                ),
-              ]),
-            if (highlight.length > 1)
-              LapLines([
-                Polyline(
-                  points: highlight,
-                  color: Kt.best,
-                  strokeWidth: style.lapWidth * 7 / 9,
-                ),
-              ]),
-            PolylineLayer(
-              polylines: [
-                for (final s in widget.sectors) ..._gate(s, Kt.slow),
-                if (widget.finish != null) ..._gate(widget.finish!, Kt.good),
-              ],
-            ),
-            if (widget.kart case final k? when k.positionValid)
-              if (k.headingKnown)
-                MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: LatLng(k.latitude, k.longitude),
-                      width: style.kartSize,
-                      height: style.kartSize,
-                      child: KartArrow(heading: k.heading, color: Kt.danger),
-                    ),
-                  ],
-                )
-              else
-                CircleLayer(
-                  circles: [
-                    CircleMarker(
-                      point: LatLng(k.latitude, k.longitude),
-                      radius: style.kartSize / 4,
-                      color: Kt.danger,
-                      borderColor: Colors.white,
-                      borderStrokeWidth: 2,
-                    ),
-                  ],
-                ),
-            ...widget.overlays,
-            Align(
-              alignment: Alignment.bottomRight,
-              child: Container(
-                color: Kt.background.withValues(alpha: 0.7),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                child: Text(
-                  _satellite
-                      ? 'Esri, Maxar, Earthstar Geographics'
-                      : '© OpenStreetMap contributors',
-                  style: const TextStyle(fontSize: 11, color: Kt.text),
-                ),
+          if (widget.layer == null)
+            Positioned(
+              top: widget.insets.top + 12,
+              right: widget.insets.right + 12,
+              child: GlassIconButton(
+                tooltip: _satellite
+                    ? 'Show street map'
+                    : 'Show satellite photo',
+                onPressed: () => setState(() => _own = !_own),
+                icon: _satellite ? Icons.map_outlined : Icons.satellite_alt,
               ),
             ),
-          ],
-        ),
-        Positioned(
-          top: 8,
-          right: 8,
-          child: IconButton.filledTonal(
-            tooltip: _satellite ? 'Show street map' : 'Show satellite photo',
-            onPressed: () => setState(() => _satellite = !_satellite),
-            icon: Icon(_satellite ? Icons.map_outlined : Icons.satellite_alt),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
+}
+
+/// The photo or street map below everything else.
+class MapTiles extends StatelessWidget {
+  const MapTiles({super.key, this.satellite = true, this.imageryZoom = 18});
+
+  static const _photos =
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+  final bool satellite;
+  final int imageryZoom;
+
+  @override
+  Widget build(BuildContext context) => TileLayer(
+    urlTemplate: satellite
+        ? _photos
+        : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    maxNativeZoom: satellite ? imageryZoom : 19,
+    tileProvider: TrackMap.testTiles,
+    userAgentPackageName: 'pt.kartommy.kartommy',
+  );
+}
+
+/// Who made the map pictures.
+class MapCredit extends StatelessWidget {
+  const MapCredit({
+    super.key,
+    this.text = satellite,
+    this.padding = EdgeInsets.zero,
+  });
+
+  static const satellite = 'Esri, Maxar, Earthstar Geographics';
+  static const street = '© OpenStreetMap contributors';
+
+  final String text;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.bottomRight,
+    child: Padding(
+      padding: padding + const EdgeInsets.fromLTRB(16, 0, 16, 5),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 11,
+          color: Kt.text,
+          shadows: [Shadow(blurRadius: 4), Shadow(blurRadius: 2)],
+        ),
+      ),
+    ),
+  );
 }
 
 /// Hands the look chosen in the settings to every map below it.
@@ -261,10 +345,13 @@ Marker kartMarker(LapTrace lap, double seconds, Color color, MapStyle style) {
     point: LatLng(lat, lon),
     width: style.kartSize,
     height: style.kartSize,
-    child: KartArrow(
-      heading: lap.headingAt(seconds),
-      color: color,
-      label: '${lap.lap.number}',
+    rotate: true,
+    child: Builder(
+      builder: (context) => KartArrow(
+        heading: lap.headingAt(seconds) + MapCamera.of(context).rotation,
+        color: color,
+        label: '${lap.lap.number}',
+      ),
     ),
   );
 }

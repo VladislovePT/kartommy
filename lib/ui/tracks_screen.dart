@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../core/track.dart';
 import '../core/venues.dart';
+import 'pages.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
 import 'track_edit_screen.dart';
@@ -57,6 +58,7 @@ class TracksScreen extends StatelessWidget {
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Card(
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
         leading: Icon(
           selected ? Icons.check_circle : Icons.circle_outlined,
@@ -71,17 +73,21 @@ class TracksScreen extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Tracks')),
-    floatingActionButton: FloatingActionButton.extended(
+  Widget build(BuildContext context) => ListPage(
+    app: app,
+    title: 'Tracks',
+    floating: FloatingActionButton.extended(
+      shape: const StadiumBorder(),
+      backgroundColor: Kt.slow,
+      foregroundColor: Colors.black,
       onPressed: () => _edit(context),
       icon: const Icon(Icons.add),
       label: const Text('New track'),
     ),
-    body: ListenableBuilder(
+    body: (context, padding) => ListenableBuilder(
       listenable: app,
       builder: (context, _) => ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+        padding: padding + const EdgeInsets.only(bottom: 80),
         children: [
           const _Heading('Included tracks'),
           for (final v in venues)

@@ -115,6 +115,32 @@ class Replay extends ChangeNotifier {
   }
 }
 
+/// Keeps the map on the kart.
+class FollowButton extends StatelessWidget {
+  const FollowButton(this.replay, {super.key});
+
+  final Replay replay;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: replay,
+    builder: (context, _) => IconButton(
+      tooltip: replay.following ? 'Stop following the kart' : 'Follow the kart',
+      style: _round(replay.following),
+      onPressed: replay.toggleFollow,
+      icon: const Icon(Icons.my_location),
+    ),
+  );
+}
+
+ButtonStyle _round(bool selected) => IconButton.styleFrom(
+  fixedSize: const Size.square(48),
+  backgroundColor: selected ? Kt.slow : const Color(0x1FFFFFFF),
+  foregroundColor: selected ? Colors.black : Kt.text,
+  side: const BorderSide(color: Kt.cardLine),
+);
+
+/// The speed and play buttons.
 class ReplayControls extends StatelessWidget {
   const ReplayControls(this.replay, {super.key, required this.playLabel});
 
@@ -127,26 +153,11 @@ class ReplayControls extends StatelessWidget {
     builder: (context, _) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        IconButton.filled(
-          tooltip: replay.following
-              ? 'Stop following the kart'
-              : 'Follow the kart',
-          style: IconButton.styleFrom(
-            backgroundColor: replay.following ? Kt.slow : Kt.background,
-            foregroundColor: replay.following ? Colors.black : Kt.text,
-          ),
-          onPressed: replay.toggleFollow,
-          icon: const Icon(Icons.my_location),
-        ),
-        TextButton(
-          style: TextButton.styleFrom(
-            backgroundColor: Kt.background,
-            foregroundColor: Kt.text,
-            minimumSize: const Size(48, 40),
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-          ),
+        IconButton(
+          tooltip: 'Playing speed',
+          style: _round(false),
           onPressed: replay.nextSpeed,
-          child: Text(
+          icon: Text(
             switch (replay.speed) {
               0.25 => '¼×',
               0.5 => '½×',
@@ -154,15 +165,18 @@ class ReplayControls extends StatelessWidget {
             },
             semanticsLabel: 'Speed ${replay.speed}',
             textScaler: TextScaler.noScaling,
-            style: const TextStyle(fontSize: 17),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
           ),
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 8),
         IconButton.filled(
           tooltip: replay.playing ? 'Pause' : playLabel,
           iconSize: 32,
+          style: IconButton.styleFrom(fixedSize: const Size.square(54)),
           onPressed: replay.togglePlay,
-          icon: Icon(replay.playing ? Icons.pause : Icons.play_arrow),
+          icon: Icon(
+            replay.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+          ),
         ),
       ],
     ),

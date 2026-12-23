@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../core/track.dart';
 import '../core/venues.dart';
+import 'glass.dart';
+import 'pages.dart';
 import 'theme.dart';
 import 'track_edit_screen.dart';
 import 'track_map.dart';
@@ -52,102 +54,78 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
       final outline = [
         for (final (lat, lon) in venue.outline) LatLng(lat, lon),
       ];
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(venue.name),
+      return MapPage(
+        bar: TopBar(
+          title: venue.name,
           actions: [
-            IconButton(
-              tooltip: _drawing ? 'Hide the layout' : 'Show the layout',
-              onPressed: () => setState(() => _drawing = !_drawing),
-              icon: Icon(
-                _drawing
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-              ),
-            ),
-            PopupMenuButton<void>(
-              itemBuilder: (_) => [
+            GlassMenu<VoidCallback>(
+              onSelected: (action) => action(),
+              items: (_) => [
                 PopupMenuItem(
-                  onTap: _adjust,
+                  value: () => setState(() => _drawing = !_drawing),
+                  child: Text(_drawing ? 'Hide the layout' : 'Show the layout'),
+                ),
+                PopupMenuItem(
+                  value: _adjust,
                   child: const Text('Adjust the lines'),
                 ),
                 if (widget.app.isAdjusted(track))
                   PopupMenuItem(
-                    onTap: () => widget.app.deleteTrack(track),
+                    value: () => widget.app.deleteTrack(track),
                     child: const Text('Reset the lines'),
                   ),
               ],
             ),
           ],
         ),
-        body: Column(
-          children: [
-            Expanded(
-              flex: 5,
-              child: TrackMap(
-                center: outline.first,
-                fit: outline,
-                finish: _drawing ? track.finish : null,
-                sectors: _drawing ? track.sectors : const [],
-                overlays: _drawing
-                    ? [TrackOutline(outline), _corners(venue)]
-                    : const [],
+        map: (context, covered) => TrackMap(
+          insets: covered,
+          center: outline.first,
+          fit: outline,
+          finish: _drawing ? track.finish : null,
+          sectors: _drawing ? track.sectors : const [],
+          overlays: _drawing
+              ? [TrackOutline(outline), _corners(venue)]
+              : const [],
+        ),
+        children: [
+          if (venue.layouts.length > 1) ...[
+            _Choice(
+              Tabs(
+                const {0: 'Clockwise', 1: 'Anticlockwise'},
+                _layout,
+                (i) => setState(() => _layout = i),
               ),
             ),
-            Expanded(
-              flex: 6,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
+            const SizedBox(height: 12),
+          ],
+          FilledButton(onPressed: _use, child: const Text('Use this track')),
+          const SizedBox(height: 20),
+          Text(
+            venue.description,
+            style: const TextStyle(fontSize: 16, height: 1.45),
+          ),
+          const SizedBox(height: 16),
+          for (final (label, value) in venue.facts)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (venue.layouts.length > 1) ...[
-                    SegmentedButton<int>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: 0, label: Text('Clockwise')),
-                        ButtonSegment(value: 1, label: Text('Anticlockwise')),
-                      ],
-                      selected: {_layout},
-                      onSelectionChanged: (s) =>
-                          setState(() => _layout = s.first),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  FilledButton(
-                    onPressed: _use,
-                    child: const Text('Use this track'),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    venue.description,
-                    style: const TextStyle(fontSize: 16, height: 1.45),
-                  ),
-                  const SizedBox(height: 16),
-                  for (final (label, value) in venue.facts)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 130,
-                            child: Text(label, style: Kt.label),
-                          ),
-                          Expanded(child: SelectableText(value)),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 12),
-                  Text(venue.note, style: Kt.label),
+                  SizedBox(width: 130, child: Text(label, style: Kt.label)),
+                  Expanded(child: SelectableText(value)),
                 ],
               ),
             ),
-          ],
-        ),
+          const SizedBox(height: 12),
+          Text(venue.note, style: Kt.label),
+        ],
       );
     },
   );
 
   Widget _corners(Venue venue) => MarkerLayer(
+    rotate: true,
     markers: [
       for (final c in venue.corners)
         Marker(
@@ -157,6 +135,23 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
           child: CornerLabel(c.name),
         ),
     ],
+  );
+}
+
+/// Holds [Tabs] on a pane.
+class _Choice extends StatelessWidget {
+  const _Choice(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 48,
+    decoration: const ShapeDecoration(
+      shape: StadiumBorder(side: BorderSide(color: Kt.cardLine)),
+      color: Kt.card,
+    ),
+    child: child,
   );
 }
 
@@ -170,7 +165,7 @@ class CornerLabel extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       color: Kt.background.withValues(alpha: 0.85),
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(11),
     ),
     child: Center(
       child: Text(

@@ -12,28 +12,18 @@ import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/sync_controller.dart';
+import 'package:kartommy/ui/delta_chart.dart';
 import 'package:kartommy/ui/lap_map_screen.dart';
+import 'package:kartommy/ui/lights_view.dart';
 import 'package:kartommy/ui/session_screen.dart';
 import 'package:kartommy/ui/theme.dart';
 import 'package:kartommy/ui/track_map.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fonts.dart';
+import 'support/saved_tiles.dart';
 
 const screenshots = bool.fromEnvironment('SCREENSHOTS');
-
-/// A folder of z-x-y.jpg map pictures, for realistic screenshots.
-const tiles = String.fromEnvironment('TILES');
-
-class _SavedTiles extends TileProvider {
-  @override
-  ImageProvider getImage(TileCoordinates c, TileLayer options) {
-    final file = File('$tiles/${c.z}-${c.x}-${c.y}.jpg');
-    return file.existsSync()
-        ? FileImage(file)
-        : MemoryImage(TileProvider.transparentImage);
-  }
-}
 
 class _Vault implements LoginVault {
   String? value;
@@ -53,7 +43,7 @@ void main() {
   setUp(() {
     dir = Directory.systemTemp.createTempSync('kartommy');
     app = AppController(Store(dir));
-    TrackMap.testTiles = _SavedTiles();
+    TrackMap.testTiles = SavedTiles();
     TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('plugins.flutter.io/path_provider'),
@@ -92,14 +82,16 @@ void main() {
   testWidgets('look at Batalha, choose a direction and use it', (tester) async {
     phone(tester, const Size(393, 852));
     await tester.pumpWidget(KarTommyApp(app));
-    await tester.tap(find.byIcon(Icons.flag));
+    await tester.tap(find.byIcon(Icons.flag_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Euroindy Batalha'));
     await settle(tester);
     expect(find.text('T11'), findsOneWidget);
     await shot(tester, 'track_page');
-    await tester.tap(find.byTooltip('Hide the layout'));
-    await tester.pump();
+    await tester.tap(find.byTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hide the layout'));
+    await tester.pumpAndSettle();
     expect(find.text('T11'), findsNothing);
     await tester.tap(find.text('Anticlockwise'));
     await tester.pump();
@@ -111,7 +103,12 @@ void main() {
     expect(app.selectedTrack!.id, 'batalha-reverse');
     // Back on the home screen.
     expect(find.text('Euroindy Batalha, anticlockwise'), findsOneWidget);
-    expect(find.text('Profiles'), findsOneWidget);
+    expect(find.text('Drive'), findsOneWidget);
+    await settle(tester);
+    await shot(tester, 'home_track');
+    phone(tester, const Size(852, 393));
+    await settle(tester);
+    await shot(tester, 'home_track_wide');
   });
 
   testWidgets('settings change the lines, also on a small phone', (
@@ -176,12 +173,14 @@ void main() {
 
     await tester.tap(find.byType(DropdownButtonFormField<int>).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('2:  ').last);
+    await tester.tap(find.textContaining('2: ').last);
+    await settle(tester);
+    await shot(tester, 'compare_time');
+    // Pull the pane up over the map.
+    await tester.drag(find.byType(DeltaChart), const Offset(0, -500));
     await settle(tester);
     expect(find.text('Where time was lost'), findsOneWidget);
-    await shot(tester, 'compare_time');
-    await tester.drag(find.text('Where time was lost'), const Offset(0, -260));
-    await settle(tester);
+    await shot(tester, 'compare_open');
     final worst = find.textContaining('wider line');
     expect(worst, findsOneWidget);
     await tester.tap(worst);
@@ -222,6 +221,44 @@ void main() {
     await tester.tap(find.text('Speed'));
     await settle(tester);
     await shot(tester, 'compare_speed');
+
+    // The other style: lights, with the lens on the worst corner.
+    await tester.tap(find.byTooltip('Style'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'style_menu');
+    await tester.tap(find.text('Lights and lens'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LightsView), findsOneWidget);
+    expect(find.byType(TrackMap), findsNothing);
+    expect(app.compareStyle, CompareStyle.lights);
+    await tester.tap(find.byTooltip('Play both karts'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.tap(find.byTooltip('Pause'));
+    await settle(tester);
+    await shot(tester, 'compare_lights');
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Whole lap'));
+    await settle(tester);
+    expect(find.text('The lens follows your kart'), findsOneWidget);
+    await tester.tap(find.byTooltip('Play both karts'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 12));
+    await tester.tap(find.byTooltip('Pause'));
+    await settle(tester);
+    await shot(tester, 'compare_lights_lap');
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final size in const [Size(320, 568), Size(852, 393)]) {
+      phone(tester, size);
+      await settle(tester);
+    }
+    await shot(tester, 'compare_lights_wide');
+
+    await tester.tap(find.byTooltip('Style'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Satellite photo'));
+    await settle(tester);
+    expect(find.byType(TrackMap), findsOneWidget);
   });
 
   testWidgets('all laps together: replay, corners and choosing laps', (
@@ -275,7 +312,8 @@ void main() {
       100,
       scrollable: find.byType(Scrollable).last,
     );
-    await tester.pump();
+    await tester.ensureVisible(find.textContaining('Best on lap').first);
+    await settle(tester);
     await tester.tap(find.textContaining('Best on lap').first);
     await settle(tester);
     await tester.tap(find.byTooltip('Play all karts'));
@@ -409,10 +447,11 @@ void main() {
     expect(sync.friends.people, hasLength(2));
     await tester.pumpWidget(KarTommyApp(app));
     await settle(tester);
-    expect(find.text('Vlad (you)'), findsOneWidget);
+    await tester.tap(find.text('Friends'));
+    await settle(tester);
     expect(find.text('2 sessions, 2 tracks'), findsOneWidget);
     expect(find.text('Nothing shared yet'), findsOneWidget);
-    await shot(tester, 'profiles');
+    await shot(tester, 'friends');
 
     await tester.tap(find.text('Ana'));
     await tester.pumpAndSettle();
@@ -438,8 +477,9 @@ void main() {
     await tester.pageBack();
     await settle(tester);
 
-    await tester.tap(find.text('Vlad (you)'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sessions'));
+    await settle(tester);
+    await shot(tester, 'sessions');
     await tester.tap(find.textContaining('20/12/2026'));
     await settle(tester);
     expect(find.text('Only you can see this session.'), findsOneWidget);
@@ -467,8 +507,6 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     phone(tester, const Size(320, 568));
-    await settle(tester);
-    await tester.pageBack();
     await settle(tester);
     await tester.pageBack();
     await settle(tester);
