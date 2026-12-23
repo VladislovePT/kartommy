@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 
+import '../core/analysis.dart';
+import '../core/map_style.dart';
 import '../core/sample.dart';
 import '../core/track.dart';
 import '../core/venues.dart';
@@ -87,6 +89,7 @@ class _TrackMapState extends State<TrackMap> {
 
   @override
   Widget build(BuildContext context) {
+    final style = MapStyleScope.of(context);
     final trace = _points(widget.trace);
     final highlight = _points(widget.highlight);
     final fit = widget.fitTrace ? trace : widget.fit;
@@ -122,21 +125,21 @@ class _TrackMapState extends State<TrackMap> {
               userAgentPackageName: 'pt.kartommy.kartommy',
             ),
             if (trace.length > 1)
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: trace,
-                    color: Colors.white.withValues(alpha: 0.75),
-                    strokeWidth: 2,
-                  ),
-                ],
-              ),
+              LapLines([
+                Polyline(
+                  points: trace,
+                  color: Colors.white,
+                  strokeWidth: style.lapWidth * 4 / 9,
+                ),
+              ]),
             if (highlight.length > 1)
-              PolylineLayer(
-                polylines: [
-                  Polyline(points: highlight, color: Kt.best, strokeWidth: 3.5),
-                ],
-              ),
+              LapLines([
+                Polyline(
+                  points: highlight,
+                  color: Kt.best,
+                  strokeWidth: style.lapWidth * 7 / 9,
+                ),
+              ]),
             PolylineLayer(
               polylines: [
                 for (final s in widget.sectors) ..._gate(s, Kt.slow),
@@ -149,8 +152,8 @@ class _TrackMapState extends State<TrackMap> {
                   markers: [
                     Marker(
                       point: LatLng(k.latitude, k.longitude),
-                      width: KartArrow.size,
-                      height: KartArrow.size,
+                      width: style.kartSize,
+                      height: style.kartSize,
                       child: KartArrow(heading: k.heading, color: Kt.danger),
                     ),
                   ],
@@ -160,7 +163,7 @@ class _TrackMapState extends State<TrackMap> {
                   circles: [
                     CircleMarker(
                       point: LatLng(k.latitude, k.longitude),
-                      radius: 7,
+                      radius: style.kartSize / 4,
                       color: Kt.danger,
                       borderColor: Colors.white,
                       borderStrokeWidth: 2,
@@ -197,6 +200,75 @@ class _TrackMapState extends State<TrackMap> {
   }
 }
 
+/// Hands the look chosen in the settings to every map below it.
+class MapStyleScope extends InheritedWidget {
+  const MapStyleScope({super.key, required this.style, required super.child});
+
+  final MapStyle style;
+
+  static MapStyle of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MapStyleScope>()?.style ??
+      const MapStyle();
+
+  @override
+  bool updateShouldNotify(MapStyleScope old) => old.style != style;
+}
+
+/// The drawn layout of a track.
+class TrackOutline extends StatelessWidget {
+  const TrackOutline(this.points, {super.key});
+
+  final List<LatLng> points;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = MapStyleScope.of(context);
+    return Opacity(
+      opacity: style.trackOpacity,
+      child: PolylineLayer(
+        polylines: [
+          Polyline(
+            points: [...points, points.first],
+            color: Colors.white,
+            strokeWidth: style.trackWidth,
+            borderColor: Colors.black54,
+            borderStrokeWidth: 1.5,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Driven laps. Made see-through together, because one by one the places where
+/// two lines meet would stand out.
+class LapLines extends StatelessWidget {
+  const LapLines(this.lines, {super.key});
+
+  final List<Polyline> lines;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: MapStyleScope.of(context).lapOpacity,
+    child: PolylineLayer(polylines: lines),
+  );
+}
+
+/// The kart of [lap], [seconds] after it began.
+Marker kartMarker(LapTrace lap, double seconds, Color color, MapStyle style) {
+  final (lat, lon) = lap.positionAt(seconds);
+  return Marker(
+    point: LatLng(lat, lon),
+    width: style.kartSize,
+    height: style.kartSize,
+    child: KartArrow(
+      heading: lap.headingAt(seconds),
+      color: color,
+      label: '${lap.lap.number}',
+    ),
+  );
+}
+
 /// A triangle on the map that points the way a kart is moving. The kart is at
 /// the middle of the widget.
 class KartArrow extends StatelessWidget {
@@ -207,7 +279,8 @@ class KartArrow extends StatelessWidget {
     this.label = '',
   });
 
-  static const size = 40.0;
+  /// The smallest triangle with room for a readable [label].
+  static const labelFrom = 32;
 
   /// Degrees clockwise from north.
   final double heading;
@@ -217,19 +290,24 @@ class KartArrow extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    painter: _ArrowPainter(heading * pi / 180, color),
-    child: Center(
-      child: Text(
-        label,
-        textScaler: TextScaler.noScaling,
-        style: const TextStyle(
-          fontSize: 11,
-          height: 1,
-          color: Colors.black,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => CustomPaint(
+      size: box.biggest,
+      painter: _ArrowPainter(heading * pi / 180, color),
+      child: box.maxWidth < labelFrom
+          ? null
+          : Center(
+              child: Text(
+                label,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  fontSize: box.maxWidth * 0.275,
+                  height: 1,
+                  color: Colors.black,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
     ),
   );
 }
@@ -244,6 +322,7 @@ class _ArrowPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.translate(size.width / 2, size.height / 2);
     canvas.rotate(angle);
+    canvas.scale(size.width / 40);
     final path = Path()
       ..moveTo(0, -18)
       ..lineTo(11, 9)

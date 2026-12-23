@@ -6,9 +6,11 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:material_ui/material_ui.dart';
 
+import '../app_controller.dart';
 import '../core/analysis.dart';
 import '../core/lap_timer.dart';
 import '../core/sample.dart';
+import 'settings_screen.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
 import 'track_map.dart';
@@ -20,11 +22,13 @@ enum _View { time, speed, lines }
 class LapMapScreen extends StatefulWidget {
   const LapMapScreen({
     super.key,
+    required this.app,
     required this.timer,
     required this.samples,
     this.lapNumber,
   });
 
+  final AppController app;
   final LapTimer timer;
   final List<Sample> samples;
   final int? lapNumber;
@@ -217,7 +221,7 @@ class _LapMapScreenState extends State<LapMapScreen>
   }
 
   /// The driven lap, cut where its colour changes.
-  List<Polyline> _coloured(LapComparison c) {
+  List<Polyline> _coloured(LapComparison c, double width) {
     final slowest = c.lap.speed.reduce(min), fastest = c.lap.speed.reduce(max);
     final result = <Polyline>[];
     var from = 0;
@@ -229,9 +233,9 @@ class _LapMapScreenState extends State<LapMapScreen>
         Polyline(
           points: _line(c.lap, from, i),
           color: colour,
-          strokeWidth: 4.5,
+          strokeWidth: width,
           borderColor: Colors.black87,
-          borderStrokeWidth: 1,
+          borderStrokeWidth: width / 4.5,
         ),
       );
       from = i;
@@ -244,7 +248,19 @@ class _LapMapScreenState extends State<LapMapScreen>
   Widget build(BuildContext context) {
     final c = _comparison;
     return Scaffold(
-      appBar: AppBar(title: const Text('Compare laps')),
+      appBar: AppBar(
+        title: const Text('Compare laps'),
+        actions: [
+          IconButton(
+            tooltip: 'Settings',
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(builder: (_) => SettingsScreen(widget.app)),
+            ),
+            icon: const Icon(Icons.settings_outlined),
+          ),
+        ],
+      ),
       body: c == null
           ? const Center(child: Text('There is too little GPS data here.'))
           : OrientationBuilder(
@@ -262,6 +278,7 @@ class _LapMapScreenState extends State<LapMapScreen>
   }
 
   Widget _mapArea(LapComparison c) {
+    final style = MapStyleScope.of(context);
     final points = _line(c.lap);
     final named = c.zones.where((z) => !z.name.startsWith('Corner'));
     return Stack(
@@ -273,16 +290,14 @@ class _LapMapScreenState extends State<LapMapScreen>
           finish: widget.timer.track.finish,
           sectors: widget.timer.track.sectors,
           overlays: [
-            PolylineLayer(
-              polylines: [
-                Polyline(
-                  points: _line(c.reference),
-                  color: Kt.best,
-                  strokeWidth: 2.5,
-                ),
-                ..._coloured(c),
-              ],
-            ),
+            LapLines([
+              Polyline(
+                points: _line(c.reference),
+                color: Kt.best,
+                strokeWidth: style.referenceWidth,
+              ),
+              ..._coloured(c, style.lapWidth),
+            ]),
             MarkerLayer(
               markers: [
                 for (final z in named)
@@ -304,8 +319,8 @@ class _LapMapScreenState extends State<LapMapScreen>
               valueListenable: _clock,
               builder: (context, now, _) => MarkerLayer(
                 markers: [
-                  _kart(c.reference, now - _shift, Kt.best),
-                  _kart(c.lap, now, Colors.white),
+                  kartMarker(c.reference, now - _shift, Kt.best, style),
+                  kartMarker(c.lap, now, Colors.white, style),
                 ],
               ),
             ),
@@ -333,20 +348,6 @@ class _LapMapScreenState extends State<LapMapScreen>
         Positioned(left: 8, bottom: 8, child: _legend(c)),
         Positioned(right: 8, bottom: 26, child: _controls()),
       ],
-    );
-  }
-
-  Marker _kart(LapTrace lap, double seconds, Color colour) {
-    final (lat, lon) = lap.positionAt(seconds);
-    return Marker(
-      point: LatLng(lat, lon),
-      width: KartArrow.size,
-      height: KartArrow.size,
-      child: KartArrow(
-        heading: lap.headingAt(seconds),
-        color: colour,
-        label: '${lap.lap.number}',
-      ),
     );
   }
 
@@ -410,7 +411,7 @@ class _LapMapScreenState extends State<LapMapScreen>
           '${(c.lap.speed.reduce(max) * 3.6).round()} km/h',
         ),
       ],
-      _View.lines => [(Kt.slow, 'Lap ${_lap.number}')],
+      _View.lines => <(Color, String)>[],
     };
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -422,23 +423,34 @@ class _LapMapScreenState extends State<LapMapScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final (colour, text) in [
-              ...entries,
-              (Kt.best, 'Lap ${_reference.number}'),
+            for (final (colour, text) in entries)
+              _entry(Container(width: 14, height: 4, color: colour), text),
+            // The karts, which may be too small to carry their lap number.
+            for (final (colour, lap) in [
+              (Colors.white, _lap),
+              (Kt.best, _reference),
             ])
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(width: 14, height: 4, color: colour),
-                  const SizedBox(width: 6),
-                  Text(text, style: const TextStyle(fontSize: 12)),
-                ],
+              _entry(
+                SizedBox.square(
+                  dimension: 14,
+                  child: KartArrow(heading: 0, color: colour),
+                ),
+                'Lap ${lap.number}',
               ),
           ],
         ),
       ),
     );
   }
+
+  static Widget _entry(Widget sign, String text) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      sign,
+      const SizedBox(width: 6),
+      Text(text, style: const TextStyle(fontSize: 12)),
+    ],
+  );
 
   Widget _panel(LapComparison c) {
     final lost =

@@ -8,6 +8,7 @@ import '../device/kart_device.dart';
 import 'device_screen.dart';
 import 'live_screen.dart';
 import 'session_screen.dart';
+import 'settings_screen.dart';
 import 'theme.dart';
 import 'tracks_screen.dart';
 
@@ -37,6 +38,13 @@ class HomeScreen extends StatelessWidget {
         'KarTommy',
         style: TextStyle(fontWeight: FontWeight.w800),
       ),
+      actions: [
+        IconButton(
+          tooltip: 'Settings',
+          onPressed: () => _push(context, SettingsScreen(app)),
+          icon: const Icon(Icons.settings_outlined),
+        ),
+      ],
     ),
     body: ListenableBuilder(
       listenable: app,

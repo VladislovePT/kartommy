@@ -90,7 +90,7 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
                 finish: _drawing ? track.finish : null,
                 sectors: _drawing ? track.sectors : const [],
                 overlays: _drawing
-                    ? [_outline(outline), _corners(venue)]
+                    ? [TrackOutline(outline), _corners(venue)]
                     : const [],
               ),
             ),
@@ -145,18 +145,6 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
         ),
       );
     },
-  );
-
-  Widget _outline(List<LatLng> outline) => PolylineLayer(
-    polylines: [
-      Polyline(
-        points: [...outline, outline.first],
-        color: Colors.white.withValues(alpha: 0.85),
-        strokeWidth: 3,
-        borderColor: Colors.black54,
-        borderStrokeWidth: 1.5,
-      ),
-    ],
   );
 
   Widget _corners(Venue venue) => MarkerLayer(

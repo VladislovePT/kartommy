@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/app_controller.dart';
+import 'package:kartommy/core/map_style.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/ui/lap_map_screen.dart';
@@ -96,6 +97,47 @@ void main() {
     // Back on the home screen.
     expect(find.text('Euroindy Batalha, anticlockwise'), findsOneWidget);
     expect(find.text('Sessions'), findsOneWidget);
+  });
+
+  testWidgets('settings change the lines, also on a small phone', (
+    tester,
+  ) async {
+    phone(tester, const Size(393, 852));
+    await tester.pumpWidget(KarTommyApp(app));
+    await tester.tap(find.byTooltip('Settings'));
+    await settle(tester);
+    expect(find.text('6 px'), findsOneWidget);
+    expect(find.text('43%'), findsOneWidget);
+    expect(find.text('2.25 px'), findsOneWidget);
+    expect(find.text('65%'), findsOneWidget);
+    expect(find.text('20 px'), findsOneWidget);
+    await shot(tester, 'settings');
+
+    await tester.drag(find.byType(Slider).first, const Offset(60, 0));
+    await settle(tester);
+    expect(app.mapStyle.trackWidth, greaterThan(6));
+    final line = tester.widget<PolylineLayer>(
+      find.descendant(
+        of: find.byType(TrackOutline),
+        matching: find.byType(PolylineLayer),
+      ),
+    );
+    expect(line.polylines.single.strokeWidth, app.mapStyle.trackWidth);
+
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final size in const [Size(568, 320), Size(320, 568)]) {
+      phone(tester, size);
+      await settle(tester);
+    }
+    await tester.scrollUntilVisible(
+      find.text('Back to the standard look'),
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Back to the standard look'));
+    await settle(tester);
+    expect(app.mapStyle, const MapStyle());
   });
 
   testWidgets('compare the laps of the example session', (tester) async {

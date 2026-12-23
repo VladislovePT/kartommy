@@ -7,6 +7,7 @@ import 'app_controller.dart';
 import 'data/store.dart';
 import 'ui/home_screen.dart';
 import 'ui/theme.dart';
+import 'ui/track_map.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +27,11 @@ class KarTommyApp extends StatelessWidget {
     title: 'KarTommy',
     debugShowCheckedModeBanner: false,
     theme: karTommyTheme(),
+    builder: (context, child) => ListenableBuilder(
+      listenable: app,
+      builder: (context, _) =>
+          MapStyleScope(style: app.mapStyle, child: child!),
+    ),
     home: HomeScreen(app),
   );
 }

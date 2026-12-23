@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'core/lap_timer.dart';
+import 'core/map_style.dart';
 import 'live_session.dart';
 import 'core/racebox_protocol.dart';
 import 'core/sample.dart';
@@ -69,6 +70,7 @@ class AppController extends ChangeNotifier {
     _target =
         DeltaTarget.values.asNameMap()[settings['target']] ??
         DeltaTarget.session;
+    _mapStyle = MapStyle.fromJson(settings['map']);
     final id = settings['deviceId'], name = settings['deviceName'];
     if (id is String && name is String) {
       connect(RaceBoxDevice(id: id, name: name));
@@ -79,6 +81,7 @@ class AppController extends ChangeNotifier {
   Future<void> _saveSettings() => store.saveSettings({
     'track': _selected?.id,
     'target': _target.name,
+    'map': _mapStyle.toJson(),
     if (device case final RaceBoxDevice d) ...{
       'deviceId': d.id,
       'deviceName': d.name,
@@ -213,6 +216,16 @@ class AppController extends ChangeNotifier {
     live?.delta?.target = target;
     notifyListeners();
     await _saveSettings();
+  }
+
+  MapStyle _mapStyle = const MapStyle();
+  MapStyle get mapStyle => _mapStyle;
+
+  /// [save] is off while a slider is still moving.
+  Future<void> setMapStyle(MapStyle style, {bool save = true}) async {
+    _mapStyle = style;
+    notifyListeners();
+    if (save) await _saveSettings();
   }
 
   /// Finds the best earlier lap at this track, to compare with from lap one.

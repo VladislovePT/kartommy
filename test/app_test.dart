@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/app_controller.dart';
 import 'package:kartommy/core/lap_timer.dart';
+import 'package:kartommy/core/map_style.dart';
 import 'package:kartommy/core/racebox_protocol.dart';
 
 import 'support/kart_simulator.dart';
@@ -86,6 +87,19 @@ void main() {
       [for (final l in replay.laps) l.durationUs],
       [for (final l in live) l.durationUs],
     );
+  });
+
+  test('the map look is saved, and nonsense in the file is ignored', () async {
+    await app.setMapStyle(app.mapStyle.copyWith(trackWidth: 9, kartSize: 33));
+    final again = AppController(Store(dir));
+    await again.load();
+    expect(again.mapStyle, app.mapStyle);
+    expect(again.mapStyle.lapWidth, 2.25);
+    await again.store.saveSettings({
+      'map': {'trackWidth': 'wide', 'lapWidth': 0, 'lapOpacity': 7},
+    });
+    await again.load();
+    expect(again.mapStyle, const MapStyle(lapWidth: 1, lapOpacity: 1));
   });
 
   test('a session cut off mid-message still opens', () async {

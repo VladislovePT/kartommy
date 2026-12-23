@@ -1,0 +1,80 @@
+/// How tracks, laps and karts are drawn on the map. Chosen in the settings.
+class MapStyle {
+  const MapStyle({
+    this.trackWidth = 6,
+    this.trackOpacity = 0.43,
+    this.lapWidth = 2.25,
+    this.lapOpacity = 0.65,
+    this.kartSize = 20,
+  });
+
+  /// The drawn layout of a track, in screen pixels.
+  final double trackWidth, trackOpacity;
+
+  /// Driven laps. This is the width of the lap being looked at; the lap it is
+  /// compared with is drawn thinner.
+  final double lapWidth, lapOpacity;
+
+  /// The triangle that shows a kart.
+  final double kartSize;
+
+  static const trackWidths = (1.0, 20.0);
+  static const lapWidths = (1.0, 10.0);
+  static const kartSizes = (12.0, 60.0);
+  static const opacities = (0.1, 1.0);
+
+  double get referenceWidth => lapWidth * 5 / 9;
+
+  MapStyle copyWith({
+    double? trackWidth,
+    double? trackOpacity,
+    double? lapWidth,
+    double? lapOpacity,
+    double? kartSize,
+  }) => MapStyle(
+    trackWidth: trackWidth ?? this.trackWidth,
+    trackOpacity: trackOpacity ?? this.trackOpacity,
+    lapWidth: lapWidth ?? this.lapWidth,
+    lapOpacity: lapOpacity ?? this.lapOpacity,
+    kartSize: kartSize ?? this.kartSize,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'trackWidth': trackWidth,
+    'trackOpacity': trackOpacity,
+    'lapWidth': lapWidth,
+    'lapOpacity': lapOpacity,
+    'kartSize': kartSize,
+  };
+
+  /// Anything missing or out of range falls back to something that can be drawn.
+  factory MapStyle.fromJson(Object? json) {
+    final j = json is Map ? json : const {};
+    const standard = MapStyle();
+    double read(String key, double fallback, (double, double) range) {
+      final v = j[key];
+      return v is num ? v.toDouble().clamp(range.$1, range.$2) : fallback;
+    }
+
+    return MapStyle(
+      trackWidth: read('trackWidth', standard.trackWidth, trackWidths),
+      trackOpacity: read('trackOpacity', standard.trackOpacity, opacities),
+      lapWidth: read('lapWidth', standard.lapWidth, lapWidths),
+      lapOpacity: read('lapOpacity', standard.lapOpacity, opacities),
+      kartSize: read('kartSize', standard.kartSize, kartSizes),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is MapStyle &&
+      other.trackWidth == trackWidth &&
+      other.trackOpacity == trackOpacity &&
+      other.lapWidth == lapWidth &&
+      other.lapOpacity == lapOpacity &&
+      other.kartSize == kartSize;
+
+  @override
+  int get hashCode =>
+      Object.hash(trackWidth, trackOpacity, lapWidth, lapOpacity, kartSize);
+}

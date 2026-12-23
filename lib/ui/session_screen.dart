@@ -218,6 +218,7 @@ class _SessionScreenState extends State<SessionScreen> {
                       context,
                       MaterialPageRoute(
                         builder: (_) => LapMapScreen(
+                          app: widget.app,
                           timer: timer,
                           samples: samples,
                           lapNumber: _selectedLap,
