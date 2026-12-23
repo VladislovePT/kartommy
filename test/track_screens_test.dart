@@ -1,0 +1,172 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kartommy/app_controller.dart';
+import 'package:kartommy/data/store.dart';
+import 'package:kartommy/main.dart';
+import 'package:kartommy/ui/lap_map_screen.dart';
+import 'package:kartommy/ui/session_screen.dart';
+import 'package:kartommy/ui/theme.dart';
+import 'package:kartommy/ui/track_map.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/fonts.dart';
+
+const screenshots = bool.fromEnvironment('SCREENSHOTS');
+
+/// A folder of z-x-y.jpg map pictures, for realistic screenshots.
+const tiles = String.fromEnvironment('TILES');
+
+class _SavedTiles extends TileProvider {
+  @override
+  ImageProvider getImage(TileCoordinates c, TileLayer options) {
+    final file = File('$tiles/${c.z}-${c.x}-${c.y}.jpg');
+    return file.existsSync()
+        ? FileImage(file)
+        : MemoryImage(TileProvider.transparentImage);
+  }
+}
+
+void main() {
+  late Directory dir;
+  late AppController app;
+
+  setUpAll(loadFonts);
+  setUp(() {
+    dir = Directory.systemTemp.createTempSync('kartommy');
+    app = AppController(Store(dir));
+    TrackMap.testTiles = _SavedTiles();
+    TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => dir.path,
+        );
+  });
+  tearDown(() {
+    TrackMap.testTiles = null;
+    dir.deleteSync(recursive: true);
+  });
+
+  void phone(WidgetTester tester, Size size) {
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = size * 2;
+    addTearDown(tester.view.reset);
+  }
+
+  /// Lets real file and picture loading happen between frames.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 12; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> shot(WidgetTester tester, String name) async {
+    if (!screenshots) return;
+    await expectLater(
+      find.byType(MaterialApp).first,
+      matchesGoldenFile('shots/$name.png'),
+    );
+  }
+
+  testWidgets('look at Batalha, choose a direction and use it', (tester) async {
+    phone(tester, const Size(393, 852));
+    await tester.pumpWidget(KarTommyApp(app));
+    await tester.tap(find.byIcon(Icons.flag));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Euroindy Batalha'));
+    await settle(tester);
+    expect(find.text('T11'), findsOneWidget);
+    await shot(tester, 'track_page');
+    await tester.tap(find.byTooltip('Hide the layout'));
+    await tester.pump();
+    expect(find.text('T11'), findsNothing);
+    await tester.tap(find.text('Anticlockwise'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Use this track'));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await settle(tester);
+    expect(app.selectedTrack!.id, 'batalha-reverse');
+    // Back on the home screen.
+    expect(find.text('Euroindy Batalha, anticlockwise'), findsOneWidget);
+    expect(find.text('Sessions'), findsOneWidget);
+  });
+
+  testWidgets('compare the laps of the example session', (tester) async {
+    phone(tester, const Size(393, 852));
+    late SessionInfo info;
+    await tester.runAsync(() async => info = await app.addExampleSession());
+    expect(info.lapCount, 6);
+    await tester.pumpWidget(
+      MaterialApp(theme: karTommyTheme(), home: SessionScreen(app, info)),
+    );
+    await settle(tester);
+    await tester.tap(find.text('Compare laps on the track'));
+    await settle(tester);
+    expect(find.byType(LapMapScreen), findsOneWidget);
+    // Opened on the best lap, so against the next best.
+    expect(find.text('Lap 6'), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButtonFormField<int>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('2:  ').last);
+    await settle(tester);
+    expect(find.text('Where time was lost'), findsOneWidget);
+    await shot(tester, 'compare_time');
+    await tester.drag(find.text('Where time was lost'), const Offset(0, -260));
+    await settle(tester);
+    final worst = find.textContaining('wider line');
+    expect(worst, findsOneWidget);
+    await tester.tap(worst);
+    await settle(tester);
+    await shot(tester, 'compare_corner');
+    await tester.tap(find.text('Lines'));
+    await settle(tester);
+    await shot(tester, 'compare_lines');
+    await tester.tap(find.text('Speed'));
+    await settle(tester);
+    await shot(tester, 'compare_speed');
+  });
+
+  testWidgets('compare screen fits a small phone and a sideways one', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    late SessionInfo info;
+    await tester.runAsync(() async => info = await app.addExampleSession());
+    phone(tester, const Size(320, 568));
+    await tester.pumpWidget(
+      MaterialApp(theme: karTommyTheme(), home: SessionScreen(app, info)),
+    );
+    await settle(tester);
+    await tester.ensureVisible(find.text('Compare laps on the track'));
+    await tester.pump();
+    await tester.tap(find.text('Compare laps on the track'));
+    await settle(tester);
+    expect(find.byType(LapMapScreen), findsOneWidget);
+    phone(tester, const Size(852, 393));
+    await settle(tester);
+    await shot(tester, 'compare_wide');
+  });
+
+  test('moved lines on a built-in track can be reset', () async {
+    await app.load();
+    final original = app.tracks.first;
+    await app.saveTrack(
+      original.copyWithFinish(original.finish.copyWith(width: 20)),
+    );
+    expect(app.tracks.first.finish.width, 20);
+    expect(app.ownTracks, isEmpty);
+    expect(app.isAdjusted(app.tracks.first), isTrue);
+    await app.deleteTrack(app.tracks.first);
+    expect(app.tracks.first.finish.width, original.finish.width);
+    expect(app.selectedTrack, same(original));
+  });
+}

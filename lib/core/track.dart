@@ -106,6 +106,9 @@ class Track {
   /// Intermediate lines in driving order. Two lines make three sectors.
   final List<Gate> sectors;
 
+  Track copyWithFinish(Gate finish) =>
+      Track(id: id, name: name, finish: finish, sectors: sectors);
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,

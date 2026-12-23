@@ -1,0 +1,127 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kartommy/core/analysis.dart';
+import 'package:kartommy/core/lap_timer.dart';
+import 'package:kartommy/core/race_simulator.dart';
+import 'package:kartommy/core/sample.dart';
+import 'package:kartommy/core/venues.dart';
+
+List<Sample> drive(RaceSimulator sim) => [
+  for (var i = 0; i / 25 < sim.duration; i++) sim.sampleAt(i / 25),
+];
+
+LapComparison compare(List<Mistake> mistakes, {double noise = 0}) {
+  final samples = drive(
+    RaceSimulator(
+      batalha.outline,
+      laps: 2,
+      mistakes: mistakes,
+      noiseMetres: noise,
+    ),
+  );
+  final track = batalha.layouts.first;
+  final laps = LapTimer.replay(track, samples).laps;
+  expect(laps, hasLength(2));
+  return LapComparison(
+    LapTrace.build(samples, laps[1], track.finish)!,
+    LapTrace.build(samples, laps[0], track.finish)!,
+  );
+}
+
+void main() {
+  test(
+    'Batalha: the traced outline fits the official length and its lines',
+    () {
+      final sim = RaceSimulator(batalha.outline, laps: 3);
+      // A driven line cuts corners, so it is a little under the official 803 m.
+      expect(sim.trackLength, inInclusiveRange(740, 803));
+      final timer = LapTimer.replay(batalha.layouts.first, drive(sim));
+      expect(timer.laps, hasLength(3));
+      for (var n = 1; n <= 3; n++) {
+        expect(
+          timer.laps[n - 1].durationUs / 1e6,
+          closeTo(sim.lapSeconds(n), 0.03),
+        );
+        expect(timer.laps[n - 1].sectorsUs, everyElement(greaterThan(8000000)));
+      }
+    },
+  );
+
+  test('Batalha anticlockwise: times laps driven the other way only', () {
+    final reversed = [
+      batalha.outline.first,
+      ...batalha.outline.skip(1).toList().reversed,
+    ];
+    final samples = drive(RaceSimulator(reversed, laps: 2));
+    final right = LapTimer.replay(batalha.layouts[1], samples).laps;
+    expect(right, hasLength(2));
+    expect(right.first.sectorsUs, everyElement(isNotNull));
+    expect(LapTimer.replay(batalha.layouts[0], samples).laps, isEmpty);
+  });
+
+  test('two equal laps show no difference', () {
+    final c = compare(const [], noise: 0.03);
+    expect(
+      c.delta.map((d) => d.abs()).reduce((a, b) => a > b ? a : b),
+      lessThan(0.03),
+    );
+    expect(
+      c.zones.where((z) => z.lossSeconds > LapComparison.minLoss),
+      isEmpty,
+    );
+    expect(c.zones.expand((z) => z.slips), isEmpty);
+  });
+
+  test('finds the corner that was taken too slowly', () {
+    final c = compare(const [Mistake(lap: 2, at: 390, grip: 0.8)], noise: 0.03);
+    final worst = c.zones.reduce(
+      (a, b) => a.lossSeconds > b.lossSeconds ? a : b,
+    );
+    expect(worst.name, 'T6');
+    expect(worst.slips.map((s) => s.kind), contains(SlipKind.cornerSpeed));
+    expect(c.delta.last, greaterThan(0.1));
+    expect(
+      c.delta.last,
+      closeTo(c.lap.time.last - c.reference.time.last, 1e-9),
+    );
+    expect(
+      c.zones.fold<double>(0, (sum, z) => sum + z.lossSeconds),
+      closeTo(c.delta.last, 0.01),
+    );
+  });
+
+  test('tells a wide line from a tight one', () {
+    // T6 is a right-hander, so left of the line is wide.
+    String? line(double offset) =>
+        compare([Mistake(lap: 2, at: 390, offset: offset, length: 40)]).zones
+            .firstWhere((z) => z.name == 'T6')
+            .slips
+            .where((s) => s.kind == SlipKind.line)
+            .firstOrNull
+            ?.text;
+    expect(line(-2.5), contains('wider'));
+    expect(line(2.5), contains('tighter'));
+    expect(line(0.5), isNull);
+  });
+
+  test('delta never jumps to a stretch of track running close by', () {
+    final c = compare(
+      exampleMistakes.where((m) => m.lap == 2).toList(growable: false),
+      noise: 0.2,
+    );
+    for (var i = 1; i < c.delta.length; i++) {
+      // Position noise moves it a sample or two; a wrong stretch, by seconds.
+      expect((c.delta[i] - c.delta[i - 1]).abs(), lessThan(0.15));
+    }
+  });
+
+  test('a point off the known tracks has no venue', () {
+    expect(venueAt(39.6641, -8.8497), same(batalha));
+    expect(venueAt(38.75, -9.2), isNull);
+  });
+
+  test('corner names are not repeated within a lap', () {
+    final names = compare(const []).zones.map((z) => z.name).toList();
+    expect(names.toSet(), hasLength(names.length));
+    expect(names, containsAll(<String>['T3', 'T6', 'T9', 'T11']));
+  });
+}

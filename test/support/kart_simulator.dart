@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import 'sample.dart';
-import 'track.dart';
+import 'package:kartommy/core/sample.dart';
+import 'package:kartommy/core/track.dart';
 
 /// A kart driving a made-up 900 m circuit. The exact lap times are known, which
 /// is what lets the tests check the timing.

@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/core/lap_timer.dart';
 import 'package:kartommy/core/sample.dart';
-import 'package:kartommy/core/simulator.dart';
+
+import 'support/kart_simulator.dart';
+
 import 'package:kartommy/core/track.dart';
 
 const laps = [48.2, 46.9, 46.137, 45.871];

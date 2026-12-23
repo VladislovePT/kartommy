@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
-import '../core/simulator.dart';
 import '../core/track.dart';
+import '../core/venues.dart';
 import 'theme.dart';
+import 'track_detail_screen.dart';
 import 'track_edit_screen.dart';
 
-/// Pops with a record holding the chosen track, or nothing when dismissed.
 class TracksScreen extends StatelessWidget {
   const TracksScreen(this.app, {super.key});
 
@@ -39,6 +39,37 @@ class TracksScreen extends StatelessWidget {
     if (yes ?? false) await app.deleteTrack(track);
   }
 
+  /// Closes this list too when a track was chosen on the track page.
+  Future<void> _open(BuildContext context, Venue venue) async {
+    final chosen = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => TrackDetailScreen(app, venue)),
+    );
+    if ((chosen ?? false) && context.mounted) Navigator.pop(context);
+  }
+
+  Widget _tile({
+    required bool selected,
+    required String title,
+    required String subtitle,
+    required Widget trailing,
+    required VoidCallback onTap,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Card(
+      child: ListTile(
+        leading: Icon(
+          selected ? Icons.check_circle : Icons.circle_outlined,
+          color: Kt.slow,
+        ),
+        title: Text(title),
+        subtitle: Text(subtitle),
+        trailing: trailing,
+        onTap: onTap,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Tracks')),
@@ -52,51 +83,49 @@ class TracksScreen extends StatelessWidget {
       builder: (context, _) => ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
         children: [
-          if (app.tracks.isEmpty)
+          const _Heading('Included tracks'),
+          for (final v in venues)
+            _tile(
+              selected: v.layouts.any((t) => t.id == app.selectedTrack?.id),
+              title: v.name,
+              subtitle: v.place,
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _open(context, v),
+            ),
+          const SizedBox(height: 16),
+          const _Heading('Your tracks'),
+          if (app.ownTracks.isEmpty)
             const Padding(
               padding: EdgeInsets.only(bottom: 16),
               child: Text(
-                'No tracks yet. Add one here, or record a session without '
-                'a track and draw the lines on it afterwards.',
+                'None yet. Add one here, or record a session without a track '
+                'and draw the lines on it afterwards.',
+                style: Kt.label,
               ),
             ),
-          for (final t in app.tracks)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Card(
-                child: ListTile(
-                  title: Text(t.name),
-                  subtitle: Text(
-                    t.sectors.isEmpty
-                        ? 'No sectors'
-                        : '${t.sectors.length + 1} sectors',
+          for (final t in app.ownTracks)
+            _tile(
+              selected: app.selectedTrack?.id == t.id,
+              title: t.name,
+              subtitle: t.sectors.isEmpty
+                  ? 'No sectors'
+                  : '${t.sectors.length + 1} sectors',
+              trailing: PopupMenuButton<void>(
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    onTap: () => _edit(context, t),
+                    child: const Text('Edit'),
                   ),
-                  leading: Icon(
-                    app.selectedTrack?.id == t.id
-                        ? Icons.check_circle
-                        : Icons.circle_outlined,
-                    color: Kt.slow,
+                  PopupMenuItem(
+                    onTap: () => _delete(context, t),
+                    child: const Text('Delete'),
                   ),
-                  trailing: t.id == KartSimulator.track.id
-                      ? null
-                      : PopupMenuButton<void>(
-                          itemBuilder: (_) => [
-                            PopupMenuItem(
-                              onTap: () => _edit(context, t),
-                              child: const Text('Edit'),
-                            ),
-                            PopupMenuItem(
-                              onTap: () => _delete(context, t),
-                              child: const Text('Delete'),
-                            ),
-                          ],
-                        ),
-                  onTap: () {
-                    app.selectTrack(t);
-                    Navigator.pop(context);
-                  },
-                ),
+                ],
               ),
+              onTap: () {
+                app.selectTrack(t);
+                Navigator.pop(context);
+              },
             ),
           if (app.selectedTrack != null)
             TextButton(
@@ -109,5 +138,17 @@ class TracksScreen extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
   );
 }

@@ -3,17 +3,21 @@
 A kart lap timer for iPhone and Android that reads a RaceBox Mini or Mini S over
 Bluetooth. Made for personal use.
 
-## What it does now (step 1 of 4)
+## What it does now
 
 - Finds the RaceBox, connects, and reconnects by itself when the link drops.
 - Tracks with a start/finish line and any number of sector lines, placed on a
   map, at the kart's position, or on a drive you already recorded.
 - Live screen with current, last and best lap, sectors and speed.
 - Saves every session on the phone, with lap table and driven line.
-- A simulated kart, to try the app without a RaceBox.
+- Included tracks with details, layout and satellite view: Euroindy Batalha, in
+  both directions.
+- Lap comparison on the satellite photo: time lost, speed and driven lines, plus
+  a list of the corners that cost time and what was different there.
+- A simulated kart and an example session, to try it all without a RaceBox.
 
-Next: comparing laps (2), live predictive delta and phone-free recording (3),
-video, heart rate and sharing (4).
+Next: ideal lap and export (2), live predictive delta and phone-free recording
+(3), video, heart rate and sharing (4).
 
 ## Run it
 
@@ -52,3 +56,8 @@ the connection when you switch to another app.
   revision 9. Its example message is a test.
 - Map pictures come from Esri and OpenStreetMap, whose terms fit light personal
   use only. Check them before giving the app to more people.
+- Lap comparison (`lib/core/analysis.dart`) matches two laps by position, so the
+  delta is between the same places on the track. Differences below 1.5 m sideways
+  or 5 m in slowing down are left out, because GPS cannot show them reliably.
+- To add a track, add a `Venue` to `lib/core/venues.dart`: outline, corners,
+  timing lines and where the facts come from.

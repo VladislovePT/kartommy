@@ -5,6 +5,7 @@ import 'package:universal_ble/universal_ble.dart';
 
 import '../app_controller.dart';
 import '../device/kart_device.dart';
+import 'session_screen.dart';
 import 'theme.dart';
 
 class DeviceScreen extends StatefulWidget {
@@ -74,6 +75,15 @@ class _DeviceScreenState extends State<DeviceScreen> {
     await widget.app.connect(device);
   }
 
+  Future<void> _example() async {
+    final info = await widget.app.addExampleSession();
+    if (!mounted) return;
+    await Navigator.pushReplacement<void, void>(
+      context,
+      MaterialPageRoute(builder: (_) => SessionScreen(widget.app, info)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final current = widget.app.device;
@@ -136,6 +146,12 @@ class _DeviceScreenState extends State<DeviceScreen> {
             onPressed: () => _connect(SimulatedDevice()),
             icon: const Icon(Icons.play_circle_outline),
             label: const Text('Try the simulated kart'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _example,
+            icon: const Icon(Icons.insights),
+            label: const Text('Open an example session'),
           ),
         ],
       ),

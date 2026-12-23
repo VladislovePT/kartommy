@@ -7,6 +7,7 @@ import '../core/sample.dart';
 import '../core/track.dart';
 import '../data/store.dart';
 import 'home_screen.dart';
+import 'lap_map_screen.dart';
 import 'theme.dart';
 import 'track_edit_screen.dart';
 import 'track_map.dart';
@@ -210,8 +211,26 @@ class _SessionScreenState extends State<SessionScreen> {
                   'No full laps. If you did drive some, check the start '
                   'line and its direction with "Adjust the lines" in the menu.',
                 )
-              else
+              else ...[
+                if (LapMapScreen.canCompare(timer)) ...[
+                  FilledButton.icon(
+                    onPressed: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => LapMapScreen(
+                          timer: timer,
+                          samples: samples,
+                          lapNumber: _selectedLap,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.compare_arrows),
+                    label: const Text('Compare laps on the track'),
+                  ),
+                  const SizedBox(height: 20),
+                ],
                 _laps(timer),
+              ],
             ],
           ),
         ),

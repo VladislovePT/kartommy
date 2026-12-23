@@ -4,7 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:universal_ble/universal_ble.dart';
 
 import '../core/racebox_protocol.dart';
-import '../core/simulator.dart';
+import '../core/race_simulator.dart';
+import '../core/venues.dart';
 
 enum LinkState { disconnected, connecting, connected }
 
@@ -134,7 +135,7 @@ class RaceBoxDevice implements KartDevice {
   }
 }
 
-/// Drives the demo circuit in real time, through the same byte format as a
+/// Laps Batalha in real time, through the same byte format as a
 /// real RaceBox.
 class SimulatedDevice implements KartDevice {
   static const deviceId = 'simulator';
@@ -157,8 +158,10 @@ class SimulatedDevice implements KartDevice {
   @override
   void open() {
     if (_timer != null) return;
-    final sim = KartSimulator(
+    final sim = RaceSimulator(
+      batalha.outline,
       startUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+      mistakes: exampleMistakes,
       noiseMetres: 0.03,
     );
     link.value = LinkState.connected;

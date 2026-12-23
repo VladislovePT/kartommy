@@ -3,7 +3,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:kartommy/core/racebox_protocol.dart';
-import 'package:kartommy/core/simulator.dart';
+
+import 'kart_simulator.dart';
+
 import 'package:kartommy/device/kart_device.dart';
 
 /// Delivers a simulated drive instantly, cut into Bluetooth-sized pieces.

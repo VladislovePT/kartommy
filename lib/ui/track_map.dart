@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../core/sample.dart';
 import '../core/track.dart';
+import '../core/venues.dart';
 import 'theme.dart';
 
 /// The map used for setting up tracks and looking at sessions.
@@ -19,6 +20,8 @@ class TrackMap extends StatefulWidget {
     this.sectors = const [],
     this.kart,
     this.fitTrace = false,
+    this.fit = const [],
+    this.overlays = const [],
   });
 
   final LatLng center;
@@ -30,6 +33,16 @@ class TrackMap extends StatefulWidget {
   final List<Gate> sectors;
   final Sample? kart;
   final bool fitTrace;
+
+  /// Shows all of these points at first.
+  final List<LatLng> fit;
+
+  /// Extra map layers, drawn above the timing lines.
+  final List<Widget> overlays;
+
+  /// Lets tests draw saved map pictures instead of downloading them.
+  @visibleForTesting
+  static TileProvider? testTiles;
 
   @override
   State<TrackMap> createState() => _TrackMapState();
@@ -76,6 +89,11 @@ class _TrackMapState extends State<TrackMap> {
   Widget build(BuildContext context) {
     final trace = _points(widget.trace);
     final highlight = _points(widget.highlight);
+    final fit = widget.fitTrace ? trace : widget.fit;
+    // Most of the countryside has photos up to zoom 18, known tracks closer.
+    final imageryZoom =
+        venueAt(widget.center.latitude, widget.center.longitude)?.imageryZoom ??
+        18;
     return Stack(
       children: [
         FlutterMap(
@@ -83,9 +101,9 @@ class _TrackMapState extends State<TrackMap> {
           options: MapOptions(
             initialCenter: widget.center,
             initialZoom: widget.zoom,
-            initialCameraFit: widget.fitTrace && trace.length > 1
+            initialCameraFit: fit.length > 1
                 ? CameraFit.coordinates(
-                    coordinates: trace,
+                    coordinates: fit,
                     padding: const EdgeInsets.all(32),
                     maxZoom: 19,
                   )
@@ -99,7 +117,8 @@ class _TrackMapState extends State<TrackMap> {
               urlTemplate: _satellite
                   ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
                   : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              maxNativeZoom: _satellite ? 18 : 19,
+              maxNativeZoom: _satellite ? imageryZoom : 19,
+              tileProvider: TrackMap.testTiles,
               userAgentPackageName: 'pt.kartommy.kartommy',
             ),
             if (trace.length > 1)
@@ -136,6 +155,7 @@ class _TrackMapState extends State<TrackMap> {
                   ),
                 ],
               ),
+            ...widget.overlays,
             Align(
               alignment: Alignment.bottomRight,
               child: Container(

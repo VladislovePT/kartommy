@@ -5,8 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'core/lap_timer.dart';
 import 'core/racebox_protocol.dart';
 import 'core/sample.dart';
-import 'core/simulator.dart';
+import 'core/race_simulator.dart';
 import 'core/track.dart';
+import 'core/venues.dart';
 import 'data/store.dart';
 import 'device/kart_device.dart';
 
@@ -43,7 +44,28 @@ class AppController extends ChangeNotifier {
   bool receiving = false;
 
   bool get simulated => device is SimulatedDevice;
-  List<Track> get tracks => [..._tracks, if (simulated) KartSimulator.track];
+
+  /// Tracks that come with the app, with any lines the user moved, then the
+  /// user's own.
+  List<Track> get tracks => [
+    for (final v in venues)
+      for (final t in v.layouts) _saved(t.id) ?? t,
+    ...ownTracks,
+  ];
+
+  List<Track> get ownTracks => [
+    for (final t in _tracks)
+      if (!isBuiltIn(t)) t,
+  ];
+
+  Track? _saved(String id) => _tracks.where((t) => t.id == id).firstOrNull;
+
+  static bool isBuiltIn(Track track) =>
+      venues.any((v) => v.layouts.any((t) => t.id == track.id));
+
+  /// A built-in track whose lines the user moved.
+  bool isAdjusted(Track track) => isBuiltIn(track) && _saved(track.id) != null;
+
   Track? get selectedTrack => _selected;
   LinkState get link => device?.link.value ?? LinkState.disconnected;
 
@@ -54,7 +76,7 @@ class AppController extends ChangeNotifier {
     _tracks = await store.loadTracks();
     sessions = await store.loadSessions();
     final settings = await store.loadSettings();
-    _selected = _tracks.where((t) => t.id == settings['track']).firstOrNull;
+    _selected = tracks.where((t) => t.id == settings['track']).firstOrNull;
     final id = settings['deviceId'], name = settings['deviceName'];
     if (id is String && name is String) {
       connect(RaceBoxDevice(id: id, name: name));
@@ -74,9 +96,8 @@ class AppController extends ChangeNotifier {
     await _closeDevice();
     device = next;
     if (simulated) {
-      _selected = KartSimulator.track;
+      _selected = tracks.first;
     } else {
-      if (_selected?.id == KartSimulator.track.id) _selected = null;
       unawaited(_saveSettings());
     }
     next.link.addListener(_onLink);
@@ -96,7 +117,6 @@ class AppController extends ChangeNotifier {
 
   Future<void> disconnect() async {
     await _closeDevice();
-    if (_selected?.id == KartSimulator.track.id) _selected = null;
     await _saveSettings();
     notifyListeners();
   }
@@ -161,7 +181,10 @@ class AppController extends ChangeNotifier {
 
   Future<void> deleteTrack(Track track) async {
     _tracks.removeWhere((t) => t.id == track.id);
-    if (_selected?.id == track.id) _selected = null;
+    if (_selected?.id == track.id) {
+      // A built-in track goes back to its own lines instead of away.
+      _selected = tracks.where((t) => t.id == track.id).firstOrNull;
+    }
     notifyListeners();
     await store.saveTracks(_tracks);
     await _saveSettings();
@@ -190,6 +213,34 @@ class AppController extends ChangeNotifier {
     sessions = [info, ...sessions];
     notifyListeners();
     return info;
+  }
+
+  /// Saves six simulated laps of Batalha, to try the lap analysis with.
+  Future<SessionInfo> addExampleSession() async {
+    final now = DateTime.now();
+    final sim = RaceSimulator(
+      batalha.outline,
+      startUs: now.toUtc().microsecondsSinceEpoch,
+      laps: 6,
+      mistakes: exampleMistakes,
+      noiseMetres: 0.05,
+    );
+    final samples = [
+      for (var i = 0; i / 25 < sim.duration; i++) sim.sampleAt(i / 25),
+    ];
+    final info = SessionInfo(
+      id: '${now.millisecondsSinceEpoch}',
+      startedAt: now,
+      deviceName: 'Example with simulated laps',
+      track: batalha.layouts.first,
+    );
+    final recorder = await store.record(info);
+    for (final s in samples) {
+      recorder.add(RaceBoxProtocol.frame(0xFF, 0x01, encodeLiveData(s)));
+    }
+    await recorder.close();
+    sessions = [info, ...sessions];
+    return retime(info, info.track, samples);
   }
 
   /// Works a saved session's laps out again with another track.

@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/app_controller.dart';
 import 'package:kartommy/core/lap_timer.dart';
 import 'package:kartommy/core/racebox_protocol.dart';
-import 'package:kartommy/core/simulator.dart';
+
+import 'support/kart_simulator.dart';
+
 import 'package:kartommy/core/track.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/device/kart_device.dart';
@@ -13,7 +15,8 @@ import 'package:kartommy/main.dart';
 import 'package:kartommy/ui/session_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'fake_device.dart';
+import 'support/fake_device.dart';
+import 'support/fonts.dart';
 
 /// Set to save pictures of the screens: flutter test --update-goldens
 /// --dart-define=SCREENSHOTS=true test/app_test.dart
@@ -24,28 +27,7 @@ void main() {
   late AppController app;
   late FakeDevice kart;
 
-  setUpAll(() async {
-    // Real fonts: the standard test font is far wider than a phone's.
-    final fonts = Directory(
-      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts',
-    );
-    Future<void> load(String family, List<String> files) async {
-      final loader = FontLoader(family);
-      for (final f in files) {
-        loader.addFont(
-          File('${fonts.path}/$f').readAsBytes().then(ByteData.sublistView),
-        );
-      }
-      await loader.load();
-    }
-
-    await load('Roboto', [
-      'Roboto-Regular.ttf',
-      'Roboto-Medium.ttf',
-      'Roboto-Bold.ttf',
-    ]);
-    await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
-  });
+  setUpAll(loadFonts);
 
   setUp(() {
     dir = Directory.systemTemp.createTempSync('kartommy');
@@ -89,7 +71,7 @@ void main() {
     final again = AppController(Store(dir));
     await again.load();
     expect(again.sessions.single.bestLapUs, info.bestLapUs);
-    expect(again.tracks.single.name, 'Demo circuit');
+    expect(again.ownTracks.single.name, 'Demo circuit');
     final replay = LapTimer.replay(
       info.track!,
       await again.store.loadSamples(info.id),
