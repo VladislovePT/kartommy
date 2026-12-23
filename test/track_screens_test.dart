@@ -130,6 +130,35 @@ void main() {
     await tester.tap(worst);
     await settle(tester);
     await shot(tester, 'compare_corner');
+    expect(find.textContaining('Only T6'), findsOneWidget);
+    expect(find.textContaining('side by side'), findsOneWidget);
+
+    // Half way through the corner lap 2 has dropped back.
+    await tester.tap(find.byTooltip('Play both karts'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    expect(find.textContaining('m behind'), findsOneWidget);
+    await shot(tester, 'replay_corner');
+    // Stops by itself when both are through.
+    await tester.pump(const Duration(seconds: 30));
+    expect(find.byTooltip('Play both karts'), findsOneWidget);
+
+    await tester.tap(find.text('Whole lap'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Follow the kart'));
+    await tester.tap(find.byTooltip('Play both karts'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.byTooltip('Stop following the kart'), findsOneWidget);
+    await tester.tap(find.byTooltip('Pause'));
+    await tester.pump();
+    expect(find.byTooltip('Play both karts'), findsOneWidget);
+    // Moving the map by hand stops the following.
+    await tester.drag(find.byType(TrackMap), const Offset(60, 40));
+    await settle(tester);
+    expect(find.byTooltip('Follow the kart'), findsOneWidget);
+
     await tester.tap(find.text('Lines'));
     await settle(tester);
     await shot(tester, 'compare_lines');

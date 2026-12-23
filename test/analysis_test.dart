@@ -114,6 +114,26 @@ void main() {
     }
   });
 
+  test('replay: position, time and gap agree', () {
+    final c = compare(const [Mistake(lap: 2, at: 390, grip: 0.8)]);
+    expect(c.lap.positionAt(-1), c.lap.position(0));
+    expect(c.lap.positionAt(999), c.lap.position(c.lap.length - 1));
+    expect(c.gapMetres(0, 0), closeTo(0, 0.5));
+    // Between two readings the kart is between their positions.
+    final t = (c.lap.time[100] + c.lap.time[101]) / 2;
+    final (lat, lon) = c.lap.positionAt(t);
+    final (a, _) = c.lap.position(100);
+    final (b, _) = c.lap.position(101);
+    expect(lat, closeTo((a + b) / 2, 1e-9));
+    expect(lon, isNot(0));
+    // After the mistake the gap is about the delta times the speed.
+    final i = c.lap.time.indexWhere((t) => t > c.lap.time.last - 5);
+    expect(
+      c.gapMetres(c.lap.time[i], c.lap.time[i]),
+      closeTo(c.delta[i] * c.lap.speed[i], 1.5),
+    );
+  });
+
   test('a point off the known tracks has no venue', () {
     expect(venueAt(39.6641, -8.8497), same(batalha));
     expect(venueAt(38.75, -9.2), isNull);

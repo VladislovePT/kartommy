@@ -9,6 +9,7 @@ Bluetooth. Made for personal use.
   <img src="docs/screenshots/live.png" width="230" alt="Live screen: 0.45 seconds ahead of the best lap, predicted lap 46.4">
   <img src="docs/screenshots/compare_time.png" width="230" alt="Two laps compared on the satellite photo of Batalha, coloured by time lost">
   <img src="docs/screenshots/compare_corner.png" width="230" alt="Zoomed in on corner T6, with the reasons it cost 0.74 seconds">
+  <img src="docs/screenshots/replay_corner.png" width="230" alt="Replay of corner T6: lap 2 has dropped behind lap 6">
   <img src="docs/screenshots/track_page.png" width="230" alt="Track page of Euroindy Batalha with its layout and numbered corners">
 </p>
 
@@ -30,6 +31,8 @@ The laps in these pictures are simulated.
   both directions.
 - Lap comparison on the satellite photo: time lost, speed and driven lines, plus
   a list of the corners that cost time and what was different there.
+- Replay of both laps at once, from a quarter to double speed, with the gap in
+  seconds and metres. Tap a corner to replay only that corner.
 - A simulated kart and an example session, to try it all without a RaceBox.
 
 Next: ideal lap and export, phone-free recording on the Mini S, then video, heart

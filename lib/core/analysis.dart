@@ -63,6 +63,29 @@ class LapTrace {
     speed.add(v);
   }
 
+  /// The last point driven by [seconds] into the lap, and how far on towards
+  /// the next one the kart was (0 to 1).
+  (int, double) at(double seconds) {
+    if (seconds <= 0) return (0, 0);
+    if (seconds >= time.last) return (length - 2, 1);
+    var low = 0, high = length - 1;
+    while (high - low > 1) {
+      final mid = (low + high) ~/ 2;
+      time[mid] <= seconds ? low = mid : high = mid;
+    }
+    return (low, (seconds - time[low]) / (time[high] - time[low]));
+  }
+
+  static double _mix(List<double> v, (int, double) at) =>
+      v[at.$1] + (v[at.$1 + 1] - v[at.$1]) * at.$2;
+
+  /// Where the kart was [seconds] into the lap.
+  (double, double) positionAt(double seconds) {
+    final (i, f) = at(seconds);
+    final p = points[i] + (points[i + 1] - points[i]) * f;
+    return fromMetres(p.x, p.y, originLat, originLon);
+  }
+
   (double, double) position(int i) =>
       fromMetres(points[i].x, points[i].y, originLat, originLon);
 }
@@ -180,6 +203,12 @@ class LapComparison {
   static const _minMetres = 5.0;
   static const _minOffset = 1.5;
   static const _minSpeed = 0.55;
+
+  /// Metres that the reference kart is ahead when the lap is [seconds] old and
+  /// the reference lap [refSeconds]. Negative when it is behind.
+  double gapMetres(double seconds, double refSeconds) =>
+      LapTrace._mix(reference.distance, reference.at(refSeconds)) -
+      LapTrace._mix(refDistance, lap.at(seconds));
 
   /// Time lost per metre around point [i], for colouring the driven line.
   double lossRate(int i) {

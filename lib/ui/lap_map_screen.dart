@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:material_ui/material_ui.dart';
@@ -34,13 +36,26 @@ class LapMapScreen extends StatefulWidget {
   State<LapMapScreen> createState() => _LapMapScreenState();
 }
 
-class _LapMapScreenState extends State<LapMapScreen> {
+class _LapMapScreenState extends State<LapMapScreen>
+    with SingleTickerProviderStateMixin {
   final _map = MapController();
   late Lap _reference = widget.timer.best!;
   late Lap _lap;
   LapComparison? _comparison;
   _View _view = _View.time;
-  int _cursor = 0;
+
+  /// Seconds into the lap. Both karts are drawn at this moment. Kept apart
+  /// from setState, so that playing redraws only what moves.
+  final _clock = ValueNotifier<double>(0);
+  late final Ticker _ticker = createTicker(_tick);
+  Duration _ticked = Duration.zero;
+  static const _speeds = [0.25, 0.5, 1.0, 2.0];
+  double _speed = 1;
+  bool _follow = false;
+  StreamSubscription<MapEvent>? _gestures;
+
+  /// The corner being replayed on its own, with both karts entering together.
+  Zone? _zone;
 
   List<Lap> get _laps => widget.timer.laps;
 
@@ -58,10 +73,17 @@ class _LapMapScreenState extends State<LapMapScreen> {
       _reference = LapTimer.bestOf(others) ?? others.first;
     }
     _compare();
+    _gestures = _map.mapEventStream.listen((e) {
+      // Moving the map by hand takes over from following the kart.
+      if (_follow && e is MapEventMoveStart) setState(() => _follow = false);
+    });
   }
 
   @override
   void dispose() {
+    _ticker.dispose();
+    _gestures?.cancel();
+    _clock.dispose();
     _map.dispose();
     super.dispose();
   }
@@ -71,7 +93,9 @@ class _LapMapScreenState extends State<LapMapScreen> {
     final a = LapTrace.build(widget.samples, _lap, finish);
     final b = LapTrace.build(widget.samples, _reference, finish);
     _comparison = a == null || b == null ? null : LapComparison(a, b);
-    _cursor = 0;
+    _ticker.stop();
+    _zone = null;
+    _clock.value = 0;
   }
 
   void _pick({Lap? lap, Lap? reference}) => setState(() {
@@ -85,6 +109,71 @@ class _LapMapScreenState extends State<LapMapScreen> {
     _compare();
   });
 
+  /// How much later the reference kart is started, so that both reach the
+  /// replayed corner together.
+  double get _shift {
+    final z = _zone;
+    return z == null ? 0 : _comparison!.delta[z.first];
+  }
+
+  double get _start {
+    final z = _zone;
+    return z == null ? 0 : _comparison!.lap.time[z.first];
+  }
+
+  /// When both karts are through.
+  double get _end {
+    final c = _comparison!, z = _zone;
+    return z == null
+        ? max(c.lap.time.last, c.reference.time.last)
+        : c.lap.time[z.last] + max(0, -z.lossSeconds);
+  }
+
+  void _tick(Duration elapsed) {
+    final step = (elapsed - _ticked).inMicroseconds / 1e6 * _speed;
+    _ticked = elapsed;
+    final next = _clock.value + step;
+    _clock.value = min(next, _end);
+    if (_follow) _centre();
+    if (next >= _end) setState(_ticker.stop);
+  }
+
+  void _togglePlay() => setState(() {
+    if (_ticker.isActive) {
+      _ticker.stop();
+      return;
+    }
+    if (_clock.value >= _end) _clock.value = _start;
+    _ticked = Duration.zero;
+    _ticker.start();
+  });
+
+  void _centre() {
+    final (lat, lon) = _comparison!.lap.positionAt(_clock.value);
+    _map.move(LatLng(lat, lon), _map.camera.zoom);
+  }
+
+  void _toggleFollow() {
+    setState(() => _follow = !_follow);
+    if (!_follow) return;
+    final (lat, lon) = _comparison!.lap.positionAt(_clock.value);
+    _map.move(LatLng(lat, lon), max(_map.camera.zoom, 19));
+  }
+
+  void _wholeLap() {
+    setState(() {
+      _zone = null;
+      _follow = false;
+    });
+    _map.fitCamera(
+      CameraFit.coordinates(
+        coordinates: _line(_comparison!.lap),
+        padding: const EdgeInsets.all(32),
+        maxZoom: 19,
+      ),
+    );
+  }
+
   static List<LatLng> _line(LapTrace t, [int from = 0, int? to]) => [
     for (var i = from; i <= (to ?? t.length - 1); i++)
       () {
@@ -94,7 +183,12 @@ class _LapMapScreenState extends State<LapMapScreen> {
   ];
 
   void _show(Zone zone) {
-    setState(() => _cursor = zone.apex);
+    setState(() {
+      _ticker.stop();
+      _follow = false;
+      _zone = zone;
+      _clock.value = _start;
+    });
     _map.fitCamera(
       CameraFit.coordinates(
         coordinates: _line(_comparison!.lap, zone.first, zone.last),
@@ -169,18 +263,6 @@ class _LapMapScreenState extends State<LapMapScreen> {
 
   Widget _mapArea(LapComparison c) {
     final points = _line(c.lap);
-    // Where the other lap was after the same number of seconds.
-    final ghost = min(
-      c.reference.time.indexWhere((t) => t >= c.lap.time[_cursor]),
-      c.reference.length - 1,
-    );
-    CircleMarker dot(LatLng at, Color colour) => CircleMarker(
-      point: at,
-      radius: 7,
-      color: colour,
-      borderColor: Colors.black,
-      borderStrokeWidth: 2,
-    );
     final named = c.zones.where((z) => !z.name.startsWith('Corner'));
     return Stack(
       children: [
@@ -218,16 +300,14 @@ class _LapMapScreenState extends State<LapMapScreen> {
                   ),
               ],
             ),
-            CircleLayer(
-              circles: [
-                dot(
-                  _line(c.reference)[ghost < 0
-                      ? c.reference.length - 1
-                      : ghost],
-                  Kt.best,
-                ),
-                dot(points[_cursor], Colors.white),
-              ],
+            ValueListenableBuilder(
+              valueListenable: _clock,
+              builder: (context, now, _) => MarkerLayer(
+                markers: [
+                  _kart(c.reference, now - _shift, Kt.best),
+                  _kart(c.lap, now, Colors.white),
+                ],
+              ),
             ),
           ],
         ),
@@ -251,9 +331,82 @@ class _LapMapScreenState extends State<LapMapScreen> {
           ),
         ),
         Positioned(left: 8, bottom: 8, child: _legend(c)),
+        Positioned(right: 8, bottom: 26, child: _controls()),
       ],
     );
   }
+
+  /// A dot with the lap's number.
+  Marker _kart(LapTrace lap, double seconds, Color colour) {
+    final (lat, lon) = lap.positionAt(seconds);
+    return Marker(
+      point: LatLng(lat, lon),
+      width: 22,
+      height: 22,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colour,
+          shape: BoxShape.circle,
+          border: Border.all(width: 2),
+        ),
+        child: Center(
+          child: Text(
+            '${lap.lap.number}',
+            textScaler: TextScaler.noScaling,
+            style: const TextStyle(
+              fontSize: 11,
+              height: 1,
+              color: Colors.black,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _controls() => Row(
+    children: [
+      IconButton.filled(
+        tooltip: _follow ? 'Stop following the kart' : 'Follow the kart',
+        style: IconButton.styleFrom(
+          backgroundColor: _follow ? Kt.slow : Kt.background,
+          foregroundColor: _follow ? Colors.black : Kt.text,
+        ),
+        onPressed: _toggleFollow,
+        icon: const Icon(Icons.my_location),
+      ),
+      TextButton(
+        style: TextButton.styleFrom(
+          backgroundColor: Kt.background,
+          foregroundColor: Kt.text,
+          minimumSize: const Size(48, 40),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        onPressed: () => setState(
+          () =>
+              _speed = _speeds[(_speeds.indexOf(_speed) + 1) % _speeds.length],
+        ),
+        child: Text(
+          switch (_speed) {
+            0.25 => '¼×',
+            0.5 => '½×',
+            _ => '${_speed.round()}×',
+          },
+          semanticsLabel: 'Speed $_speed',
+          textScaler: TextScaler.noScaling,
+          style: const TextStyle(fontSize: 17),
+        ),
+      ),
+      const SizedBox(width: 4),
+      IconButton.filled(
+        tooltip: _ticker.isActive ? 'Pause' : 'Play both karts',
+        iconSize: 32,
+        onPressed: _togglePlay,
+        icon: Icon(_ticker.isActive ? Icons.pause : Icons.play_arrow),
+      ),
+    ],
+  );
 
   Widget _legend(LapComparison c) {
     final entries = switch (_view) {
@@ -306,7 +459,6 @@ class _LapMapScreenState extends State<LapMapScreen> {
     final lost =
         c.zones.where((z) => z.lossSeconds >= LapComparison.minLoss).toList()
           ..sort((a, b) => b.lossSeconds.compareTo(a.lossSeconds));
-    final delta = c.delta[_cursor];
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -321,42 +473,28 @@ class _LapMapScreenState extends State<LapMapScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              formatDelta((delta * 1e6).round()),
-              style: Kt.time(
-                30,
-                color: delta.abs() < 0.005
-                    ? Kt.text
-                    : delta > 0
-                    ? _losingLittle
-                    : Kt.good,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Text(
-                '${(c.lap.speed[_cursor] * 3.6).round()} km/h, lap '
-                '${_reference.number} did '
-                '${(c.refSpeed[_cursor] * 3.6).round()} here',
-                style: Kt.label,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _DeltaChart(
-          comparison: c,
-          cursor: _cursor,
-          onMoved: (i) => setState(() => _cursor = i),
+        ValueListenableBuilder(
+          valueListenable: _clock,
+          builder: (context, now, _) => _moment(c, now),
         ),
         const SizedBox(height: 4),
-        const Text(
-          'Slide along the chart to follow both karts round the lap.',
-          style: Kt.label,
-        ),
+        if (_zone case final z?)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Only ${z.name}, with both karts entering together.',
+                  style: Kt.label,
+                ),
+              ),
+              TextButton(onPressed: _wholeLap, child: const Text('Whole lap')),
+            ],
+          )
+        else
+          const Text(
+            'Press play, or slide along the chart, to see both karts move.',
+            style: Kt.label,
+          ),
         const SizedBox(height: 20),
         Text(
           lost.isEmpty ? 'No clear time lost anywhere' : 'Where time was lost',
@@ -382,6 +520,60 @@ class _LapMapScreenState extends State<LapMapScreen> {
               ),
             ),
           ),
+      ],
+    );
+  }
+
+  /// The difference between the karts right now, and the chart.
+  Widget _moment(LapComparison c, double now) {
+    final (index, fraction) = c.lap.at(now);
+    final cursor = fraction < 0.5 ? index : index + 1;
+    final delta = c.delta[cursor] - _shift;
+    final metres = c.gapMetres(now, now - _shift).round();
+    final gap = switch (metres) {
+      0 => 'side by side',
+      > 0 => '$metres m behind',
+      _ => '${-metres} m ahead',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              formatDelta((delta * 1e6).round()),
+              style: Kt.time(
+                30,
+                color: delta.abs() < 0.005
+                    ? Kt.text
+                    : delta > 0
+                    ? _losingLittle
+                    : Kt.good,
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                'Lap ${_lap.number} is $gap\n'
+                '${(c.lap.speed[cursor] * 3.6).round()} km/h, lap '
+                '${_reference.number} did '
+                '${(c.refSpeed[cursor] * 3.6).round()} here',
+                style: Kt.label.copyWith(fontFeatures: Kt.digits),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        _DeltaChart(
+          comparison: c,
+          cursor: cursor,
+          onMoved: (i) {
+            if (_zone != null) setState(() => _zone = null);
+            _clock.value = c.lap.time[i];
+            if (_follow) _centre();
+          },
+        ),
       ],
     );
   }
