@@ -6,7 +6,7 @@ login, so there is no password or key in the app, in this repository or on the
 server.
 
 Managed OAuth, the part of Cloudflare Access that lets apps log in, was announced
-as an open beta. This server is tested with a stand-in for it.
+as an open beta. It works with this server, but Cloudflare may still change it.
 
 ## Set it up
 
