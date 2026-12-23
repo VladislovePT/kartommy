@@ -8,7 +8,8 @@ Bluetooth. Made for personal use.
 - Finds the RaceBox, connects, and reconnects by itself when the link drops.
 - Tracks with a start/finish line and any number of sector lines, placed on a
   map, at the kart's position, or on a drive you already recorded.
-- Live screen with current, last and best lap, sectors and speed.
+- Live screen with a large delta and predicted lap time, against the best lap of
+  the session or the best ever at that track, plus lap times, sectors and speed.
 - Saves every session on the phone, with lap table and driven line.
 - Included tracks with details, layout and satellite view: Euroindy Batalha, in
   both directions.
@@ -16,8 +17,7 @@ Bluetooth. Made for personal use.
   a list of the corners that cost time and what was different there.
 - A simulated kart and an example session, to try it all without a RaceBox.
 
-Next: ideal lap and export (2), live predictive delta and phone-free recording
-(3), video, heart rate and sharing (4).
+Next: ideal lap and export (2), phone-free recording (3), video, heart rate and sharing (4).
 
 ## Run it
 

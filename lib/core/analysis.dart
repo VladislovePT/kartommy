@@ -67,6 +67,66 @@ class LapTrace {
       fromMetres(points[i].x, points[i].y, originLat, originLon);
 }
 
+/// The place on a reference lap that is beside a kart.
+class LapMatch {
+  const LapMatch(this.time, this.distance, this.speed, this.offset);
+
+  /// The reference lap's own seconds, metres and speed at this place.
+  final double time, distance, speed;
+
+  /// Metres from the reference line, positive to the right.
+  final double offset;
+}
+
+/// Follows a kart round a reference lap, one position at a time, so that it
+/// works live as well as on recorded laps.
+class LapMatcher {
+  LapMatcher(this.reference);
+
+  final LapTrace reference;
+  int _from = 0;
+  double _furthest = 0;
+  Point<double>? _previous;
+
+  LapMatch next(Point<double> p) {
+    final r = reference;
+    final moved = _previous?.distanceTo(p) ?? 0;
+    _previous = p;
+    // Only looks a little ahead of the last match, so that a stretch of
+    // track running close by is never taken for this one.
+    final limit = r.distance[_from] + moved * 2 + 10;
+    var best = double.infinity, bestIndex = _from, bestF = 0.0;
+    for (var j = _from; j < r.length - 1 && r.distance[j] <= limit; j++) {
+      final a = r.points[j], step = r.points[j + 1] - a;
+      final len2 = step.x * step.x + step.y * step.y;
+      final f = len2 == 0
+          ? 0.0
+          : (((p.x - a.x) * step.x + (p.y - a.y) * step.y) / len2).clamp(
+              0.0,
+              1.0,
+            );
+      final d = p.distanceTo(a + step * f);
+      if (d < best) {
+        best = d;
+        bestIndex = j;
+        bestF = f;
+      }
+    }
+    _from = bestIndex;
+    final a = r.points[_from], step = r.points[_from + 1] - a;
+    double mix(List<double> v) => v[_from] + (v[_from + 1] - v[_from]) * bestF;
+    _furthest = max(_furthest, mix(r.distance));
+    return LapMatch(
+      mix(r.time),
+      _furthest,
+      mix(r.speed),
+      step.magnitude == 0
+          ? 0
+          : ((p.x - a.x) * step.y - (p.y - a.y) * step.x) / step.magnitude,
+    );
+  }
+}
+
 enum SlipKind { stopped, braking, cornerSpeed, line, exit }
 
 class Slip {
@@ -129,48 +189,17 @@ class LapComparison {
   }
 
   void _match() {
-    final r = reference;
-    var from = 0;
+    final matcher = LapMatcher(reference);
     for (var i = 0; i < lap.length; i++) {
-      final p = lap.points[i];
-      final moved = i == 0 ? 0 : lap.distance[i] - lap.distance[i - 1];
-      // Only looks a little ahead of the last match, so that a stretch of
-      // track running close by is never taken for this one.
-      final limit = r.distance[from] + moved * 2 + 10;
-      var best = double.infinity, bestIndex = from, bestF = 0.0;
-      for (var j = from; j < r.length - 1 && r.distance[j] <= limit; j++) {
-        final a = r.points[j], step = r.points[j + 1] - a;
-        final len2 = step.x * step.x + step.y * step.y;
-        final f = len2 == 0
-            ? 0.0
-            : (((p.x - a.x) * step.x + (p.y - a.y) * step.y) / len2).clamp(
-                0.0,
-                1.0,
-              );
-        final d = p.distanceTo(a + step * f);
-        if (d < best) {
-          best = d;
-          bestIndex = j;
-          bestF = f;
-        }
-      }
-      from = bestIndex;
-      final a = r.points[from], b = r.points[from + 1];
-      final step = b - a;
-      double mix(List<double> v) => v[from] + (v[from + 1] - v[from]) * bestF;
-      var at = mix(r.distance);
-      if (refDistance.isNotEmpty) at = max(at, refDistance.last);
-      refDistance.add(at);
-      delta.add(lap.time[i] - mix(r.time));
-      refSpeed.add(mix(r.speed));
-      final side = step.magnitude == 0
-          ? 0.0
-          : ((p.x - a.x) * step.y - (p.y - a.y) * step.x) / step.magnitude;
-      offset.add(side);
+      final m = matcher.next(lap.points[i]);
+      refDistance.add(m.distance);
+      delta.add(lap.time[i] - m.time);
+      refSpeed.add(m.speed);
+      offset.add(m.offset);
     }
     // Both laps start and end on the line, wherever they crossed it.
     delta.first = 0;
-    delta.last = lap.time.last - r.time.last;
+    delta.last = lap.time.last - reference.time.last;
   }
 
   /// Corners are where the reference lap is slowest. Zones meet where it is

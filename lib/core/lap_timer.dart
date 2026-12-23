@@ -57,10 +57,6 @@ class LapTimer {
 
   Lap? get best => bestOf(laps);
 
-  /// The best lap before the last one, to compare the last one with.
-  Lap? get previousBest =>
-      laps.isEmpty ? null : bestOf(laps.take(laps.length - 1));
-
   static Lap? bestOf(Iterable<Lap> laps) {
     Lap? best;
     for (final lap in laps) {

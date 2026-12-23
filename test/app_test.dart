@@ -12,7 +12,9 @@ import 'package:kartommy/core/track.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/device/kart_device.dart';
 import 'package:kartommy/main.dart';
+import 'package:kartommy/ui/live_screen.dart';
 import 'package:kartommy/ui/session_screen.dart';
+import 'package:kartommy/ui/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_device.dart';
@@ -219,6 +221,46 @@ void main() {
     expect(saved.name, 'Home track');
     expect(saved.finish.heading, closeTo(app.latest.value!.heading, 0.01));
     await tester.runAsync(app.disconnect);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('live screen fits small phones both ways up', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.runAsync(() async {
+      await app.connect(kart);
+      await app.saveTrack(KartSimulator.track);
+      await app.startSession();
+      kart.drive(0, 70);
+    });
+    phone(tester, const Size(320, 568));
+    await tester.pumpWidget(
+      MaterialApp(theme: karTommyTheme(), home: LiveScreen(app)),
+    );
+    await tester.runAsync(() async => kart.drive(70, 72));
+    await tester.pump();
+    expect(find.textContaining('Delta to best'), findsOneWidget);
+    await shot(tester, 'live_small');
+    phone(tester, const Size(568, 320));
+    await tester.pump();
+    await shot(tester, 'live_small_wide');
+    await tester.tap(find.text('vs session'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Best lap ever here'));
+    await tester.pumpAndSettle();
+    expect(find.text('vs best ever'), findsOneWidget);
+    // The choice was saved in the test's own time, so real file access and
+    // frames have to take turns from here on.
+    var stopped = false;
+    app.stopSession().then((_) => app.disconnect()).then((_) => stopped = true);
+    for (var i = 0; i < 60 && !stopped; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(stopped, isTrue);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
   });

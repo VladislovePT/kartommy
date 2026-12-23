@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'core/lap_timer.dart';
+import 'live_session.dart';
 import 'core/racebox_protocol.dart';
 import 'core/sample.dart';
 import 'core/race_simulator.dart';
@@ -10,18 +11,6 @@ import 'core/track.dart';
 import 'core/venues.dart';
 import 'data/store.dart';
 import 'device/kart_device.dart';
-
-/// A session being recorded.
-class LiveSession {
-  LiveSession(this.info, this.recorder)
-    : timer = info.track == null ? null : LapTimer(info.track!);
-
-  SessionInfo info;
-  final SessionRecorder recorder;
-
-  /// Null when recording without a track.
-  final LapTimer? timer;
-}
 
 class AppController extends ChangeNotifier {
   AppController(this.store);
@@ -77,6 +66,9 @@ class AppController extends ChangeNotifier {
     sessions = await store.loadSessions();
     final settings = await store.loadSettings();
     _selected = tracks.where((t) => t.id == settings['track']).firstOrNull;
+    _target =
+        DeltaTarget.values.asNameMap()[settings['target']] ??
+        DeltaTarget.session;
     final id = settings['deviceId'], name = settings['deviceName'];
     if (id is String && name is String) {
       connect(RaceBoxDevice(id: id, name: name));
@@ -86,6 +78,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> _saveSettings() => store.saveSettings({
     'track': _selected?.id,
+    'target': _target.name,
     if (device case final RaceBoxDevice d) ...{
       'deviceId': d.id,
       'deviceName': d.name,
@@ -150,7 +143,7 @@ class AppController extends ChangeNotifier {
       if (session != null) {
         session.recorder.add(message.toFrame());
         final wasRunning = session.timer?.running ?? false;
-        final lap = session.timer?.add(sample);
+        final lap = session.add(sample);
         if (lap != null) {
           session.info = session.info.withLaps(
             session.info.track,
@@ -198,9 +191,52 @@ class AppController extends ChangeNotifier {
       startedAt: now,
       deviceName: device?.name ?? '',
       track: _selected,
+      simulated: simulated,
     );
-    live = LiveSession(info, await store.record(info));
+    final session = LiveSession(
+      info,
+      await store.record(info),
+      target: _target,
+    );
+    live = session;
+    // Not waited for: recording must start at once.
+    session.prepared = _loadBestEver(session);
     notifyListeners();
+  }
+
+  DeltaTarget _target = DeltaTarget.session;
+  DeltaTarget get target => _target;
+
+  /// Which lap the live delta compares with. Remembered for next time.
+  Future<void> setTarget(DeltaTarget target) async {
+    _target = target;
+    live?.delta?.target = target;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  /// Finds the best earlier lap at this track, to compare with from lap one.
+  Future<void> _loadBestEver(LiveSession session) async {
+    final track = session.info.track;
+    if (track == null) return;
+    final earlier = [
+      for (final s in sessions)
+        if (s.track?.id == track.id &&
+            s.bestLapUs != null &&
+            s.simulated == session.info.simulated)
+          s,
+    ]..sort((a, b) => a.bestLapUs!.compareTo(b.bestLapUs!));
+    if (earlier.isEmpty) return;
+    try {
+      session.delta!.earlierBest = await store.loadBestLap(
+        earlier.first.id,
+        track,
+      );
+      notifyListeners();
+    } catch (e) {
+      // The delta then starts after the first lap, as without old sessions.
+      debugPrint('Could not read the best earlier lap: $e');
+    }
   }
 
   Future<SessionInfo?> stopSession() async {
@@ -233,6 +269,7 @@ class AppController extends ChangeNotifier {
       startedAt: now,
       deviceName: 'Example with simulated laps',
       track: batalha.layouts.first,
+      simulated: true,
     );
     final recorder = await store.record(info);
     for (final s in samples) {

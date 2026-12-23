@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
+import '../core/analysis.dart';
 import '../core/lap_timer.dart';
 import '../core/racebox_protocol.dart';
 import '../core/sample.dart';
@@ -15,6 +17,7 @@ class SessionInfo {
     this.track,
     this.lapCount = 0,
     this.bestLapUs,
+    this.simulated = false,
   });
 
   final String id;
@@ -28,6 +31,9 @@ class SessionInfo {
   final int lapCount;
   final int? bestLapUs;
 
+  /// Made by the simulated kart, so not a real best to beat.
+  final bool simulated;
+
   SessionInfo withLaps(Track? track, LapTimer? timer) => SessionInfo(
     id: id,
     startedAt: startedAt,
@@ -35,6 +41,7 @@ class SessionInfo {
     track: track,
     lapCount: timer?.laps.length ?? 0,
     bestLapUs: timer?.best?.durationUs,
+    simulated: simulated,
   );
 
   Map<String, dynamic> toJson() => {
@@ -44,6 +51,7 @@ class SessionInfo {
     'track': track?.toJson(),
     'laps': lapCount,
     'bestUs': bestLapUs,
+    'simulated': simulated,
   };
 
   factory SessionInfo.fromJson(Map<String, dynamic> j) => SessionInfo(
@@ -55,6 +63,13 @@ class SessionInfo {
         : Track.fromJson(j['track'] as Map<String, dynamic>),
     lapCount: j['laps'] as int,
     bestLapUs: j['bestUs'] as int?,
+    // Sessions from before version 1.2 only have the device name to go by.
+    simulated:
+        j['simulated'] as bool? ??
+        const {
+          'Simulated kart',
+          'Example with simulated laps',
+        }.contains(j['device']),
   );
 }
 
@@ -138,8 +153,22 @@ class Store {
     );
   }
 
-  Future<List<Sample>> loadSamples(String id) async {
-    final file = File('${_session(id).path}/data.rbx');
+  File _data(String id) => File('${_session(id).path}/data.rbx');
+
+  /// The best lap of a saved session, worked out with [track]. Runs beside the
+  /// app, because reading a long session takes a moment.
+  Future<LapTrace?> loadBestLap(String id, Track track) {
+    final path = _data(id).path;
+    return Isolate.run(() async {
+      final samples = await _read(File(path));
+      final best = LapTimer.replay(track, samples).best;
+      return best == null ? null : LapTrace.build(samples, best, track.finish);
+    });
+  }
+
+  Future<List<Sample>> loadSamples(String id) => _read(_data(id));
+
+  static Future<List<Sample>> _read(File file) async {
     if (!await file.exists()) return [];
     return [
       for (final m in RaceBoxParser().add(await file.readAsBytes()))
