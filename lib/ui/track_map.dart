@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:latlong2/latlong.dart' hide Path;
 
 import '../core/sample.dart';
 import '../core/track.dart';
@@ -144,17 +144,29 @@ class _TrackMapState extends State<TrackMap> {
               ],
             ),
             if (widget.kart case final k? when k.positionValid)
-              CircleLayer(
-                circles: [
-                  CircleMarker(
-                    point: LatLng(k.latitude, k.longitude),
-                    radius: 7,
-                    color: Kt.danger,
-                    borderColor: Colors.white,
-                    borderStrokeWidth: 2,
-                  ),
-                ],
-              ),
+              if (k.headingKnown)
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: LatLng(k.latitude, k.longitude),
+                      width: KartArrow.size,
+                      height: KartArrow.size,
+                      child: KartArrow(heading: k.heading, color: Kt.danger),
+                    ),
+                  ],
+                )
+              else
+                CircleLayer(
+                  circles: [
+                    CircleMarker(
+                      point: LatLng(k.latitude, k.longitude),
+                      radius: 7,
+                      color: Kt.danger,
+                      borderColor: Colors.white,
+                      borderStrokeWidth: 2,
+                    ),
+                  ],
+                ),
             ...widget.overlays,
             Align(
               alignment: Alignment.bottomRight,
@@ -183,4 +195,72 @@ class _TrackMapState extends State<TrackMap> {
       ],
     );
   }
+}
+
+/// A triangle on the map that points the way a kart is moving. The kart is at
+/// the middle of the widget.
+class KartArrow extends StatelessWidget {
+  const KartArrow({
+    super.key,
+    required this.heading,
+    required this.color,
+    this.label = '',
+  });
+
+  static const size = 40.0;
+
+  /// Degrees clockwise from north.
+  final double heading;
+  final Color color;
+
+  /// Stays upright, whichever way the triangle points.
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _ArrowPainter(heading * pi / 180, color),
+    child: Center(
+      child: Text(
+        label,
+        textScaler: TextScaler.noScaling,
+        style: const TextStyle(
+          fontSize: 11,
+          height: 1,
+          color: Colors.black,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+  );
+}
+
+class _ArrowPainter extends CustomPainter {
+  _ArrowPainter(this.angle, this.color);
+
+  final double angle;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.rotate(angle);
+    final path = Path()
+      ..moveTo(0, -18)
+      ..lineTo(11, 9)
+      ..lineTo(-11, 9)
+      ..close();
+    // The black outline also rounds the corners.
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_ArrowPainter old) =>
+      old.angle != angle || old.color != color;
 }

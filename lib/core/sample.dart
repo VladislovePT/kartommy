@@ -32,5 +32,11 @@ class Sample {
   /// Good enough to time laps with.
   bool get usable => timeValid && positionValid;
 
+  /// Metres per second. The heading comes from GPS movement, so below this it
+  /// is mostly noise.
+  static const minHeadingSpeed = 1.5;
+
+  bool get headingKnown => speed >= minHeadingSpeed;
+
   double get speedKmh => speed * 3.6;
 }

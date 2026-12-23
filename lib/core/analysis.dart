@@ -16,6 +16,10 @@ class LapTrace {
   /// Seconds since the lap began, metres driven, metres per second.
   final List<double> time = [], distance = [], speed = [];
 
+  /// Direction of travel in degrees, clockwise from north. Runs on past 360
+  /// instead of jumping back to 0, so that values in between make sense.
+  final List<double> heading = [];
+
   int get length => points.length;
 
   static LapTrace? build(List<Sample> samples, Lap lap, Gate finish) {
@@ -36,7 +40,7 @@ class LapTrace {
         break;
       }
       if (s.timeUs >= lap.startUs) {
-        trace._add(s.timeUs, s.latitude, s.longitude, s.speed);
+        trace._add(s.timeUs, s.latitude, s.longitude, s.speed, s.heading);
       }
     }
     return trace.length < 20 ? null : trace;
@@ -50,10 +54,14 @@ class LapTrace {
       mix(a.latitude, b.latitude),
       mix(a.longitude, b.longitude),
       mix(a.speed, b.speed),
+      a.heading + _turn(a.heading, b.heading) * f,
     );
   }
 
-  void _add(int us, double lat, double lon, double v) {
+  /// The shortest turn between two directions, -180 to 180 degrees.
+  static double _turn(double from, double to) => (to - from + 180) % 360 - 180;
+
+  void _add(int us, double lat, double lon, double v, double course) {
     final p = toMetres(lat, lon, originLat, originLon);
     distance.add(
       points.isEmpty ? 0 : distance.last + p.distanceTo(points.last),
@@ -61,6 +69,15 @@ class LapTrace {
     points.add(p);
     time.add((us - lap.startUs) / 1e6);
     speed.add(v);
+    if (heading.isEmpty) {
+      heading.add(course);
+    } else {
+      // GPS cannot tell the direction of a kart that hardly moves.
+      final turn = v < Sample.minHeadingSpeed
+          ? 0.0
+          : _turn(heading.last, course);
+      heading.add(heading.last + turn);
+    }
   }
 
   /// The last point driven by [seconds] into the lap, and how far on towards
@@ -85,6 +102,9 @@ class LapTrace {
     final p = points[i] + (points[i + 1] - points[i]) * f;
     return fromMetres(p.x, p.y, originLat, originLon);
   }
+
+  /// The direction the kart was moving in [seconds] into the lap.
+  double headingAt(double seconds) => _mix(heading, at(seconds));
 
   (double, double) position(int i) =>
       fromMetres(points[i].x, points[i].y, originLat, originLon);

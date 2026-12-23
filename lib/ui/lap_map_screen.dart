@@ -336,31 +336,16 @@ class _LapMapScreenState extends State<LapMapScreen>
     );
   }
 
-  /// A dot with the lap's number.
   Marker _kart(LapTrace lap, double seconds, Color colour) {
     final (lat, lon) = lap.positionAt(seconds);
     return Marker(
       point: LatLng(lat, lon),
-      width: 22,
-      height: 22,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colour,
-          shape: BoxShape.circle,
-          border: Border.all(width: 2),
-        ),
-        child: Center(
-          child: Text(
-            '${lap.lap.number}',
-            textScaler: TextScaler.noScaling,
-            style: const TextStyle(
-              fontSize: 11,
-              height: 1,
-              color: Colors.black,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
+      width: KartArrow.size,
+      height: KartArrow.size,
+      child: KartArrow(
+        heading: lap.headingAt(seconds),
+        color: colour,
+        label: '${lap.lap.number}',
       ),
     );
   }

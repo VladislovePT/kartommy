@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/core/analysis.dart';
 import 'package:kartommy/core/lap_timer.dart';
@@ -132,6 +134,18 @@ void main() {
       c.gapMetres(c.lap.time[i], c.lap.time[i]),
       closeTo(c.delta[i] * c.lap.speed[i], 1.5),
     );
+  });
+
+  test('the direction follows the driven line, also through north', () {
+    final lap = compare(const []).lap;
+    for (var i = 5; i < lap.length - 5; i += 7) {
+      final step = lap.points[i + 1] - lap.points[i - 1];
+      final driven = atan2(step.x, step.y) * 180 / pi;
+      final off = (lap.heading[i] - driven + 180) % 360 - 180;
+      expect(off.abs(), lessThan(15), reason: 'point $i');
+      // No jump of a whole turn, which would spin the arrow round.
+      expect((lap.heading[i + 1] - lap.heading[i]).abs(), lessThan(30));
+    }
   });
 
   test('a point off the known tracks has no venue', () {

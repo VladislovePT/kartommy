@@ -31,8 +31,9 @@ The laps in these pictures are simulated.
   both directions.
 - Lap comparison on the satellite photo: time lost, speed and driven lines, plus
   a list of the corners that cost time and what was different there.
-- Replay of both laps at once, from a quarter to double speed, with the gap in
-  seconds and metres. Tap a corner to replay only that corner.
+- Replay of both laps at once, from a quarter to double speed. Triangles show
+  the direction each kart is moving, with the gap in seconds and metres. Tap a
+  corner to replay only that corner.
 - A simulated kart and an example session, to try it all without a RaceBox.
 
 Next: ideal lap and export, phone-free recording on the Mini S, then video, heart

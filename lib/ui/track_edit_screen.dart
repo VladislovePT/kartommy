@@ -96,7 +96,7 @@ class _TrackEditScreenState extends State<TrackEditScreen> {
         latitude: s.latitude,
         longitude: s.longitude,
         // A parked kart has no direction, so keep the one already set.
-        heading: s.speed > 1.5 ? s.heading : _gate?.heading ?? 0,
+        heading: s.headingKnown ? s.heading : _gate?.heading ?? 0,
         width: _gate?.width ?? 16,
       ),
     );
