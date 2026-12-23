@@ -10,8 +10,8 @@ as an open beta. This server is tested with a stand-in for it.
 
 ## Set it up
 
-You need a machine with Docker, a domain at Cloudflare, and a tunnel
-(`cloudflared`). The examples use `kart.example.com`.
+You need a Debian 12 or 13 machine (or any machine with Docker), a domain at
+Cloudflare, and a tunnel (`cloudflared`). The examples use `kart.example.com`.
 
 1. **Access application.** In Cloudflare, go to Zero Trust > Access controls >
    Applications and add a self-hosted application for `kart.example.com`, with a
@@ -23,16 +23,28 @@ You need a machine with Docker, a domain at Cloudflare, and a tunnel
 
    The grant session duration is how long a phone stays signed in.
 3. **Start the server.** Copy the AUD tag from the application's Additional
-   settings, then:
+   settings. On a fresh Debian, as root, this installs Docker and the server, and
+   asks for what it needs:
+
+       apt-get update && apt-get install -y curl
+       curl -fsSL https://raw.githubusercontent.com/VladislovePT/kartommy/main/server/install.sh -o install.sh
+       bash install.sh
+
+   In an LXC container on Proxmox, first turn on "Nesting" and "keyctl" under
+   Options > Features and restart the container.
+
+   Where Docker is already installed, you can also do it by hand:
 
        git clone https://github.com/VladislovePT/kartommy.git
        cd kartommy/server
        cp .env.example .env      # fill in your team address and the AUD tag
        docker compose up -d --build
 
-4. **Tunnel.** Point `kart.example.com` at `http://localhost:8080`. If
-   `cloudflared` runs in Docker as well, put it on the same Docker network and use
-   `http://kartommy:8080`.
+4. **Tunnel.** Point `kart.example.com` at the address the installer shows. By
+   hand that is `http://localhost:8080`, or, when `cloudflared` runs on another
+   machine, set `BIND=0.0.0.0` in `.env` and use this machine's address. If
+   `cloudflared` runs in Docker on this machine, put it on the same Docker network
+   and use `http://kartommy:8080`.
 5. **App.** Settings > Sync with your server, type `kart.example.com`, sign in.
 
 Opening `https://kart.example.com/api/me` in a browser should show your email
@@ -45,13 +57,16 @@ address after the login.
 | "This account is not allowed on the server" | The policy, `ACCESS_TEAM` and `ACCESS_AUD` |
 | "Your server cannot be reached" | The container or the tunnel is not running |
 
-To update: `git pull`, then `docker compose up -d --build`.
+To update, run `bash install.sh` again, or by hand `git pull` and
+`docker compose up -d --build`. To change the settings: `bash install.sh
+--configure`.
 
 ## Your data
 
 It is in the Docker volume `kartommy`, in one folder per email address. An hour of
 driving takes about 8 MB. To make a copy:
 
+    cd /opt/kartommy/server
     docker compose cp kartommy:/data ./backup
 
 ## How it works

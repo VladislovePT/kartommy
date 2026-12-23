@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# Installs the KarTommy server on Debian 12 or 13, with Docker if it is missing.
+# Run it again to update, or to change the settings with: --configure
+set -euo pipefail
+
+DIR=${KARTOMMY_DIR:-/opt/kartommy}
+REPO=${KARTOMMY_REPO:-https://github.com/VladislovePT/kartommy.git}
+
+say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+fail() { printf '\n\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
+
+# All in functions, so that a download cut off half-way does nothing.
+main() {
+  [ "$(id -u)" = 0 ] || fail 'Run this as root.'
+  # shellcheck source=/dev/null
+  . /etc/os-release
+  [ "${ID:-}" = debian ] || fail "This installer is for Debian, not ${ID:-this system}."
+
+  export DEBIAN_FRONTEND=noninteractive
+  say 'Installing what is needed'
+  apt-get update -q
+  apt-get install -yq ca-certificates curl git
+  docker compose version >/dev/null 2>&1 || install_docker
+  check_docker
+
+  say "Downloading KarTommy to $DIR"
+  if [ -d "$DIR/.git" ]; then
+    git -C "$DIR" pull --ff-only
+  else
+    git clone --depth 1 "$REPO" "$DIR"
+  fi
+  cd "$DIR/server"
+  if [ ! -f .env ] || [ "${1:-}" = --configure ]; then configure; fi
+
+  say 'Building and starting the server (the first time takes a few minutes)'
+  docker compose up -d --build
+  wait_until_up
+}
+
+# As described on https://docs.docker.com/engine/install/debian/
+install_docker() {
+  say 'Installing Docker'
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+  chmod a+r /etc/apt/keyrings/docker.asc
+  cat > /etc/apt/sources.list.d/docker.sources <<END
+Types: deb
+URIs: https://download.docker.com/linux/debian
+Suites: $VERSION_CODENAME
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+END
+  apt-get update -q
+  apt-get install -yq docker-ce docker-ce-cli containerd.io \
+    docker-buildx-plugin docker-compose-plugin
+}
+
+check_docker() {
+  say 'Checking that Docker can run containers'
+  if ! docker info >/dev/null 2>&1 && command -v systemctl >/dev/null; then
+    systemctl enable --now docker || true
+  fi
+  local out
+  if out=$(docker run --rm hello-world 2>&1); then return; fi
+  printf '%s\n' "$out" >&2
+  if grep -qa container=lxc /proc/1/environ 2>/dev/null; then
+    fail 'Docker cannot start containers inside this LXC container.
+On Proxmox, open the container > Options > Features, turn on "Nesting" and
+"keyctl", restart the container and run this again. If it still fails, update the
+Proxmox host first.'
+  fi
+  fail 'Docker does not work here. The message above says why.'
+}
+
+# Reads from the terminal, because the script itself may come through a pipe.
+ask() {
+  local answer
+  read -r -p "$1" answer </dev/tty || fail 'Run this in a terminal.'
+  printf '%s' "$answer" | tr -d '[:space:]'
+}
+
+configure() {
+  local team aud where bind
+  say 'Two values from Cloudflare. Neither is a secret.'
+  while :; do
+    team=$(ask 'Team address (for example my-team.cloudflareaccess.com): ')
+    team=${team#https://}
+    team=${team%%/*}
+    [[ $team =~ ^[A-Za-z0-9-]+$ ]] && team=$team.cloudflareaccess.com
+    [[ $team =~ ^[A-Za-z0-9-]+\.cloudflareaccess\.com$ ]] && break
+    echo 'That does not look like a team address.'
+  done
+  while :; do
+    aud=$(ask 'AUD tag of the Access application: ')
+    [[ $aud =~ ^[0-9a-f]{64}$ ]] && break
+    echo 'The AUD tag has 64 characters, 0-9 and a-f.'
+  done
+  while :; do
+    where=$(ask 'Does cloudflared run on this same machine? (y/n): ')
+    case $where in
+      [yY]*) bind=127.0.0.1; break ;;
+      [nN]*) bind=0.0.0.0; break ;;
+    esac
+  done
+  printf 'ACCESS_TEAM=https://%s\nACCESS_AUD=%s\nBIND=%s\n' \
+    "$team" "$aud" "$bind" > .env
+}
+
+wait_until_up() {
+  local port host
+  port=$(sed -n 's/^PORT=//p' .env)
+  port=${port:-8080}
+  for _ in $(seq 30); do
+    if curl -fs --noproxy '*' "http://127.0.0.1:$port/healthz" >/dev/null; then
+      host=localhost
+      if grep -q '^BIND=0.0.0.0' .env; then
+        host=$(hostname -I | awk '{print $1}')
+      fi
+      say 'The server is running.'
+      cat <<END
+1. In your Cloudflare Tunnel, point your address at:  http://$host:$port
+2. Open https://YOUR-ADDRESS/api/me in a browser. After the login it should show
+   your email address.
+3. In the app: Settings > Sync with your server.
+
+To update, run this installer again. Your data is kept.
+END
+      return
+    fi
+    sleep 1
+  done
+  docker compose logs --tail 20
+  fail 'The server did not start. The messages above say why.'
+}
+
+main "$@"

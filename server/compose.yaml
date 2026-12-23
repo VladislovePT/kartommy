@@ -5,9 +5,10 @@ services:
     environment:
       ACCESS_TEAM: ${ACCESS_TEAM:?set it in the .env file}
       ACCESS_AUD: ${ACCESS_AUD:?set it in the .env file}
-    # Only this machine can reach it. The Cloudflare Tunnel does the rest.
+    # Only this machine can reach it, unless BIND says otherwise for a tunnel that
+    # runs elsewhere. Every request needs a signature from Cloudflare either way.
     ports:
-      - "127.0.0.1:${PORT:-8080}:8080"
+      - "${BIND:-127.0.0.1}:${PORT:-8080}:8080"
     volumes:
       - kartommy:/data
 
