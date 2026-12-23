@@ -255,6 +255,70 @@ void main() {
     expect(a.sessions, hasLength(1));
   });
 
+  test('sharing: friends see, download and keep a session', () async {
+    final ana = await signedIn('ana');
+    final secret = await ana.drive(60), info = await ana.drive(110);
+    await ana.app.share(info, true);
+    await ana.sync.syncNow();
+    expect(await ana.sync.rename('Ana'), isNull);
+
+    access.email = 'friend@example.com';
+    final vlad = await signedIn('vlad');
+    final mine = await vlad.drive(110);
+    var friend = vlad.sync.friends.people.single;
+    expect(vlad.sync.friends.myName, 'friend');
+    expect(friend.name, 'Ana');
+    expect(friend.sessions.single.info.id, info.id);
+    expect(friend.sessions.single.info.deviceName, isEmpty);
+    // Not mixed up with the user's own.
+    expect(vlad.sessions, [mine.id]);
+    expect(vlad.app.rivals(mine, null).single.who, 'Ana');
+    expect(vlad.app.rivals(info, friend).single.who, 'You');
+
+    // What is not shared cannot be fetched either.
+    expect(await vlad.sync.download(friend, secret), contains('no longer'));
+    expect(vlad.sync.friends.isDownloaded(friend, secret), isFalse);
+    expect(await vlad.sync.download(friend, info), isNull);
+    expect(vlad.sync.friends.isDownloaded(friend, info), isTrue);
+    expect(
+      await vlad.app.store.friendFile(friend.id, info.id).readAsBytes(),
+      await ana.app.dataFile(info.id).readAsBytes(),
+    );
+
+    // Ana stops sharing. The download stays, also after a restart and offline.
+    await ana.app.share(ana.app.sessions.first, false);
+    await ana.sync.syncNow();
+    await vlad.sync.syncNow();
+    expect(vlad.sync.friends.people.single.sessions.single.available, isFalse);
+    final again = await phone('vlad', vault: vlad.vault);
+    friend = again.sync.friends.people.single;
+    expect(again.sync.friends.isDownloaded(friend, info), isTrue);
+    expect(await again.sync.friends.samples(friend, info), isNotEmpty);
+    await again.sync.signOut();
+    expect(again.sync.friends.people.single.name, 'Ana');
+    await again.sync.friends.remove(friend, info);
+    expect(again.sync.friends.people.single.sessions, isEmpty);
+    expect(
+      again.app.store.friendFile(friend.id, info.id).existsSync(),
+      isFalse,
+    );
+  });
+
+  test('sharing reaches the owner\'s other phone', () async {
+    final a = await signedIn('a');
+    final info = await a.drive(60);
+    // Saved the way it was before sharing existed.
+    expect(info.toJson().containsKey('shared'), isFalse);
+    await a.app.share(info, true);
+    await a.sync.syncNow();
+    final b = await signedIn('b');
+    expect(b.app.sessions.single.shared, isTrue);
+    await b.app.share(b.app.sessions.single, false);
+    await b.sync.syncNow();
+    await a.sync.syncNow();
+    expect(a.app.sessions.single.shared, isFalse);
+  });
+
   test('simulated laps and the running session stay on the phone', () async {
     final a = await signedIn('a');
     await a.app.addExampleSession();

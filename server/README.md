@@ -70,6 +70,20 @@ driving takes about 8 MB. To make a copy:
     cd /opt/kartommy/server
     docker compose cp kartommy:/data ./backup
 
+## Sharing with friends
+
+Everyone you let in through Cloudflare Access sees each other in the app: a name,
+and the sessions that person chose to share. Everything else stays private. The
+name is the part of the email address before the @ until it is changed in the app,
+under your own profile. The full email address and the serial number of the
+RaceBox are not shown to others.
+
+When someone stops sharing or deletes a session, it can no longer be downloaded,
+but copies already on a friend's phone stay there.
+
+Someone you no longer let in keeps their folder, so what they shared stays visible.
+Delete that folder in `/data` and restart the container to remove it.
+
 ## How it works
 
 - Cloudflare signs a note with the person's email address for every request. The

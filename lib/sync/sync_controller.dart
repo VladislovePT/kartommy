@@ -9,6 +9,7 @@ import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
 import '../data/store.dart';
 import 'access_login.dart';
+import 'friends.dart';
 import 'sync_run.dart';
 import 'sync_server.dart';
 
@@ -48,6 +49,7 @@ class SyncController extends ChangeNotifier {
 
   final SyncLocal local;
   final Store store;
+  late final friends = FriendList(store);
   final LoginVault _vault;
   final OpenBrowser _browser;
 
@@ -86,6 +88,7 @@ class SyncController extends ChangeNotifier {
 
   Future<void> load() async {
     _state = SyncState.fromJson(await store.loadSync());
+    await friends.load();
     try {
       final saved = await _vault.read();
       if (saved != null) {
@@ -149,6 +152,7 @@ class SyncController extends ChangeNotifier {
     needsSignIn = false;
     notifyListeners();
     await _vault.write(null);
+    await friends.forget();
   }
 
   /// Something on this phone changed. Waits a moment for more to come.
@@ -196,6 +200,8 @@ class SyncController extends ChangeNotifier {
       final run = SyncRun(local, SyncServer(login, _client), _state, _save);
       await run.run();
       if (_login != login) return;
+      await _updateFriends(login);
+      if (_login != login) return;
       needsSignIn = false;
       if (run.failed.isEmpty) {
         problem = null;
@@ -211,6 +217,56 @@ class SyncController extends ChangeNotifier {
       if (_login != login) return;
       needsSignIn = e is SignInNeeded;
       problem = _explain(e);
+    }
+  }
+
+  Future<void> _updateFriends(AccessLogin login) async {
+    try {
+      final people = await SyncServer(login, _client).people();
+      if (_login == login) await friends.update(people);
+    } on ItemRefused catch (e) {
+      debugPrint('No friends: $e');
+      friends.serverTooOld = e.status == 404;
+    } on FormatException catch (e) {
+      debugPrint('No friends: $e');
+    } on TypeError catch (e) {
+      debugPrint('No friends: $e');
+    }
+  }
+
+  /// Fetches a friend's recording. Returns what went wrong, for the user.
+  Future<String?> download(Friend friend, SessionInfo session) => _ask(
+    (server) async => friends.keep(
+      friend,
+      session,
+      await server.sharedData(friend.id, session.id),
+    ),
+    refused: '${friend.name} no longer shares this session.',
+  );
+
+  /// Changes the name that friends see.
+  Future<String?> rename(String name) => _ask(
+    (server) async => friends.renamed(await server.rename(name)),
+    refused: 'The server did not accept this name.',
+  );
+
+  Future<String?> _ask(
+    Future<void> Function(SyncServer) request, {
+    required String refused,
+  }) async {
+    final login = _login;
+    if (login == null) return 'Sign in to your server first.';
+    try {
+      await request(SyncServer(login, _client));
+      return null;
+    } on ItemRefused {
+      return refused;
+    } on SignInNeeded catch (e) {
+      needsSignIn = true;
+      notifyListeners();
+      return _explain(e);
+    } catch (e) {
+      return _explain(e);
     }
   }
 
@@ -230,6 +286,7 @@ class SyncController extends ChangeNotifier {
   void dispose() {
     _timer?.cancel();
     _client.close(force: true);
+    friends.dispose();
     super.dispose();
   }
 }

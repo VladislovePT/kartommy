@@ -15,11 +15,13 @@ class Item {
 /// Everything of one person:
 ///   track/ID.json, session/ID.json   the item with its revision
 ///   data/ID.rbx                      the recording of a session
+///   profile.json                     the name that friends see
 class Archive {
-  Archive._(this.root, this._items);
+  Archive._(this.root, this._items, this._name);
 
   final Directory root;
   final Map<String, Item> _items;
+  String? _name;
   Future<void> _last = Future.value();
 
   static const kinds = ['track', 'session'];
@@ -42,7 +44,47 @@ class Archive {
       }
     }
     await Directory('${root.path}/data').create();
-    return Archive._(root, items);
+    return Archive._(root, items, await _readName(_profile(root)));
+  }
+
+  static File _profile(Directory root) => File('${root.path}/profile.json');
+
+  static Future<String?> _readName(File file) async {
+    if (!await file.exists()) return null;
+    return (jsonDecode(await file.readAsString()) as Map)['name'] as String;
+  }
+
+  /// What friends see. Null until the person chose one.
+  String? get name => _name;
+
+  Future<void> rename(String name) => _inOrder(() async {
+    await _write(_profile(root), {'name': name});
+    _name = name;
+  });
+
+  /// Writes to a second file first, so that a crash leaves no half file.
+  static Future<void> _write(File file, Object json) async {
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsString(jsonEncode(json), flush: true);
+    await tmp.rename(file.path);
+  }
+
+  /// The sessions that the person shares, complete with their recording.
+  Iterable<Map<dynamic, dynamic>> get shared sync* {
+    for (final MapEntry(:key, value: item) in _items.entries) {
+      if (key.startsWith('session/') &&
+          sharedData(key.split('/').last) != null) {
+        yield item.value as Map;
+      }
+    }
+  }
+
+  /// The recording of a session, if its owner shares it.
+  File? sharedData(String id) {
+    final value = _items['session/$id']?.value;
+    if (value is! Map || value['shared'] != true) return null;
+    final file = data(id);
+    return file.existsSync() ? file : null;
   }
 
   Item? operator [](String key) => _items[key];
@@ -64,13 +106,10 @@ class Archive {
     final now = DateTime.now().millisecondsSinceEpoch;
     final old = _items[key]?.rev ?? 0;
     final item = Item(now > old ? now : old + 1, value);
-    final file = File('${root.path}/$key.json');
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(
-      jsonEncode({'rev': item.rev, 'value': value}),
-      flush: true,
-    );
-    await tmp.rename(file.path);
+    await _write(File('${root.path}/$key.json'), {
+      'rev': item.rev,
+      'value': value,
+    });
     _items[key] = item;
     if (value == null && key.startsWith('session/')) {
       final recording = data(key.split('/').last);

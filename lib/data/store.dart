@@ -18,6 +18,7 @@ class SessionInfo {
     this.lapCount = 0,
     this.bestLapUs,
     this.simulated = false,
+    this.shared = false,
   });
 
   final String id;
@@ -34,6 +35,9 @@ class SessionInfo {
   /// Made by the simulated kart, so not a real best to beat.
   final bool simulated;
 
+  /// Friends on the same server may see and download it.
+  final bool shared;
+
   SessionInfo withLaps(Track? track, LapTimer? timer) => SessionInfo(
     id: id,
     startedAt: startedAt,
@@ -42,6 +46,18 @@ class SessionInfo {
     lapCount: timer?.laps.length ?? 0,
     bestLapUs: timer?.best?.durationUs,
     simulated: simulated,
+    shared: shared,
+  );
+
+  SessionInfo withShared(bool shared) => SessionInfo(
+    id: id,
+    startedAt: startedAt,
+    deviceName: deviceName,
+    track: track,
+    lapCount: lapCount,
+    bestLapUs: bestLapUs,
+    simulated: simulated,
+    shared: shared,
   );
 
   Map<String, dynamic> toJson() => {
@@ -52,6 +68,9 @@ class SessionInfo {
     'laps': lapCount,
     'bestUs': bestLapUs,
     'simulated': simulated,
+    // Left out otherwise, so that sessions from before sharing stay the same
+    // and are not all sent to the server again.
+    if (shared) 'shared': true,
   };
 
   factory SessionInfo.fromJson(Map<String, dynamic> j) => SessionInfo(
@@ -70,18 +89,24 @@ class SessionInfo {
           'Simulated kart',
           'Example with simulated laps',
         }.contains(j['device']),
+    shared: j['shared'] == true,
   );
 }
 
 /// Files under one folder:
 ///   settings.json, tracks.json
 ///   sync.json                  what the sync server last had
+///   friends.json               friends on the server and their sessions
+///   friends/PERSON/ID.rbx      recordings downloaded from them
 ///   sessions/ID/session.json   summary and track
 ///   sessions/ID/data.rbx       the messages from the RaceBox, unchanged
 class Store {
   Store(this.root);
 
   final Directory root;
+
+  /// IDs become file names, so one from outside is checked first.
+  static final safeId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]*$');
 
   File get _tracks => File('${root.path}/tracks.json');
   File get _sync => File('${root.path}/sync.json');
@@ -135,6 +160,26 @@ class Store {
 
   Future<void> saveSync(Map<String, dynamic> state) => _write(_sync, state);
 
+  File get _friends => File('${root.path}/friends.json');
+
+  Future<Map<String, dynamic>> loadFriends() async => await _friends.exists()
+      ? jsonDecode(await _friends.readAsString()) as Map<String, dynamic>
+      : {};
+
+  Future<void> saveFriends(Map<String, dynamic> f) => _write(_friends, f);
+
+  File friendFile(String person, String session) =>
+      File('${root.path}/friends/$person/$session.rbx');
+
+  Future<void> saveFriendData(
+    String person,
+    String session,
+    Stream<List<int>> bytes,
+  ) => _receive(friendFile(person, session), bytes);
+
+  Future<List<Sample>> loadFriendSamples(String person, String session) =>
+      _read(friendFile(person, session));
+
   /// Newest first. A session that cannot be read is skipped, not deleted.
   Future<List<SessionInfo>> loadSessions() async {
     if (!await _sessions.exists()) return [];
@@ -171,8 +216,11 @@ class Store {
   File dataFile(String id) => _data(id);
 
   /// Saves a recording made on another phone, whole or not at all.
-  Future<void> saveData(String id, Stream<List<int>> bytes) async {
-    final file = _data(id), tmp = File('${file.path}.tmp');
+  Future<void> saveData(String id, Stream<List<int>> bytes) =>
+      _receive(_data(id), bytes);
+
+  static Future<void> _receive(File file, Stream<List<int>> bytes) async {
+    final tmp = File('${file.path}.tmp');
     await file.parent.create(recursive: true);
     final sink = tmp.openWrite();
     try {

@@ -11,6 +11,8 @@ Bluetooth. Made for personal use.
   <img src="docs/screenshots/compare_corner.png" width="230" alt="Zoomed in on corner T6, with the reasons it cost 0.74 seconds">
   <img src="docs/screenshots/replay_corner.png" width="230" alt="Replay of corner T6: lap 2 has dropped behind lap 6">
   <img src="docs/screenshots/all_laps.png" width="230" alt="Six laps together, with a chart of where each one lost time">
+  <img src="docs/screenshots/profiles.png" width="230" alt="Home screen with your own profile and those of two friends">
+  <img src="docs/screenshots/compare_friend.png" width="230" alt="Your lap against a friend's on the satellite photo of Batalha">
   <img src="docs/screenshots/settings.png" width="230" alt="Settings for line width, opacity and triangle size, with a preview">
   <img src="docs/screenshots/track_page.png" width="230" alt="Track page of Euroindy Batalha with its layout and numbered corners">
 </p>
@@ -42,10 +44,13 @@ The laps in these pictures are simulated.
   lap lines, and the size of the kart triangles.
 - Sync with your own server, if you want one: see [`server`](server/README.md).
   Everything is saved on the phone first and works without a connection.
+- Share sessions with friends on the same server. Everyone has a profile with
+  their tracks and the sessions they share. Download one to look at it, or to put
+  your lap against theirs. Sessions stay private until you share them.
 - A simulated kart and an example session, to try it all without a RaceBox.
 
-Next: ideal lap and export, phone-free recording on the Mini S, then video, heart
-rate and sharing.
+Next: ideal lap and export, phone-free recording on the Mini S, then video and
+heart rate.
 
 ## Install it
 

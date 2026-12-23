@@ -4,7 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/app_controller.dart';
+import 'package:kartommy/core/lap_timer.dart';
 import 'package:kartommy/core/map_style.dart';
+import 'package:kartommy/core/race_simulator.dart';
+import 'package:kartommy/core/racebox_protocol.dart';
+import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/sync_controller.dart';
@@ -107,7 +111,7 @@ void main() {
     expect(app.selectedTrack!.id, 'batalha-reverse');
     // Back on the home screen.
     expect(find.text('Euroindy Batalha, anticlockwise'), findsOneWidget);
-    expect(find.text('Sessions'), findsOneWidget);
+    expect(find.text('Profiles'), findsOneWidget);
   });
 
   testWidgets('settings change the lines, also on a small phone', (
@@ -335,6 +339,143 @@ void main() {
     expect(find.text('kart.driver@example.com'), findsOneWidget);
     await shot(tester, 'sync_again');
     app.sync = null;
+    sync.dispose();
+  });
+
+  testWidgets('a friend\'s shared session: download, look and compare', (
+    tester,
+  ) async {
+    phone(tester, const Size(393, 852));
+    final vault = _Vault()
+      ..value =
+          '{"server":"https://127.0.0.1:9","clientId":"c",'
+          '"tokenEndpoint":"https://127.0.0.1:9/token","access":"a",'
+          '"refresh":null,"expires":"2099-01-01T00:00:00Z",'
+          '"email":"kart.driver@example.com"}';
+    final sync = SyncController(app, app.store, vault: vault);
+    app.sync = sync;
+
+    /// Laps at Batalha on a day in December.
+    (SessionInfo, List<int>) drive(int day, List<Mistake> mistakes, int track) {
+      final start = DateTime.utc(2026, 12, day, 15);
+      final sim = RaceSimulator(
+        batalha.outline,
+        startUs: start.microsecondsSinceEpoch,
+        laps: 4,
+        mistakes: mistakes,
+        noiseMetres: 0.05,
+      );
+      final samples = [
+        for (var i = 0; i / 25 < sim.duration; i++) sim.sampleAt(i / 25),
+      ];
+      final layout = batalha.layouts[track];
+      final info = SessionInfo(
+        id: '$day',
+        startedAt: start,
+        deviceName: 'RaceBox Mini S',
+      ).withLaps(layout, LapTimer.replay(batalha.layouts.first, samples));
+      return (
+        info,
+        [
+          for (final s in samples)
+            ...RaceBoxProtocol.frame(0xFF, 0x01, encodeLiveData(s)),
+        ],
+      );
+    }
+
+    final (mine, myBytes) = drive(20, exampleMistakes, 0);
+    final (anas, anasBytes) = drive(19, const [], 0);
+    // The other way round is no comparison.
+    final (reverse, _) = drive(18, const [], 1);
+    await tester.runAsync(() async {
+      await app.store.saveSession(mine);
+      await app.store.saveData(mine.id, Stream.value(myBytes));
+      await app.load();
+      await sync.load();
+      await sync.friends.update({
+        'name': 'Vlad',
+        'people': [
+          {
+            'id': 'a1',
+            'name': 'Ana',
+            'sessions': [anas.toJson(), reverse.toJson()],
+          },
+          {'id': 'b2', 'name': 'Bruno', 'sessions': <Object>[]},
+          {'id': '../x', 'name': 'Nobody', 'sessions': <Object>[]},
+        ],
+      });
+    });
+    final ana = sync.friends.byId('a1')!;
+    expect(sync.friends.people, hasLength(2));
+    await tester.pumpWidget(KarTommyApp(app));
+    await settle(tester);
+    expect(find.text('Vlad (you)'), findsOneWidget);
+    expect(find.text('2 sessions, 2 tracks'), findsOneWidget);
+    expect(find.text('Nothing shared yet'), findsOneWidget);
+    await shot(tester, 'profiles');
+
+    await tester.tap(find.text('Ana'));
+    await tester.pumpAndSettle();
+    expect(find.text('Euroindy Batalha'), findsWidgets);
+    expect(find.byIcon(Icons.download), findsOneWidget);
+    await shot(tester, 'friend');
+    // The test refuses every request.
+    await tester.tap(find.byIcon(Icons.download));
+    await settle(tester);
+    expect(find.textContaining('no longer shares'), findsOneWidget);
+    await tester.runAsync(
+      () => sync.friends.keep(ana, anas, Stream.value(anasBytes)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('downloaded'), findsOneWidget);
+    await tester.tap(find.textContaining('downloaded'));
+    await settle(tester);
+    expect(find.text('Best lap'), findsOneWidget);
+    expect(find.text('Share with friends'), findsNothing);
+    expect(find.text('You'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+
+    await tester.tap(find.text('Vlad (you)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('20/12/2026'));
+    await settle(tester);
+    expect(find.text('Only you can see this session.'), findsOneWidget);
+    await tester.tap(find.text('Share with friends'));
+    await settle(tester);
+    expect(app.sessions.single.shared, isTrue);
+    expect(find.textContaining('can download it'), findsOneWidget);
+    await shot(tester, 'share');
+    // Only the one in the same direction.
+    expect(find.text('Ana'), findsOneWidget);
+    await tester.ensureVisible(find.text('Ana'));
+    await tester.pump();
+    await tester.tap(find.text('Ana'));
+    await settle(tester);
+    expect(find.byType(LapMapScreen), findsOneWidget);
+    expect(find.textContaining('Ana, lap'), findsOneWidget);
+    expect(find.textContaining('You, lap'), findsOneWidget);
+    await tester.tap(find.byTooltip('Play both karts'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 25));
+    await tester.tap(find.byTooltip('Pause'));
+    await settle(tester);
+    await shot(tester, 'compare_friend');
+
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    phone(tester, const Size(320, 568));
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    app.sync = null;
+    await tester.pumpWidget(const SizedBox());
     sync.dispose();
   });
 

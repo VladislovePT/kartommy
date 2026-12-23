@@ -73,6 +73,28 @@ class SyncServer {
     body: file.openRead,
   )).drain<void>();
 
+  /// Everyone on the server with what they share, and the user's own name.
+  Future<Map<String, dynamic>> people() async =>
+      _json(await _open('GET', '/api/people', item: 'people'));
+
+  Future<Stream<List<int>>> sharedData(String person, String id) =>
+      _open('GET', '/api/people/$person/data/$id', item: 'session/$id');
+
+  /// Returns the name as the server keeps it.
+  Future<String> rename(String name) async {
+    final body = utf8.encode(jsonEncode({'name': name}));
+    return (await _json(
+          await _open(
+            'PUT',
+            '/api/name',
+            item: 'name',
+            length: body.length,
+            body: () => Stream.value(body),
+          ),
+        ))['name']
+        as String;
+  }
+
   /// Cloudflare answers with a page of its own, the server says why.
   static String _refusal(String text) {
     try {
