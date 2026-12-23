@@ -3,6 +3,21 @@
 A kart lap timer for iPhone and Android that reads a RaceBox Mini or Mini S over
 Bluetooth. Made for personal use.
 
+**[Download the latest version](https://github.com/VladislovePT/kartommy/releases/latest)**
+
+<p>
+  <img src="docs/screenshots/live.png" width="230" alt="Live screen: 0.45 seconds ahead of the best lap, predicted lap 46.4">
+  <img src="docs/screenshots/compare_time.png" width="230" alt="Two laps compared on the satellite photo of Batalha, coloured by time lost">
+  <img src="docs/screenshots/compare_corner.png" width="230" alt="Zoomed in on corner T6, with the reasons it cost 0.74 seconds">
+  <img src="docs/screenshots/track_page.png" width="230" alt="Track page of Euroindy Batalha with its layout and numbered corners">
+</p>
+
+Sideways, for a phone on the steering wheel:
+
+<img src="docs/screenshots/live_wide.png" width="560" alt="Live screen in landscape">
+
+The laps in these pictures are simulated.
+
 ## What it does now
 
 - Finds the RaceBox, connects, and reconnects by itself when the link drops.
@@ -17,9 +32,19 @@ Bluetooth. Made for personal use.
   a list of the corners that cost time and what was different there.
 - A simulated kart and an example session, to try it all without a RaceBox.
 
-Next: ideal lap and export (2), phone-free recording (3), video, heart rate and sharing (4).
+Next: ideal lap and export, phone-free recording on the Mini S, then video, heart
+rate and sharing.
 
-## Run it
+## Install it
+
+**Android:** open the `.apk` file from the
+[latest release](https://github.com/VladislovePT/kartommy/releases/latest) on the
+phone and allow the install. New versions install over the old one and keep your
+sessions.
+
+**iPhone:** there is no file to download, so build it from a Mac as below.
+
+## Build it
 
 Install [Flutter](https://docs.flutter.dev/get-started/install), then:
 
@@ -32,7 +57,9 @@ Runner > Signing & Capabilities choose your Apple ID as the team. With a free
 Apple account the app stops opening after 7 days; run the last command again.
 
 **Android:** turn on USB debugging and run the last command, or build a file to
-share with `flutter build apk --release`.
+share with `flutter build apk --release`. An app you build yourself is signed with
+a different key than the release, so Android asks you to remove one before
+installing the other. That deletes its sessions.
 
 ## At the track
 
@@ -61,3 +88,6 @@ the connection when you switch to another app.
   or 5 m in slowing down are left out, because GPS cannot show them reliably.
 - To add a track, add a `Venue` to `lib/core/venues.dart`: outline, corners,
   timing lines and where the facts come from.
+- The pictures above come from the tests: `flutter test --update-goldens
+  --dart-define=SCREENSHOTS=true` writes them to `test/shots`. The satellite photo
+  needs a folder of saved map pictures, passed as `--dart-define=TILES=folder`.

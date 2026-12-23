@@ -236,7 +236,11 @@ void main() {
     });
     phone(tester, const Size(320, 568));
     await tester.pumpWidget(
-      MaterialApp(theme: karTommyTheme(), home: LiveScreen(app)),
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: karTommyTheme(),
+        home: LiveScreen(app),
+      ),
     );
     await tester.runAsync(() async => kart.drive(70, 72));
     await tester.pump();

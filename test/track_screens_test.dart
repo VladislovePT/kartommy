@@ -104,7 +104,11 @@ void main() {
     await tester.runAsync(() async => info = await app.addExampleSession());
     expect(info.lapCount, 6);
     await tester.pumpWidget(
-      MaterialApp(theme: karTommyTheme(), home: SessionScreen(app, info)),
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: karTommyTheme(),
+        home: SessionScreen(app, info),
+      ),
     );
     await settle(tester);
     await tester.tap(find.text('Compare laps on the track'));
@@ -143,7 +147,11 @@ void main() {
     await tester.runAsync(() async => info = await app.addExampleSession());
     phone(tester, const Size(320, 568));
     await tester.pumpWidget(
-      MaterialApp(theme: karTommyTheme(), home: SessionScreen(app, info)),
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: karTommyTheme(),
+        home: SessionScreen(app, info),
+      ),
     );
     await settle(tester);
     await tester.ensureVisible(find.text('Compare laps on the track'));

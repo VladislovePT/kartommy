@@ -24,6 +24,7 @@ class KarTommyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'KarTommy',
+    debugShowCheckedModeBanner: false,
     theme: karTommyTheme(),
     home: HomeScreen(app),
   );
