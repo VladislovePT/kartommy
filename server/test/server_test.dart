@@ -1,0 +1,167 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
+import 'package:kartommy_server/access.dart';
+import 'package:kartommy_server/archive.dart';
+import 'package:kartommy_server/server.dart';
+import 'package:test/test.dart';
+
+import 'fake_access.dart';
+
+void main() {
+  late FakeAccess access;
+  late Directory dir;
+  late HttpServer http;
+  final client = HttpClient();
+
+  setUpAll(() async => access = await FakeAccess.start());
+  tearDownAll(() async {
+    client.close(force: true);
+    await access.stop();
+  });
+
+  Future<void> start() async => http = await KartommyServer(
+    AccessGuard(team: access.url, audience: FakeAccess.audience),
+    dir,
+  ).start(InternetAddress.loopbackIPv4, 0);
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('kartommy_server');
+    await start();
+  });
+  tearDown(() async {
+    await http.close(force: true);
+    await dir.delete(recursive: true);
+  });
+
+  Future<(int, List<int>)> raw(
+    String method,
+    String path, {
+    String? note,
+    List<int>? body,
+  }) async {
+    final q = await client.openUrl(
+      method,
+      Uri.parse('http://127.0.0.1:${http.port}$path'),
+    );
+    if (note != null) q.headers.set(AccessGuard.header, note);
+    if (body != null) q.add(body);
+    final r = await q.close();
+    return (r.statusCode, await r.fold(<int>[], (a, b) => a..addAll(b)));
+  }
+
+  Future<(int, dynamic)> call(
+    String method,
+    String path, {
+    String? as = 'vlad@example.com',
+    Object? body,
+  }) async {
+    final (status, bytes) = await raw(
+      method,
+      path,
+      note: as == null ? null : access.note(email: as),
+      body: body == null ? null : utf8.encode(jsonEncode(body)),
+    );
+    return (status, jsonDecode(utf8.decode(bytes)));
+  }
+
+  test('lets nobody in without a valid note from Cloudflare', () async {
+    expect((await call('GET', '/healthz', as: null)).$1, 200);
+    expect((await call('GET', '/api/items', as: null)).$1, 403);
+    const who = 'vlad@example.com';
+    final bad = {
+      'other application': access.note(email: who, audience: 'other'),
+      'other team': access.note(email: who, issuer: 'https://x.example'),
+      'expired': access.note(email: who, life: const Duration(seconds: -5)),
+      'no person': access.note(),
+      'nonsense': 'a.b.c',
+      'own secret': JWT(
+        {
+          'email': who,
+          'aud': [FakeAccess.audience],
+        },
+        issuer: access.url,
+        header: {'kid': 'k1'},
+      ).sign(SecretKey('guess')),
+    };
+    // Someone else's address, without a new signature.
+    final parts = access.note(email: 'friend@example.com').split('.');
+    final claims = jsonDecode(
+      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+    );
+    claims['email'] = who;
+    parts[1] = base64Url
+        .encode(utf8.encode(jsonEncode(claims)))
+        .replaceAll('=', '');
+    bad['changed'] = parts.join('.');
+    for (final MapEntry(:key, :value) in bad.entries) {
+      expect((await raw('GET', '/api/me', note: value)).$1, 403, reason: key);
+    }
+    final me = await call('GET', '/api/me', as: 'Vlad@Example.com');
+    expect(me.$2, {'email': who});
+  });
+
+  test('keeps items, also after a restart, and apart per person', () async {
+    final (_, first) = await call(
+      'PUT',
+      '/api/items/track/home',
+      body: {'name': 'Home'},
+    );
+    final (_, second) = await call(
+      'PUT',
+      '/api/items/track/home',
+      body: {'name': 'Home 2'},
+    );
+    expect(second['rev'], greaterThan(first['rev'] as int));
+    await http.close(force: true);
+    await start();
+    final kept = await call('GET', '/api/items/track/home');
+    expect(kept.$2, {'name': 'Home 2'});
+    expect((await call('GET', '/api/items')).$2, {
+      'track/home': {'rev': second['rev'], 'deleted': false},
+    });
+    const friend = 'friend@example.com';
+    expect((await call('GET', '/api/items', as: friend)).$2, isEmpty);
+    expect((await call('GET', '/api/items/track/home', as: friend)).$1, 404);
+  });
+
+  test('recordings: saved unchanged, gone with their session', () async {
+    final note = access.note(email: 'vlad@example.com');
+    final bytes = [for (var i = 0; i < 300000; i++) i * 7 % 256];
+    expect((await raw('GET', '/api/data/1', note: note)).$1, 404);
+    expect((await raw('PUT', '/api/data/1', note: note, body: bytes)).$1, 200);
+    await call('PUT', '/api/items/session/1', body: {'id': '1'});
+    expect((await raw('GET', '/api/data/1', note: note)).$2, bytes);
+    expect(
+      (await call('GET', '/api/items')).$2['session/1'],
+      containsPair('data', true),
+    );
+    await call('DELETE', '/api/items/session/1');
+    final left = (await call('GET', '/api/items')).$2['session/1'];
+    expect(left, containsPair('deleted', true));
+    expect(left, containsPair('data', false));
+    expect((await raw('GET', '/api/data/1', note: note)).$1, 404);
+  });
+
+  test('refuses strange names, kinds, contents and sizes', () async {
+    for (final path in [
+      '/api/items/track/..%2F..%2Fx',
+      '/api/items/track/.hidden',
+      '/api/items/other/1',
+      '/api/data/..%2Fsession%2F1',
+      '/',
+    ]) {
+      expect((await call('GET', path)).$1, 404, reason: path);
+    }
+    expect((await call('PUT', '/api/items/track/a', body: [1])).$1, 400);
+    expect((await call('POST', '/api/items/track/a', body: {})).$1, 405);
+    final note = access.note(email: 'vlad@example.com');
+    final big = List.filled(KartommyServer.maxItem + 1, 32);
+    expect(
+      (await raw('PUT', '/api/items/track/a', note: note, body: big)).$1,
+      413,
+    );
+    expect(Archive.validId('batalha-reverse'), isTrue);
+  });
+}

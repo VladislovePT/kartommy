@@ -1,0 +1,119 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'access_login.dart';
+
+/// What the server has under one key.
+class RemoteItem {
+  const RemoteItem(this.rev, {this.deleted = false, this.hasData = false});
+
+  final int rev;
+  final bool deleted, hasData;
+}
+
+/// The server did not want one particular item. The others can still go on.
+class ItemRefused implements Exception {
+  const ItemRefused(this.key, this.status);
+
+  final String key;
+  final int status;
+
+  @override
+  String toString() => '$key: status $status';
+}
+
+/// Talks to the server. The addresses are listed in server/lib/server.dart.
+class SyncServer {
+  SyncServer(this.login, this.client);
+
+  final AccessLogin login;
+  final HttpClient client;
+
+  Future<String> me() async =>
+      (await _json(await _open('GET', '/api/me')))['email'] as String;
+
+  Future<Map<String, RemoteItem>> items() async => {
+    for (final MapEntry(:key, :value) in (await _json(
+      await _open('GET', '/api/items'),
+    )).entries)
+      key: RemoteItem(
+        value['rev'] as int,
+        deleted: value['deleted'] as bool,
+        hasData: value['data'] as bool? ?? false,
+      ),
+  };
+
+  Future<Map<String, dynamic>> get(String key) async =>
+      _json(await _open('GET', '/api/items/$key', item: key));
+
+  Future<int> put(String key, String json) async =>
+      (await _json(
+            await _open(
+              'PUT',
+              '/api/items/$key',
+              item: key,
+              length: utf8.encode(json).length,
+              body: () => Stream.value(utf8.encode(json)),
+            ),
+          ))['rev']
+          as int;
+
+  Future<void> delete(String key) async =>
+      (await _open('DELETE', '/api/items/$key', item: key)).drain<void>();
+
+  Future<Stream<List<int>>> data(String id) =>
+      _open('GET', '/api/data/$id', item: 'session/$id');
+
+  Future<void> putData(String id, File file) async => (await _open(
+    'PUT',
+    '/api/data/$id',
+    item: 'session/$id',
+    length: await file.length(),
+    body: file.openRead,
+  )).drain<void>();
+
+  static Future<Map<String, dynamic>> _json(HttpClientResponse r) async =>
+      jsonDecode(await utf8.decodeStream(r)) as Map<String, dynamic>;
+
+  Future<HttpClientResponse> _open(
+    String method,
+    String path, {
+    String? item,
+    int length = 0,
+    Stream<List<int>> Function()? body,
+  }) async {
+    for (var renew = false; ; renew = true) {
+      final token = await login.token(client, renew: renew);
+      final request = await client.openUrl(method, login.server.resolve(path));
+      request
+        ..followRedirects = false
+        ..headers.set('authorization', 'Bearer $token')
+        ..headers.set('accept', 'application/json')
+        ..contentLength = length;
+      if (body != null) {
+        request.headers.contentType = ContentType.binary;
+        await request.addStream(body());
+      }
+      final response = await request.close().timeout(
+        const Duration(minutes: 2),
+      );
+      final status = response.statusCode;
+      if (status == 200) return response;
+      await response.drain<void>();
+      if (status == 401 && !renew) continue;
+      if (status == 401 || status == 302) throw const SignInNeeded();
+      if (status == 403) {
+        throw const SyncProblem('This account is not allowed on the server.');
+      }
+      if (item != null && status >= 400 && status < 500 && status != 429) {
+        throw ItemRefused(item, status);
+      }
+      throw SyncProblem(
+        status == 502 || status == 503 || status == 530
+            ? 'Your server cannot be reached. Is it running?'
+            : 'Your server answered with error $status.',
+      );
+    }
+  }
+}

@@ -40,6 +40,8 @@ The laps in these pictures are simulated.
   and the corners you drive least consistently. Choose which laps count.
 - Settings for the look of the map: width and opacity of the track line and the
   lap lines, and the size of the kart triangles.
+- Sync with your own server, if you want one: see [`server`](server/README.md).
+  Everything is saved on the phone first and works without a connection.
 - A simulated kart and an example session, to try it all without a RaceBox.
 
 Next: ideal lap and export, phone-free recording on the Mini S, then video, heart
@@ -83,7 +85,9 @@ the connection when you switch to another app.
 | `lib/core` | RaceBox protocol, timing, tracks, simulator. No Flutter or phone code. |
 | `lib/device` | Bluetooth connection and the simulated kart |
 | `lib/data` | Files on the phone |
+| `lib/sync` | Signing in to your own server and syncing with it |
 | `lib/ui` | Screens |
+| `server` | The sync server, for Docker |
 
 - Sessions store the RaceBox messages unchanged. Laps are worked out from them
   each time, so moving a line re-times old sessions.

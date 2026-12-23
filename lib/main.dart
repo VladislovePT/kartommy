@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'app_controller.dart';
 import 'data/store.dart';
+import 'sync/sync_controller.dart';
 import 'ui/home_screen.dart';
 import 'ui/theme.dart';
 import 'ui/track_map.dart';
@@ -13,7 +14,16 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final documents = await getApplicationDocumentsDirectory();
   final app = AppController(Store(Directory('${documents.path}/kartommy')));
+  final sync = SyncController(
+    app,
+    app.store,
+    isRecording: () => app.live != null,
+  );
+  app.sync = sync;
   await app.load();
+  await sync.load();
+  // Coming back to the app is a good moment to catch up.
+  AppLifecycleListener(onResume: sync.changed);
   runApp(KarTommyApp(app));
 }
 

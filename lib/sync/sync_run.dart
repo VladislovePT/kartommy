@@ -1,0 +1,174 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+
+import 'sync_server.dart';
+
+/// The tracks and sessions on this phone, by key: track/ID and session/ID.
+abstract interface class SyncLocal {
+  Iterable<String> get syncKeys;
+
+  /// The item as JSON, or null when it is not on this phone.
+  String? syncItem(String key);
+
+  /// Takes over an item from the server.
+  Future<void> applyItem(String key, Map<String, dynamic> value);
+
+  /// Another phone deleted this.
+  Future<void> applyDeletion(String key);
+
+  File dataFile(String sessionId);
+  Future<void> saveData(String sessionId, Stream<List<int>> bytes);
+}
+
+/// What this phone and the server last agreed on.
+class SyncState {
+  SyncState({this.account = ''});
+
+  /// Server and person. The rest means nothing for another one.
+  String account;
+
+  /// Revision and hash of each item when it was last the same on both sides.
+  final Map<String, (int, String)> items = {};
+
+  /// Deleted on this phone, still to be told to the server.
+  final Set<String> deleted = {};
+
+  Map<String, dynamic> toJson() => {
+    'account': account,
+    'items': {
+      for (final MapEntry(:key, value: (rev, hash)) in items.entries)
+        key: [rev, hash],
+    },
+    'deleted': deleted.toList(),
+  };
+
+  factory SyncState.fromJson(Map<String, dynamic> j) {
+    final state = SyncState(account: j['account'] as String? ?? '');
+    for (final MapEntry(:key, :value)
+        in (j['items'] as Map? ?? const {}).entries) {
+      state.items[key as String] = (value[0] as int, value[1] as String);
+    }
+    state.deleted.addAll((j['deleted'] as List? ?? const []).cast());
+    return state;
+  }
+
+  void useAccount(String next) {
+    if (account == next) return;
+    account = next;
+    items.clear();
+    deleted.clear();
+  }
+
+  /// To be called when the user deletes something.
+  void markDeleted(String key) {
+    if (items.containsKey(key)) deleted.add(key);
+  }
+}
+
+/// Brings phone and server to the same state. Whatever was changed on this
+/// phone since last time goes up, the rest comes down. When both changed, this
+/// phone wins. Something that is merely missing is never taken as deleted.
+class SyncRun {
+  SyncRun(this.local, this.server, this.state, this.save);
+
+  final SyncLocal local;
+  final SyncServer server;
+  final SyncState state;
+
+  /// Keeps [state] after each step, so that an interrupted run goes on where
+  /// it stopped.
+  final Future<void> Function() save;
+
+  int sent = 0, received = 0;
+
+  /// Items that failed on their own, with the reason.
+  final Map<String, Object> failed = {};
+
+  static String hash(String json) =>
+      sha256.convert(utf8.encode(json)).toString();
+
+  Future<void> run() async {
+    final remote = await server.items();
+    final keys = {...local.syncKeys, ...remote.keys, ...state.deleted};
+    // Tracks first: they are small, and sessions may take a while.
+    for (final key in keys.toList()..sort((a, b) => b.compareTo(a))) {
+      try {
+        if (await _item(key, remote[key])) await save();
+      } on ItemRefused catch (e) {
+        failed[key] = e;
+      } on FormatException catch (e) {
+        failed[key] = e;
+      } on TypeError catch (e) {
+        // From a newer version of the app, perhaps.
+        failed[key] = e;
+      }
+    }
+  }
+
+  /// Returns whether [state] changed.
+  Future<bool> _item(String key, RemoteItem? there) async {
+    final here = local.syncItem(key);
+    final (rev, agreed) = state.items[key] ?? (null, null);
+
+    if (state.deleted.contains(key) && here == null) {
+      if (there != null && !there.deleted) await server.delete(key);
+      state.items.remove(key);
+      state.deleted.remove(key);
+      return true;
+    }
+
+    final changedHere = here != null && hash(here) != agreed;
+    if (here != null && (changedHere || there == null)) {
+      await _sendData(key, there);
+      final next = await server.put(key, here);
+      state.items[key] = (next, hash(here));
+      state.deleted.remove(key);
+      sent++;
+      return true;
+    }
+
+    if (there == null) return state.items.remove(key) != null;
+    if (there.rev == rev && here != null) {
+      // The upload may have been cut off after the item itself.
+      if (there.deleted) return false;
+      return _sendData(key, there);
+    }
+
+    if (there.deleted) {
+      if (here != null) {
+        await local.applyDeletion(key);
+        received++;
+      }
+      return state.items.remove(key) != null;
+    }
+
+    final value = await server.get(key);
+    if (_session(key) case final id?) {
+      if (there.hasData && !await local.dataFile(id).exists()) {
+        await local.saveData(id, await server.data(id));
+      }
+    }
+    // Changed by the user in the meantime: next time that goes up.
+    if (local.syncItem(key) != here) return false;
+    await local.applyItem(key, value);
+    final now = local.syncItem(key);
+    if (now == null) return false;
+    state.items[key] = (there.rev, hash(now));
+    received++;
+    return true;
+  }
+
+  Future<bool> _sendData(String key, RemoteItem? there) async {
+    final id = _session(key);
+    if (id == null || (there?.hasData ?? false)) return false;
+    final file = local.dataFile(id);
+    if (!await file.exists()) return false;
+    await server.putData(id, file);
+    return true;
+  }
+
+  static String? _session(String key) =>
+      key.startsWith('session/') ? key.substring(8) : null;
+}

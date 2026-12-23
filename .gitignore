@@ -49,3 +49,6 @@ app.*.map.json
 
 # Screen pictures made by the tests
 /test/shots/
+
+# Settings of your own server
+/server/.env

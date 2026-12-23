@@ -9,6 +9,7 @@ import 'device_screen.dart';
 import 'live_screen.dart';
 import 'session_screen.dart';
 import 'settings_screen.dart';
+import 'sync_screen.dart';
 import 'theme.dart';
 import 'tracks_screen.dart';
 
@@ -90,6 +91,17 @@ class HomeScreen extends StatelessWidget {
                   : 'Start session',
             ),
           ),
+          if (app.sync case final sync?)
+            ListenableBuilder(
+              listenable: sync,
+              // Only when it needs the user. The rest is in the settings.
+              builder: (context, _) => sync.needsSignIn
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: SyncTile(sync),
+                    )
+                  : const SizedBox.shrink(),
+            ),
           const SizedBox(height: 32),
           Text('Sessions', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 12),

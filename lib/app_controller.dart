@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -12,11 +14,16 @@ import 'core/track.dart';
 import 'core/venues.dart';
 import 'data/store.dart';
 import 'device/kart_device.dart';
+import 'sync/sync_controller.dart';
+import 'sync/sync_run.dart';
 
-class AppController extends ChangeNotifier {
+class AppController extends ChangeNotifier implements SyncLocal {
   AppController(this.store);
 
   final Store store;
+
+  /// Set when the app can sync with a server.
+  SyncController? sync;
 
   List<Track> _tracks = [];
   List<SessionInfo> sessions = [];
@@ -172,10 +179,17 @@ class AppController extends ChangeNotifier {
     final i = _tracks.indexWhere((t) => t.id == track.id);
     i < 0 ? _tracks.add(track) : _tracks[i] = track;
     await store.saveTracks(_tracks);
+    sync?.changed();
     await selectTrack(track);
   }
 
   Future<void> deleteTrack(Track track) async {
+    sync?.markDeleted('track/${track.id}');
+    await _removeTrack(track);
+    sync?.changed();
+  }
+
+  Future<void> _removeTrack(Track track) async {
     _tracks.removeWhere((t) => t.id == track.id);
     if (_selected?.id == track.id) {
       // A built-in track goes back to its own lines instead of away.
@@ -261,6 +275,7 @@ class AppController extends ChangeNotifier {
     await store.saveSession(info);
     sessions = [info, ...sessions];
     notifyListeners();
+    sync?.changed();
     return info;
   }
 
@@ -304,15 +319,97 @@ class AppController extends ChangeNotifier {
     await store.saveSession(updated);
     sessions = [for (final s in sessions) s.id == updated.id ? updated : s];
     notifyListeners();
+    sync?.changed();
     return updated;
   }
 
   Future<void> deleteSession(SessionInfo session) async {
+    sync?.markDeleted('session/${session.id}');
+    await _removeSession(session);
+    sync?.changed();
+  }
+
+  Future<void> _removeSession(SessionInfo session) async {
     await store.deleteSession(session.id);
     sessions = [
       for (final s in sessions)
         if (s.id != session.id) s,
     ];
     notifyListeners();
+  }
+
+  // What the sync server gets to see. Simulated laps stay on the phone.
+
+  @override
+  Iterable<String> get syncKeys => [
+    for (final t in _tracks) 'track/${t.id}',
+    for (final s in sessions)
+      if (!s.simulated) 'session/${s.id}',
+  ];
+
+  @override
+  String? syncItem(String key) {
+    final (kind, id) = _split(key);
+    final item = kind == 'track'
+        ? _saved(id)?.toJson()
+        : _syncedSession(id)?.toJson();
+    return item == null ? null : jsonEncode(item);
+  }
+
+  SessionInfo? _syncedSession(String id) =>
+      sessions.where((s) => s.id == id && !s.simulated).firstOrNull;
+
+  static (String, String) _split(String key) {
+    final slash = key.indexOf('/');
+    return (key.substring(0, slash), key.substring(slash + 1));
+  }
+
+  /// IDs become folder names, so one from outside is checked first.
+  static final _safeId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]*$');
+
+  @override
+  Future<void> applyItem(String key, Map<String, dynamic> value) async {
+    final (kind, id) = _split(key);
+    if (value['id'] != id || !_safeId.hasMatch(id)) {
+      throw FormatException('Not the item that was asked for', key);
+    }
+    if (kind == 'track') {
+      final track = Track.fromJson(value);
+      final i = _tracks.indexWhere((t) => t.id == id);
+      i < 0 ? _tracks.add(track) : _tracks[i] = track;
+      if (_selected?.id == id) _selected = track;
+      notifyListeners();
+      await store.saveTracks(_tracks);
+    } else {
+      final info = SessionInfo.fromJson(value);
+      await store.saveSession(info);
+      sessions = [
+        info,
+        for (final s in sessions)
+          if (s.id != id) s,
+      ]..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+      notifyListeners();
+    }
+  }
+
+  @override
+  Future<void> applyDeletion(String key) async {
+    final (kind, id) = _split(key);
+    if (kind == 'track') {
+      if (_saved(id) case final track?) await _removeTrack(track);
+    } else if (_syncedSession(id) case final session?) {
+      await _removeSession(session);
+    }
+  }
+
+  @override
+  File dataFile(String sessionId) => store.dataFile(sessionId);
+
+  @override
+  Future<void> saveData(String sessionId, Stream<List<int>> bytes) {
+    if (!_safeId.hasMatch(sessionId)) {
+      throw FormatException('Not a session', sessionId);
+    }
+    return store.saveData(sessionId, bytes);
   }
 }

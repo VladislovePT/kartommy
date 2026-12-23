@@ -1,0 +1,68 @@
+# KarTommy server
+
+Keeps your tracks and sessions on your own machine, so that all your phones have
+them. It runs in Docker behind a Cloudflare Tunnel. Cloudflare Access does the
+login, so there is no password or key in the app, in this repository or on the
+server.
+
+Managed OAuth, the part of Cloudflare Access that lets apps log in, was announced
+as an open beta. This server is tested with a stand-in for it.
+
+## Set it up
+
+You need a machine with Docker, a domain at Cloudflare, and a tunnel
+(`cloudflared`). The examples use `kart.example.com`.
+
+1. **Access application.** In Cloudflare, go to Zero Trust > Access controls >
+   Applications and add a self-hosted application for `kart.example.com`, with a
+   policy that allows only the Google accounts you choose.
+2. **Login for apps.** Edit the application and turn on **Managed OAuth** under
+   Advanced settings. Add this to the allowed redirect URIs, exactly as it is:
+
+       pt.kartommy.kartommy://signin
+
+   The grant session duration is how long a phone stays signed in.
+3. **Start the server.** Copy the AUD tag from the application's Additional
+   settings, then:
+
+       git clone https://github.com/VladislovePT/kartommy.git
+       cd kartommy/server
+       cp .env.example .env      # fill in your team address and the AUD tag
+       docker compose up -d --build
+
+4. **Tunnel.** Point `kart.example.com` at `http://localhost:8080`. If
+   `cloudflared` runs in Docker as well, put it on the same Docker network and use
+   `http://kartommy:8080`.
+5. **App.** Settings > Sync with your server, type `kart.example.com`, sign in.
+
+Opening `https://kart.example.com/api/me` in a browser should show your email
+address after the login.
+
+| Message | What to check |
+| --- | --- |
+| "This server does not offer a login for apps" | Managed OAuth is off, or the address is wrong |
+| "Cloudflare did not accept the app" | The redirect URI in step 2 |
+| "This account is not allowed on the server" | The policy, `ACCESS_TEAM` and `ACCESS_AUD` |
+| "Your server cannot be reached" | The container or the tunnel is not running |
+
+To update: `git pull`, then `docker compose up -d --build`.
+
+## Your data
+
+It is in the Docker volume `kartommy`, in one folder per email address. An hour of
+driving takes about 8 MB. To make a copy:
+
+    docker compose cp kartommy:/data ./backup
+
+## How it works
+
+- Cloudflare signs a note with the person's email address for every request. The
+  server checks the signature, the team, the application and the time, and refuses
+  everything else, also when someone gets around the tunnel.
+- The app sends what changed on the phone since the last time and fetches the
+  rest. If the same thing changed on two phones, the last one to sync wins.
+- A deleted item leaves a mark, so that other phones delete it too. Something that
+  is only missing is never taken as deleted.
+
+Tests: `dart pub get`, then `dart test`. `flutter test` in the main folder also
+tests the app against this server.

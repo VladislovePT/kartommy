@@ -7,6 +7,7 @@ import 'package:kartommy/app_controller.dart';
 import 'package:kartommy/core/map_style.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/main.dart';
+import 'package:kartommy/sync/sync_controller.dart';
 import 'package:kartommy/ui/lap_map_screen.dart';
 import 'package:kartommy/ui/session_screen.dart';
 import 'package:kartommy/ui/theme.dart';
@@ -28,6 +29,16 @@ class _SavedTiles extends TileProvider {
         ? FileImage(file)
         : MemoryImage(TileProvider.transparentImage);
   }
+}
+
+class _Vault implements LoginVault {
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String? v) async => value = v;
 }
 
 void main() {
@@ -277,6 +288,54 @@ void main() {
       phone(tester, size);
       await settle(tester);
     }
+  });
+
+  testWidgets('sync: off, a wrong address, and a login that ran out', (
+    tester,
+  ) async {
+    phone(tester, const Size(393, 852));
+    final vault = _Vault();
+    final sync = SyncController(app, app.store, vault: vault);
+    app.sync = sync;
+    await tester.pumpWidget(KarTommyApp(app));
+    await tester.tap(find.byTooltip('Settings'));
+    await settle(tester);
+    await tester.tap(find.text('Sync with your server'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'http://kart.example.com');
+    await tester.tap(find.text('Sign in'));
+    await tester.pump();
+    expect(find.textContaining('Type an address'), findsOneWidget);
+    await shot(tester, 'sync_off');
+    await tester.pumpWidget(const SizedBox());
+
+    vault.value =
+        '{"server":"https://kart.example.com","clientId":"c",'
+        '"tokenEndpoint":"https://kart.example.com/token","access":"a",'
+        '"refresh":null,"expires":"2020-01-01T00:00:00Z",'
+        '"email":"kart.driver@example.com"}';
+    // Reading files and starting to sync take turns with the frames.
+    var loaded = false;
+    sync.load().then((_) => sync.syncNow()).then((_) => loaded = true);
+    for (var i = 0; i < 60 && !loaded; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(sync.needsSignIn, isTrue);
+    phone(tester, const Size(320, 568));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(KarTommyApp(app));
+    // Said on the home screen as well, or it might go unnoticed.
+    await tester.tap(find.text('Sync with your server'));
+    await settle(tester);
+    expect(find.text('Sign in again'), findsOneWidget);
+    expect(find.text('kart.driver@example.com'), findsOneWidget);
+    await shot(tester, 'sync_again');
+    app.sync = null;
+    sync.dispose();
   });
 
   testWidgets('compare screen fits a small phone and a sideways one', (

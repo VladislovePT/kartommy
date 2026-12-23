@@ -8,6 +8,7 @@ import '../core/lap_timer.dart';
 import '../core/map_style.dart';
 import '../core/race_simulator.dart';
 import '../core/venues.dart';
+import 'sync_screen.dart';
 import 'theme.dart';
 import 'track_map.dart';
 
@@ -59,6 +60,10 @@ class SettingsScreen extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    if (app.sync case final sync?) ...[
+                      SyncTile(sync),
+                      const SizedBox(height: 16),
+                    ],
                     const _Title('Track line'),
                     slider(
                       'Width',

@@ -1,0 +1,15 @@
+services:
+  kartommy:
+    build: .
+    restart: unless-stopped
+    environment:
+      ACCESS_TEAM: ${ACCESS_TEAM:?set it in the .env file}
+      ACCESS_AUD: ${ACCESS_AUD:?set it in the .env file}
+    # Only this machine can reach it. The Cloudflare Tunnel does the rest.
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8080"
+    volumes:
+      - kartommy:/data
+
+volumes:
+  kartommy:

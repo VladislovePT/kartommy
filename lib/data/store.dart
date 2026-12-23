@@ -75,6 +75,7 @@ class SessionInfo {
 
 /// Files under one folder:
 ///   settings.json, tracks.json
+///   sync.json                  what the sync server last had
 ///   sessions/ID/session.json   summary and track
 ///   sessions/ID/data.rbx       the messages from the RaceBox, unchanged
 class Store {
@@ -83,6 +84,7 @@ class Store {
   final Directory root;
 
   File get _tracks => File('${root.path}/tracks.json');
+  File get _sync => File('${root.path}/sync.json');
   File get _settings => File('${root.path}/settings.json');
   Directory get _sessions => Directory('${root.path}/sessions');
   Directory _session(String id) => Directory('${_sessions.path}/$id');
@@ -121,6 +123,18 @@ class Store {
 
   Future<void> saveSettings(Map<String, dynamic> s) => _write(_settings, s);
 
+  /// Empty when there is none, or it cannot be read: then everything is compared
+  /// with the server again.
+  Future<Map<String, dynamic>> loadSync() async {
+    try {
+      return jsonDecode(await _sync.readAsString()) as Map<String, dynamic>;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveSync(Map<String, dynamic> state) => _write(_sync, state);
+
   /// Newest first. A session that cannot be read is skipped, not deleted.
   Future<List<SessionInfo>> loadSessions() async {
     if (!await _sessions.exists()) return [];
@@ -154,6 +168,21 @@ class Store {
   }
 
   File _data(String id) => File('${_session(id).path}/data.rbx');
+  File dataFile(String id) => _data(id);
+
+  /// Saves a recording made on another phone, whole or not at all.
+  Future<void> saveData(String id, Stream<List<int>> bytes) async {
+    final file = _data(id), tmp = File('${file.path}.tmp');
+    await file.parent.create(recursive: true);
+    final sink = tmp.openWrite();
+    try {
+      await sink.addStream(bytes);
+      await sink.flush();
+    } finally {
+      await sink.close();
+    }
+    await tmp.rename(file.path);
+  }
 
   /// The best lap of a saved session, worked out with [track]. Runs beside the
   /// app, because reading a long session takes a moment.

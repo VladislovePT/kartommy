@@ -19,6 +19,8 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter pub get
       - run: flutter test
+      - run: dart pub get && dart test
+        working-directory: server
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v7
         with:
