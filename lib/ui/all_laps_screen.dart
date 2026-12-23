@@ -10,6 +10,8 @@ import '../core/consistency.dart';
 import '../core/lap_timer.dart';
 import '../core/sample.dart';
 import 'delta_chart.dart';
+import 'glass.dart';
+import 'pages.dart';
 import 'replay.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
@@ -46,6 +48,11 @@ class _AllLapsScreenState extends State<AllLapsScreen>
     for (final c in _session.laps)
       if (_session.isOnPace(c)) c,
   };
+
+  final _page = GlobalKey<MapPageState>();
+
+  /// What the bar and the pane cover of the map.
+  EdgeInsets _covered = EdgeInsets.zero;
 
   // Worked out from the laps that are shown, slowest first so that the best
   // lap is drawn on top.
@@ -164,8 +171,9 @@ class _AllLapsScreenState extends State<AllLapsScreen>
     _replay
       ..stopFollowing()
       ..reset();
+    _page.currentState?.showMap();
     final z = _best.zones.firstWhere((z) => z.refFirst == corner.refFirst);
-    _fit(_lines[_best]!.sublist(z.first, z.last + 1), 48, 20);
+    _fit(_lines[_best]!.sublist(z.first, z.last + 1), 40, 20);
   }
 
   void _wholeLap() {
@@ -173,47 +181,49 @@ class _AllLapsScreenState extends State<AllLapsScreen>
     _replay
       ..stopFollowing()
       ..reset();
-    _fit(_lines[_best]!, 32, 19);
+    _fit(_lines[_best]!, 28, 19);
   }
 
   void _fit(List<LatLng> points, double padding, double maxZoom) =>
       _map.fitCamera(
         CameraFit.coordinates(
           coordinates: points,
-          padding: EdgeInsets.all(padding),
+          padding: TrackMap.padding(_covered, padding),
           maxZoom: maxZoom,
         ),
       );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('All laps'),
-      actions: [
-        IconButton(
-          tooltip: 'Settings',
-          onPressed: () => Navigator.push<void>(
-            context,
-            MaterialPageRoute(builder: (_) => SettingsScreen(widget.app)),
+  Widget build(BuildContext context) => _session.laps.isEmpty
+      ? ListPage(
+          app: widget.app,
+          title: 'All laps',
+          body: (context, padding) => Padding(
+            padding: padding,
+            child: const Text('There is too little GPS data here.'),
           ),
-          icon: const Icon(Icons.settings_outlined),
-        ),
-      ],
-    ),
-    body: _session.laps.isEmpty
-        ? const Center(child: Text('There is too little GPS data here.'))
-        : OrientationBuilder(
-            builder: (context, orientation) => Flex(
-              direction: orientation == Orientation.portrait
-                  ? Axis.vertical
-                  : Axis.horizontal,
-              children: [
-                Expanded(flex: 6, child: _mapArea()),
-                Expanded(flex: 5, child: _panel()),
-              ],
-            ),
+        )
+      : MapPage(
+          key: _page,
+          bar: TopBar(
+            title: 'All laps',
+            actions: [
+              GlassIconButton(
+                tooltip: 'Settings',
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(builder: (_) => SettingsScreen(widget.app)),
+                ),
+                icon: Icons.tune_rounded,
+              ),
+            ],
           ),
-  );
+          map: (context, covered) {
+            _covered = covered;
+            return _mapArea();
+          },
+          children: _panel(),
+        );
 
   Widget _mapArea() {
     final style = MapStyleScope.of(context);
@@ -223,157 +233,156 @@ class _AllLapsScreenState extends State<AllLapsScreen>
       for (final c in _corners.take(3))
         if (c.deviation >= LapComparison.minLoss) c.refFirst,
     };
-    return Stack(
-      children: [
-        TrackMap(
-          controller: _map,
-          center: points.first,
-          fit: points,
-          finish: widget.timer.track.finish,
-          sectors: widget.timer.track.sectors,
-          overlays: [
-            LapLines([
-              for (final c in _laps)
-                Polyline(
-                  points: _lines[c]!,
-                  color: _colours[c]!,
-                  strokeWidth: identical(c, _best)
-                      ? style.lapWidth
-                      : style.referenceWidth,
+    return TrackMap(
+      controller: _map,
+      insets: _covered,
+      center: points.first,
+      fit: points,
+      finish: widget.timer.track.finish,
+      sectors: widget.timer.track.sectors,
+      overlays: [
+        LapLines([
+          for (final c in _laps)
+            Polyline(
+              points: _lines[c]!,
+              color: _colours[c]!,
+              strokeWidth: identical(c, _best)
+                  ? style.lapWidth
+                  : style.referenceWidth,
+            ),
+        ]),
+        MarkerLayer(
+          rotate: true,
+          markers: [
+            for (final z in _best.zones)
+              if (!z.name.startsWith('Corner'))
+                Marker(
+                  point: points[z.apex],
+                  width: 34,
+                  height: 22,
+                  alignment: Alignment.topCenter,
+                  child: CornerLabel(
+                    z.name,
+                    color: varied.contains(z.refFirst) ? Kt.slow : Kt.text,
+                  ),
                 ),
-            ]),
-            MarkerLayer(
-              markers: [
-                for (final z in _best.zones)
-                  if (!z.name.startsWith('Corner'))
-                    Marker(
-                      point: points[z.apex],
-                      width: 34,
-                      height: 22,
-                      alignment: Alignment.topCenter,
-                      child: CornerLabel(
-                        z.name,
-                        color: varied.contains(z.refFirst) ? Kt.slow : Kt.text,
-                      ),
-                    ),
-              ],
-            ),
-            ValueListenableBuilder(
-              valueListenable: _replay.clock,
-              builder: (context, now, _) => MarkerLayer(
-                markers: [
-                  for (final c in _laps)
-                    kartMarker(c.lap, _entry(c) + now, _colours[c]!, style),
-                ],
-              ),
-            ),
           ],
         ),
-        Positioned(
-          right: 8,
-          bottom: 26,
-          child: ReplayControls(_replay, playLabel: 'Play all karts'),
+        ValueListenableBuilder(
+          valueListenable: _replay.clock,
+          builder: (context, now, _) => MarkerLayer(
+            markers: [
+              for (final c in _laps)
+                kartMarker(c.lap, _entry(c) + now, _colours[c]!, style),
+            ],
+          ),
         ),
       ],
     );
   }
 
-  Widget _panel() {
+  List<Widget> _panel() {
     final deviation = SessionLaps.lapDeviation(_laps);
     final varied = _corners
         .where((c) => c.deviation >= LapComparison.minLoss)
         .toList();
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
+    return [
+      Row(
+        children: [
+          Text('±${deviation.toStringAsFixed(2)}', style: Kt.time(36)),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              'seconds, how much your lap time usually varies over these '
+              '${_laps.length} laps',
+              style: Kt.label,
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      ValueListenableBuilder(
+        valueListenable: _replay.clock,
+        builder: (context, now, _) => _moment(now),
+      ),
+      const SizedBox(height: 8),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          FollowButton(_replay),
+          const SizedBox(width: 8),
+          ReplayControls(_replay, playLabel: 'Play all karts'),
+        ],
+      ),
+      if (_corner case final corner?)
         Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text('±${deviation.toStringAsFixed(2)}', style: Kt.time(30)),
-            const SizedBox(width: 16),
             Expanded(
               child: Text(
-                'seconds, how much your lap time usually varies over these '
-                '${_laps.length} laps',
+                'Only ${corner.name}, with all karts entering together.',
                 style: Kt.label,
               ),
             ),
+            TextButton(onPressed: _wholeLap, child: const Text('Whole lap')),
           ],
         ),
-        const SizedBox(height: 12),
-        ValueListenableBuilder(
-          valueListenable: _replay.clock,
-          builder: (context, now, _) => _moment(now),
-        ),
-        if (_corner case final corner?)
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Only ${corner.name}, with all karts entering together.',
-                  style: Kt.label,
-                ),
+      const SizedBox(height: 16),
+      Text('Laps', style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final c in _session.laps)
+            FilterChip(
+              showCheckmark: false,
+              avatar: KartArrow(
+                heading: 0,
+                color: _shown.contains(c) ? _colours[c]! : Kt.line,
               ),
-              TextButton(onPressed: _wholeLap, child: const Text('Whole lap')),
-            ],
-          ),
-        const SizedBox(height: 16),
-        Text('Laps', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final c in _session.laps)
-              FilterChip(
-                showCheckmark: false,
-                avatar: KartArrow(
-                  heading: 0,
-                  color: _shown.contains(c) ? _colours[c]! : Kt.line,
-                ),
-                label: Text(
-                  '${c.lap.lap.number}:  ${formatLap(c.lap.lap.durationUs)}',
-                  style: const TextStyle(fontFeatures: Kt.digits),
-                ),
-                selected: _shown.contains(c),
-                onSelected: (_) => _toggle(c),
+              label: Text(
+                '${c.lap.lap.number}:  ${formatLap(c.lap.lap.durationUs)}',
+                style: const TextStyle(fontFeatures: Kt.digits),
               ),
-          ],
-        ),
-        Text(
-          _session.laps.every(_session.isOnPace)
-              ? 'Tap a lap to leave it out. Purple is the best, then green '
-                    'to red.'
-              : 'Tap a lap to add it or leave it out. Laps more than 7% off '
-                    'your best start switched off.',
-          style: Kt.label,
-        ),
-        const SizedBox(height: 20),
-        Text(
-          _laps.length < 2
-              ? 'Choose at least two laps'
-              : varied.isEmpty
-              ? 'Every corner is about the same each lap'
-              : 'Where your laps differ most',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        for (final c in varied)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Card(
-              child: ListTile(
-                title: Text(c.name),
-                subtitle: Text(_describe(c)),
-                trailing: Text(
-                  '±${c.deviation.toStringAsFixed(2)}',
-                  style: Kt.time(20, color: Kt.slow),
-                ),
-                onTap: () => _show(c),
+              selected: _shown.contains(c),
+              onSelected: (_) => _toggle(c),
+            ),
+        ],
+      ),
+      Text(
+        _session.laps.every(_session.isOnPace)
+            ? 'Tap a lap to leave it out. Purple is the best, then green '
+                  'to red.'
+            : 'Tap a lap to add it or leave it out. Laps more than 7% off '
+                  'your best start switched off.',
+        style: Kt.label,
+      ),
+      const SizedBox(height: 20),
+      Text(
+        _laps.length < 2
+            ? 'Choose at least two laps'
+            : varied.isEmpty
+            ? 'Every corner is about the same each lap'
+            : 'Where your laps differ most',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      const SizedBox(height: 8),
+      for (final c in varied)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              title: Text(c.name),
+              subtitle: Text(_describe(c)),
+              trailing: Text(
+                '±${c.deviation.toStringAsFixed(2)}',
+                style: Kt.time(24, color: Kt.slow),
               ),
+              onTap: () => _show(c),
             ),
           ),
-      ],
-    );
+        ),
+    ];
   }
 
   static String _describe(CornerSpread c) {

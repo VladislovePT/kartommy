@@ -16,10 +16,12 @@ import 'package:kartommy/main.dart';
 import 'package:kartommy/ui/live_screen.dart';
 import 'package:kartommy/ui/session_screen.dart';
 import 'package:kartommy/ui/theme.dart';
+import 'package:kartommy/ui/track_map.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_device.dart';
 import 'support/fonts.dart';
+import 'support/saved_tiles.dart';
 
 /// Set to save pictures of the screens: flutter test --update-goldens
 /// --dart-define=SCREENSHOTS=true test/app_test.dart
@@ -36,6 +38,7 @@ void main() {
     dir = Directory.systemTemp.createTempSync('kartommy');
     app = AppController(Store(dir));
     kart = FakeDevice();
+    TrackMap.testTiles = SavedTiles();
     // The map asks for a folder to keep its pictures in.
     TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -43,7 +46,10 @@ void main() {
           (_) async => dir.path,
         );
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() {
+    TrackMap.testTiles = null;
+    dir.deleteSync(recursive: true);
+  });
 
   void phone(WidgetTester tester, [Size size = const Size(393, 852)]) {
     tester.view.devicePixelRatio = 2;
@@ -91,15 +97,19 @@ void main() {
 
   test('the map look is saved, and nonsense in the file is ignored', () async {
     await app.setMapStyle(app.mapStyle.copyWith(trackWidth: 9, kartSize: 33));
+    await app.setCompareStyle(CompareStyle.lights);
     final again = AppController(Store(dir));
     await again.load();
     expect(again.mapStyle, app.mapStyle);
     expect(again.mapStyle.lapWidth, 2.25);
+    expect(again.compareStyle, CompareStyle.lights);
     await again.store.saveSettings({
       'map': {'trackWidth': 'wide', 'lapWidth': 0, 'lapOpacity': 7},
+      'compareStyle': 'neon',
     });
     await again.load();
     expect(again.mapStyle, const MapStyle(lapWidth: 1, lapOpacity: 1));
+    expect(again.compareStyle, CompareStyle.satellite);
   });
 
   test('a session cut off mid-message still opens', () async {
@@ -154,7 +164,7 @@ void main() {
     await shot(tester, 'home');
 
     await tester.runAsync(() async {
-      await tester.tap(find.text('Start session'));
+      await tester.tap(find.text('Start recording'));
       await Future<void>.delayed(const Duration(milliseconds: 200));
     });
     await tester.pump();
@@ -164,8 +174,12 @@ void main() {
     await tester.pump();
     expect(find.text('Lap 3'), findsOneWidget);
     expect(find.text('Recording'), findsOneWidget);
+    // One more frame for the map to fit the first lap.
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
     await shot(tester, 'live');
     phone(tester, const Size(852, 393));
+    await tester.pump();
     await tester.pump();
     await shot(tester, 'live_wide');
     phone(tester);
@@ -214,7 +228,7 @@ void main() {
     await tester.pump();
     await tester.runAsync(app.stopSession);
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.flag));
+    await tester.tap(find.byIcon(Icons.flag_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.text('New track'));
     await tester.pump();

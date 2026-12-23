@@ -1,10 +1,15 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
+import '../core/lap_timer.dart';
 import '../core/sample.dart';
 import '../device/kart_device.dart';
 import 'device_screen.dart';
+import 'glass.dart';
 import 'live_screen.dart';
+import 'pages.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'sync_screen.dart';
@@ -17,111 +22,329 @@ String formatDate(DateTime utc) {
   return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
 }
 
-class HomeScreen extends StatelessWidget {
+enum _Tab {
+  drive('Drive', Icons.sports_motorsports_outlined),
+  sessions('Sessions', Icons.format_list_bulleted_rounded),
+  friends('Friends', Icons.people_outline_rounded);
+
+  const _Tab(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+}
+
+class HomeScreen extends StatefulWidget {
   const HomeScreen(this.app, {super.key});
 
   final AppController app;
 
-  void _push(BuildContext context, Widget screen) =>
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  _Tab _tab = _Tab.drive;
+
+  AppController get app => widget.app;
+
+  void _push(Widget screen) =>
       Navigator.push<void>(context, MaterialPageRoute(builder: (_) => screen));
 
-  Future<void> _start(BuildContext context) async {
+  Future<void> _start() async {
     await app.startSession();
-    if (context.mounted) _push(context, LiveScreen(app));
+    if (mounted) _push(LiveScreen(app));
   }
 
+  static const _barHeight = 66.0;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text(
-        'KarTommy',
-        style: TextStyle(fontWeight: FontWeight.w800),
-      ),
-      actions: [
-        IconButton(
-          tooltip: 'Settings',
-          onPressed: () => _push(context, SettingsScreen(app)),
-          icon: const Icon(Icons.settings_outlined),
-        ),
-      ],
-    ),
-    body: ListenableBuilder(
-      listenable: app,
-      builder: (context, _) => PullToSync(
-        app.sync,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            Card(
-              child: ListTile(
-                leading: Icon(
-                  Icons.sensors,
-                  color: app.ready ? Kt.good : Kt.muted,
+  Widget build(BuildContext context) => PopScope(
+    canPop: _tab == _Tab.drive,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) setState(() => _tab = _Tab.drive);
+    },
+    child: Scaffold(
+      // The keyboard of a page above must not squeeze this one.
+      resizeToAvoidBottomInset: false,
+      body: ListenableBuilder(
+        listenable: Listenable.merge([app, app.sync, app.sync?.friends]),
+        builder: (context, _) => LayoutBuilder(
+          builder: (context, room) {
+            final safe = MediaQuery.paddingOf(context);
+            final upright = room.maxHeight >= room.maxWidth;
+            final bottom = max(14.0, safe.bottom) + _barHeight + 14;
+            final top = safe.top + TopBar.height;
+            final side = min(room.maxWidth * 0.5, 420.0);
+            final drive = _tab == _Tab.drive;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                TrackBackdrop(
+                  app,
+                  dim: drive ? 0.22 : 0.72,
+                  line: drive ? Kt.best : null,
+                  covered: upright
+                      ? EdgeInsets.only(top: top, bottom: bottom + 260)
+                      : EdgeInsets.only(right: side, top: 20, bottom: 14),
                 ),
-                title: Text(app.device?.name ?? 'Connect your RaceBox'),
-                subtitle: ValueListenableBuilder(
-                  valueListenable: app.latest,
-                  builder: (context, s, _) => Text(_status(s)),
+                switch (_tab) {
+                  _Tab.drive => Align(
+                    alignment: upright
+                        ? Alignment.bottomCenter
+                        : Alignment.bottomRight,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        12,
+                        top,
+                        12 + (upright ? 0 : safe.right),
+                        bottom,
+                      ),
+                      child: SizedBox(
+                        width: upright ? null : side - 12,
+                        child: _drive(),
+                      ),
+                    ),
+                  ),
+                  final tab => PullToSync(
+                    app.sync,
+                    child: ListView(
+                      key: ValueKey(tab),
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(
+                        16 + safe.left,
+                        top + 8,
+                        16 + safe.right,
+                        bottom + 8,
+                      ),
+                      children: [
+                        if (tab == _Tab.sessions)
+                          PersonSessions(app)
+                        else
+                          ..._friends(),
+                      ],
+                    ),
+                  ),
+                },
+                if (!drive)
+                  const Align(
+                    alignment: Alignment.topCenter,
+                    child: TopShade(),
+                  ),
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: TopBar(
+                    title: drive
+                        ? 'KarTommy'
+                        : _tab == _Tab.sessions
+                        ? 'Your sessions'
+                        : 'Friends',
+                    actions: [
+                      if (_tab == _Tab.sessions && canRename(app))
+                        GlassIconButton(
+                          tooltip: 'Name friends see',
+                          onPressed: () => rename(context, app),
+                          icon: Icons.badge_outlined,
+                        ),
+                      GlassIconButton(
+                        tooltip: 'Settings',
+                        onPressed: () => _push(SettingsScreen(app)),
+                        icon: Icons.tune_rounded,
+                      ),
+                    ],
+                  ),
                 ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _push(context, DeviceScreen(app)),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Card(
-              child: ListTile(
-                leading: Icon(
-                  Icons.flag,
-                  color: app.selectedTrack == null ? Kt.muted : Kt.good,
+                Align(
+                  alignment: upright
+                      ? Alignment.bottomCenter
+                      : Alignment.bottomRight,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      0,
+                      12 + (upright ? 0 : safe.right),
+                      max(14, safe.bottom),
+                    ),
+                    child: SizedBox(
+                      width: upright ? null : side - 12,
+                      child: _tabs(),
+                    ),
+                  ),
                 ),
-                title: Text(app.selectedTrack?.name ?? 'Choose a track'),
-                subtitle: app.selectedTrack == null
-                    ? const Text('You can also record without one')
-                    : null,
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _push(context, TracksScreen(app)),
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: app.ready ? () => _start(context) : null,
-              child: Text(
-                app.selectedTrack == null
-                    ? 'Record without a track'
-                    : 'Start session',
-              ),
-            ),
-            if (app.sync case final sync?)
-              ListenableBuilder(
-                listenable: sync,
-                // Only when it needs the user. The rest is in the settings.
-                builder: (context, _) => sync.needsSignIn
-                    ? Padding(
-                        padding: const EdgeInsets.only(top: 16),
-                        child: SyncTile(sync),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            const SizedBox(height: 32),
-            Text('Profiles', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 12),
-            ListenableBuilder(
-              listenable: Listenable.merge([app.sync, app.sync?.friends]),
-              builder: (context, _) => _profiles(),
-            ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     ),
   );
 
-  Widget _profiles() {
+  Widget _tabs() => Glass(
+    radius: _barHeight / 2,
+    blur: 5,
+    tint: const Color(0x80121820),
+    child: SizedBox(
+      height: _barHeight,
+      child: Row(
+        children: [
+          for (final t in _Tab.values)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: t == _tab,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(_barHeight / 2),
+                  onTap: () => setState(() => _tab = t),
+                  child: Padding(
+                    padding: const EdgeInsets.all(5),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      decoration: ShapeDecoration(
+                        shape: StadiumBorder(
+                          side: BorderSide(
+                            color: Colors.white.withValues(
+                              alpha: t == _tab ? 0.3 : 0,
+                            ),
+                          ),
+                        ),
+                        color: Colors.white.withValues(
+                          alpha: t == _tab ? 0.14 : 0,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            t.icon,
+                            size: 24,
+                            color: t == _tab ? Kt.slow : Kt.text,
+                          ),
+                          Text(
+                            t.label,
+                            textScaler: TextScaler.noScaling,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              height: 1.25,
+                              fontWeight: FontWeight.w600,
+                              color: t == _tab ? Kt.slow : Kt.text,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _drive() {
+    final track = app.selectedTrack;
+    final best = track == null
+        ? null
+        : app.sessions
+              .where((s) => s.track?.id == track.id && !s.simulated)
+              .map((s) => s.bestLapUs)
+              .nonNulls
+              .fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Only when it needs the user. The rest is in the settings.
+        if (app.sync case final sync? when sync.needsSignIn)
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Glass.pane(radius: 22, child: SyncTile(sync)),
+            ),
+          ),
+        Flexible(
+          flex: 3,
+          child: Glass.pane(
+            radius: 34,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(4, 6, 4, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    onTap: () => _push(TracksScreen(app)),
+                    shape: _tile,
+                    leading: Icon(
+                      Icons.flag_rounded,
+                      color: track == null ? Kt.muted : Kt.good,
+                    ),
+                    title: Text(
+                      track?.name ?? 'Choose a track',
+                      style: const TextStyle(
+                        fontSize: 20,
+                        height: 1.15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: Text(
+                      track == null
+                          ? 'You can also record without one'
+                          : best == null
+                          ? 'No laps here yet'
+                          : 'Your best lap',
+                    ),
+                    trailing: best == null
+                        ? const Icon(Icons.chevron_right)
+                        : Text(
+                            formatLap(best),
+                            style: Kt.time(30, color: Kt.best),
+                          ),
+                  ),
+                  const Divider(height: 6, indent: 16, endIndent: 16),
+                  ListTile(
+                    onTap: () => _push(DeviceScreen(app)),
+                    shape: _tile,
+                    leading: Icon(
+                      Icons.sensors,
+                      color: app.ready ? Kt.good : Kt.muted,
+                    ),
+                    title: Text(app.device?.name ?? 'Connect your RaceBox'),
+                    subtitle: ValueListenableBuilder(
+                      valueListenable: app.latest,
+                      builder: (context, s, _) => Text(_status(s)),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                  ),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: app.ready ? _start : null,
+                        child: Text(
+                          track == null
+                              ? 'Record without a track'
+                              : 'Start recording',
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static const _tile = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(28)),
+  );
+
+  List<Widget> _friends() {
     final sync = app.sync;
     final friends = sync?.friends.people ?? const [];
-    final hint = sync == null
-        ? null
-        : !sync.signedIn
+    final hint = sync == null || !sync.signedIn
         ? 'Sign in to a KarTommy server in the settings to share sessions with '
               'friends.'
         : sync.friends.serverTooOld
@@ -130,22 +353,14 @@ class HomeScreen extends StatelessWidget {
         : friends.isEmpty && sync.lastSync != null
         ? 'Friends appear here once they have signed in to the same server.'
         : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ProfileTile(app),
-        for (final f in friends)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: ProfileTile(app, friend: f),
-          ),
-        if (hint != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(hint, style: Kt.label),
-          ),
-      ],
-    );
+    return [
+      for (final f in friends)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: FriendTile(app, f),
+        ),
+      if (hint != null) Text(hint, style: Kt.label),
+    ];
   }
 
   String _status(Sample? s) {

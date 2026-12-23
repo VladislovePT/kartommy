@@ -7,6 +7,8 @@ import '../app_controller.dart';
 import '../core/lap_timer.dart';
 import '../device/kart_device.dart';
 import '../live_session.dart';
+import 'glass.dart';
+import 'live_map.dart';
 import 'session_screen.dart';
 import 'theme.dart';
 
@@ -90,54 +92,135 @@ class _LiveScreenState extends State<LiveScreen> {
       if (!didPop) _stop();
     },
     child: Scaffold(
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: Listenable.merge([widget.app, widget.app.latest]),
-          builder: (context, _) => OrientationBuilder(
-            builder: (context, orientation) => Padding(
-              padding: const EdgeInsets.all(16),
-              child: orientation == Orientation.portrait
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _header(),
-                        const SizedBox(height: 12),
-                        Expanded(flex: 5, child: _main()),
-                        const SizedBox(height: 12),
-                        Expanded(flex: 4, child: _times()),
-                        _sectors(),
-                        const SizedBox(height: 16),
-                        _buttons(),
-                      ],
-                    )
-                  : Column(
-                      children: [
-                        _header(),
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Expanded(flex: 3, child: _main()),
-                              const SizedBox(width: 24),
-                              Expanded(flex: 2, child: _times()),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(child: _sectors()),
-                            const SizedBox(width: 16),
-                            _buttons(),
-                          ],
-                        ),
-                      ],
-                    ),
-            ),
-          ),
-        ),
+      backgroundColor: Colors.black,
+      body: LayoutBuilder(
+        builder: (context, room) {
+          final size = room.biggest;
+          final upright = size.height > size.width;
+          final safe = MediaQuery.paddingOf(context);
+          // On a small phone the figures need the room of the map.
+          final map =
+              _session.info.track != null &&
+              size.longestSide >= 740 &&
+              MediaQuery.textScalerOf(context).scale(1) < 1.25;
+          final side = map && !upright ? 250.0 + safe.right : 0.0;
+          return Stack(
+            children: [
+              if (map)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  left: upright ? 0 : null,
+                  top: upright ? null : 0,
+                  width: upright ? null : side + 30,
+                  height: upright ? 236 + safe.bottom : null,
+                  child: LiveMap(widget.app, _session, upright: upright),
+                ),
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([widget.app, widget.app.latest]),
+                  builder: (context, _) =>
+                      upright ? _upright(safe, map) : _sideways(safe, side),
+                ),
+              ),
+              // Outside the builder: the glass stays while the figures run.
+              if (map)
+                Positioned(
+                  right: upright ? 16 : safe.right + 12,
+                  left: upright ? 16 : null,
+                  width: upright ? null : 234,
+                  bottom: max(upright ? 22 : 26, safe.bottom + 6),
+                  child: ListenableBuilder(
+                    listenable: widget.app,
+                    builder: (context, _) => _buttons(small: !upright),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     ),
   );
+
+  Widget _upright(EdgeInsets safe, bool map) => Padding(
+    padding: safe + const EdgeInsets.fromLTRB(20, 12, 20, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _header(),
+        const SizedBox(height: 10),
+        Expanded(flex: 5, child: _main()),
+        const SizedBox(height: 16),
+        Expanded(flex: 4, child: _times()),
+        const SizedBox(height: 8),
+        _sectors(),
+        if (map)
+          const SizedBox(height: 176)
+        else ...[
+          const SizedBox(height: 14),
+          _buttons(),
+        ],
+      ],
+    ),
+  );
+
+  Widget _sideways(EdgeInsets safe, double side) {
+    final comparing = _timer != null && _session.delta?.reference != null;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        max(20, safe.left),
+        max(12, safe.top),
+        side > 0 ? side : max(20, safe.right),
+        max(12, safe.bottom),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _header(),
+          const SizedBox(height: 4),
+          Expanded(flex: 5, child: _main()),
+          const SizedBox(height: 10),
+          Expanded(flex: 2, child: comparing ? _row() : _times()),
+          if (side == 0) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(child: _sectors()),
+                const SizedBox(width: 12),
+                SizedBox(width: 260, child: _buttons(small: true)),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// The three times that matter most, next to each other.
+  Widget _row() {
+    final t = _timer!;
+    return Row(
+      children: [
+        for (final (flex, label, value, color) in [
+          (4, 'Lap ${t.currentLapNumber}', _tenths(t.currentLapUs), Kt.text),
+          (
+            4,
+            'Predicted',
+            _tenths(_delta == null ? null : _session.delta!.predictedUs),
+            _deltaColour(_delta),
+          ),
+          (5, 'Best lap', formatLap(t.best?.durationUs), Kt.best),
+        ])
+          Expanded(
+            flex: flex,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 14),
+              child: _big(label, value, color: color),
+            ),
+          ),
+      ],
+    );
+  }
 
   LapTimer? get _timer => _session.timer;
 
@@ -161,11 +244,20 @@ class _LiveScreenState extends State<LiveScreen> {
         Icon(Icons.circle, size: 12, color: color),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(text, style: TextStyle(color: color, fontSize: 16)),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: color,
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ),
         Text(
           '${(app.latest.value?.speedKmh ?? 0).round()} km/h',
-          style: Kt.time(22),
+          style: Kt.time(25),
         ),
       ],
     );
@@ -174,12 +266,22 @@ class _LiveScreenState extends State<LiveScreen> {
   Widget _big(String label, String value, {Color color = Kt.text}) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: Kt.label.copyWith(fontSize: 16)),
+      Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Kt.label.copyWith(fontSize: 16),
+      ),
       Expanded(
         child: SizedBox.expand(
           child: FittedBox(
             alignment: Alignment.centerLeft,
-            child: Text(value, style: Kt.time(100, color: color)),
+            child: Text(
+              value,
+              // The digits alone, without the room for letters like g.
+              textHeightBehavior: const TextHeightBehavior(),
+              style: Kt.time(100, color: color).copyWith(height: 0.86),
+            ),
           ),
         ),
       ),
@@ -216,7 +318,7 @@ class _LiveScreenState extends State<LiveScreen> {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: 28,
+          height: 24,
           child: CustomPaint(
             painter: _DeltaBar(
               _session.delta!.seconds ?? 0,
@@ -313,7 +415,7 @@ class _LiveScreenState extends State<LiveScreen> {
                   margin: const EdgeInsets.only(right: 6),
                   padding: const EdgeInsets.only(top: 8),
                   decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: color, width: 4)),
+                    border: Border(top: BorderSide(color: color, width: 5)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -335,48 +437,71 @@ class _LiveScreenState extends State<LiveScreen> {
     );
   }
 
-  Widget _buttons() => Wrap(
-    spacing: 12,
-    runSpacing: 8,
-    alignment: WrapAlignment.spaceBetween,
+  Widget _buttons({bool small = false}) => Row(
     children: [
-      if (_timer != null)
-        PopupMenuButton<DeltaTarget>(
-          initialValue: widget.app.target,
-          tooltip: 'Choose what the delta compares with',
-          onSelected: widget.app.setTarget,
-          itemBuilder: (_) => const [
-            PopupMenuItem(
-              value: DeltaTarget.session,
-              child: Text('Best lap of this session'),
+      if (_timer != null) ...[
+        Expanded(
+          child: _button(
+            PopupMenuButton<DeltaTarget>(
+              initialValue: widget.app.target,
+              tooltip: 'Choose what the delta compares with',
+              onSelected: widget.app.setTarget,
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: DeltaTarget.session,
+                  child: Text('Best lap of this session'),
+                ),
+                PopupMenuItem(
+                  value: DeltaTarget.ever,
+                  child: Text('Best lap ever here'),
+                ),
+              ],
+              child: _caption(
+                widget.app.target == DeltaTarget.session
+                    ? 'vs session'
+                    : 'vs best ever',
+                Kt.text,
+                arrow: true,
+              ),
             ),
-            PopupMenuItem(
-              value: DeltaTarget.ever,
-              child: Text('Best lap ever here'),
-            ),
-          ],
-          child: Container(
-            height: 48,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: const ShapeDecoration(
-              shape: StadiumBorder(side: BorderSide(color: Kt.line)),
-            ),
+          ),
+        ),
+        SizedBox(width: small ? 8 : 14),
+      ],
+      Expanded(
+        child: _button(
+          InkWell(onTap: _stop, child: _caption('End session', Kt.slow)),
+        ),
+      ),
+    ],
+  );
+
+  static Widget _button(Widget child) =>
+      Glass(radius: 28, child: SizedBox(height: 56, child: child));
+
+  static Widget _caption(String text, Color color, {bool arrow = false}) =>
+      Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  widget.app.target == DeltaTarget.session
-                      ? 'vs session'
-                      : 'vs best ever',
+                  text,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                const Icon(Icons.arrow_drop_down),
+                if (arrow) const Icon(Icons.expand_more, size: 20),
               ],
             ),
           ),
         ),
-      OutlinedButton(onPressed: _stop, child: const Text('End session')),
-    ],
-  );
+      );
 }
 
 /// Fills to the left when ahead and to the right when behind. Full at one
@@ -389,11 +514,11 @@ class _DeltaBar extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const corner = Radius.circular(6);
+    const corner = Radius.circular(9);
     final middle = size.width / 2;
     canvas.drawRRect(
       RRect.fromRectAndRadius(Offset.zero & size, corner),
-      Paint()..color = Kt.panel,
+      Paint()..color = const Color(0xFF1C222A),
     );
     final end = middle + seconds.clamp(-1.0, 1.0) * middle;
     canvas.drawRRect(

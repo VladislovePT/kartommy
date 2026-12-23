@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../sync/access_login.dart';
 import '../sync/sync_controller.dart';
 import 'home_screen.dart';
+import 'pages.dart';
 import 'theme.dart';
 
 /// Signing in to the user's own server, and how syncing is going.
@@ -39,12 +40,12 @@ class _SyncScreenState extends State<SyncScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Sync')),
-    body: ListenableBuilder(
+  Widget build(BuildContext context) => ListPage(
+    title: 'Sync',
+    body: (context, padding) => ListenableBuilder(
       listenable: widget.sync,
       builder: (context, _) => ListView(
-        padding: const EdgeInsets.all(16),
+        padding: padding,
         children: widget.sync.signedIn ? _on() : _off(),
       ),
     ),
@@ -142,6 +143,7 @@ class SyncTile extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: sync,
     builder: (context, _) => Card(
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
         leading: Icon(
           sync.problem != null ? Icons.sync_problem : Icons.sync,

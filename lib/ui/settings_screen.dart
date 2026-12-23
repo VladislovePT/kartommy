@@ -8,6 +8,7 @@ import '../core/lap_timer.dart';
 import '../core/map_style.dart';
 import '../core/race_simulator.dart';
 import '../core/venues.dart';
+import 'pages.dart';
 import 'sync_screen.dart';
 import 'theme.dart';
 import 'track_map.dart';
@@ -43,90 +44,74 @@ class SettingsScreen extends StatelessWidget {
         onDone: () => app.setMapStyle(app.mapStyle),
       );
 
-      return Scaffold(
-        appBar: AppBar(title: const Text('Settings')),
-        body: OrientationBuilder(
-          builder: (context, orientation) => Flex(
-            direction: orientation == Orientation.portrait
-                ? Axis.vertical
-                : Axis.horizontal,
-            children: [
-              Expanded(
-                flex: 2,
-                child: MapStyleScope(style: style, child: const _Preview()),
-              ),
-              Expanded(
-                flex: 3,
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    if (app.sync case final sync?) ...[
-                      SyncTile(sync),
-                      const SizedBox(height: 16),
-                    ],
-                    const _Title('Track line'),
-                    slider(
-                      'Width',
-                      style.trackWidth,
-                      MapStyle.trackWidths,
-                      0.5,
-                      pixels,
-                      (v) => style.copyWith(trackWidth: v),
-                    ),
-                    slider(
-                      'Opacity',
-                      style.trackOpacity,
-                      MapStyle.opacities,
-                      0.01,
-                      percent,
-                      (v) => style.copyWith(trackOpacity: v),
-                    ),
-                    const SizedBox(height: 12),
-                    const _Title('Lap lines'),
-                    slider(
-                      'Width',
-                      style.lapWidth,
-                      MapStyle.lapWidths,
-                      0.25,
-                      pixels,
-                      (v) => style.copyWith(lapWidth: v),
-                    ),
-                    slider(
-                      'Opacity',
-                      style.lapOpacity,
-                      MapStyle.opacities,
-                      0.01,
-                      percent,
-                      (v) => style.copyWith(lapOpacity: v),
-                    ),
-                    const SizedBox(height: 12),
-                    const _Title('Kart triangle'),
-                    slider(
-                      'Size',
-                      style.kartSize,
-                      MapStyle.kartSizes,
-                      1,
-                      pixels,
-                      (v) => style.copyWith(kartSize: v),
-                    ),
-                    const Text(
-                      'From ${KartArrow.labelFrom} px the triangle also shows '
-                      'the lap number.',
-                      style: Kt.label,
-                    ),
-                    const SizedBox(height: 20),
-                    OutlinedButton(
-                      onPressed: style == const MapStyle()
-                          ? null
-                          : () => app.setMapStyle(const MapStyle()),
-                      child: const Text('Back to the standard look'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+      return MapPage(
+        open: 0.62,
+        bar: const TopBar(title: 'Settings'),
+        map: (context, covered) =>
+            MapStyleScope(style: style, child: _Preview(covered)),
+        children: [
+          if (app.sync case final sync?) ...[
+            SyncTile(sync),
+            const SizedBox(height: 16),
+          ],
+          const _Title('Track line'),
+          slider(
+            'Width',
+            style.trackWidth,
+            MapStyle.trackWidths,
+            0.5,
+            pixels,
+            (v) => style.copyWith(trackWidth: v),
           ),
-        ),
+          slider(
+            'Opacity',
+            style.trackOpacity,
+            MapStyle.opacities,
+            0.01,
+            percent,
+            (v) => style.copyWith(trackOpacity: v),
+          ),
+          const SizedBox(height: 12),
+          const _Title('Lap lines'),
+          slider(
+            'Width',
+            style.lapWidth,
+            MapStyle.lapWidths,
+            0.25,
+            pixels,
+            (v) => style.copyWith(lapWidth: v),
+          ),
+          slider(
+            'Opacity',
+            style.lapOpacity,
+            MapStyle.opacities,
+            0.01,
+            percent,
+            (v) => style.copyWith(lapOpacity: v),
+          ),
+          const SizedBox(height: 12),
+          const _Title('Kart triangle'),
+          slider(
+            'Size',
+            style.kartSize,
+            MapStyle.kartSizes,
+            1,
+            pixels,
+            (v) => style.copyWith(kartSize: v),
+          ),
+          const Text(
+            'From ${KartArrow.labelFrom} px the triangle also shows '
+            'the lap number.',
+            style: Kt.label,
+          ),
+          const SizedBox(height: 20),
+          OutlinedButton(
+            onPressed: style == const MapStyle()
+                ? null
+                : () => app.setMapStyle(const MapStyle()),
+            child: const Text('Back to the standard look'),
+          ),
+        ],
       );
     },
   );
@@ -191,7 +176,9 @@ class _Slider extends StatelessWidget {
 
 /// A corner of Batalha with two simulated laps, drawn the way real ones are.
 class _Preview extends StatefulWidget {
-  const _Preview();
+  const _Preview(this.covered);
+
+  final EdgeInsets covered;
 
   @override
   State<_Preview> createState() => _PreviewState();
@@ -235,6 +222,7 @@ class _PreviewState extends State<_Preview> {
     ];
     final lap = line(_laps.lap);
     return TrackMap(
+      insets: widget.covered,
       center: lap[zone.apex],
       fit: lap.sublist(zone.first, zone.last + 1),
       overlays: [

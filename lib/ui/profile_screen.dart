@@ -6,6 +6,7 @@ import '../data/store.dart';
 import '../sync/friends.dart';
 import '../sync/sync_controller.dart';
 import 'home_screen.dart';
+import 'pages.dart';
 import 'session_screen.dart';
 import 'theme.dart';
 
@@ -52,41 +53,32 @@ class PullToSync extends StatelessWidget {
   };
 }
 
-/// One person: the user, or a friend with what they share.
-class ProfileTile extends StatelessWidget {
-  const ProfileTile(this.app, {super.key, this.friend});
+/// A friend with what they share.
+class FriendTile extends StatelessWidget {
+  const FriendTile(this.app, this.friend, {super.key});
 
   final AppController app;
-  final Friend? friend;
+  final Friend friend;
 
   @override
   Widget build(BuildContext context) {
-    final friend = this.friend;
-    final sessions = friend == null
-        ? app.sessions
-        : [for (final s in friend.sessions) s.info];
+    final sessions = [for (final s in friend.sessions) s.info];
     final tracks = {
       for (final s in sessions)
         if (s.track case final track?) track.id,
     };
-    final name = friend?.name ?? app.sync?.friends.myName ?? 'You';
     return Card(
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: friend == null ? Kt.slow : Kt.line,
-          foregroundColor: friend == null ? Colors.black : Kt.text,
-          child: Text(name.characters.first.toUpperCase()),
+          backgroundColor: Kt.line,
+          foregroundColor: Kt.text,
+          child: Text(friend.name.characters.first.toUpperCase()),
         ),
-        title: Text(
-          friend == null && name != 'You' ? '$name (you)' : name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        title: Text(friend.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
           sessions.isEmpty
-              ? friend == null
-                    ? 'Your recorded sessions will appear here'
-                    : 'Nothing shared yet'
+              ? 'Nothing shared yet'
               : [
                   count(sessions.length, 'session', 'sessions'),
                   if (tracks.isNotEmpty)
@@ -96,38 +88,78 @@ class ProfileTile extends StatelessWidget {
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push<void>(
           context,
-          MaterialPageRoute(
-            builder: (_) => ProfileScreen(app, friendId: friend?.id),
-          ),
+          MaterialPageRoute(builder: (_) => FriendScreen(app, friend.id)),
         ),
       ),
     );
   }
 }
 
+/// What one friend shares.
+class FriendScreen extends StatelessWidget {
+  const FriendScreen(this.app, this.friendId, {super.key});
+
+  final AppController app;
+  final String friendId;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([app, app.sync, app.sync?.friends]),
+    builder: (context, _) => ListPage(
+      app: app,
+      title: app.sync?.friends.byId(friendId)?.name ?? 'Friend',
+      body: (context, padding) => PullToSync(
+        app.sync,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: padding,
+          children: [PersonSessions(app, friendId: friendId)],
+        ),
+      ),
+    ),
+  );
+}
+
+void _say(BuildContext context, String text) => ScaffoldMessenger.of(context)
+  ..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(content: Text(text)));
+
+/// Whether there is a name that friends see.
+bool canRename(AppController app) => switch (app.sync) {
+  final sync? => sync.signedIn && sync.friends.myName != null,
+  null => false,
+};
+
+Future<void> rename(BuildContext context, AppController app) async {
+  final sync = app.sync!;
+  final name = await showDialog<String>(
+    context: context,
+    builder: (_) => _NameDialog(sync.friends.myName ?? ''),
+  );
+  if (name == null) return;
+  final problem = await sync.rename(name);
+  if (problem != null && context.mounted) _say(context, problem);
+}
+
 /// The tracks of one person, with the sessions driven there.
-class ProfileScreen extends StatefulWidget {
-  const ProfileScreen(this.app, {super.key, this.friendId});
+class PersonSessions extends StatefulWidget {
+  const PersonSessions(this.app, {super.key, this.friendId});
 
   final AppController app;
 
-  /// Null for the user's own profile.
+  /// Null for the user's own sessions.
   final String? friendId;
 
   @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
+  State<PersonSessions> createState() => _PersonSessionsState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _PersonSessionsState extends State<PersonSessions> {
   /// The session being downloaded.
   String? _loading;
 
   AppController get app => widget.app;
   SyncController? get _sync => app.sync;
-
-  void _say(String text) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _open(SessionInfo session, Friend? friend) async {
     if (friend != null && !_sync!.friends.isDownloaded(friend, session)) {
@@ -136,7 +168,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final problem = await _sync!.download(friend, session);
       if (!mounted) return;
       setState(() => _loading = null);
-      if (problem != null) return _say(problem);
+      if (problem != null) return _say(context, problem);
     }
     if (!mounted) return;
     await Navigator.push<void>(
@@ -147,64 +179,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Future<void> _rename() async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (_) => _NameDialog(_sync!.friends.myName ?? ''),
-    );
-    if (name == null || !mounted) return;
-    final problem = await _sync!.rename(name);
-    if (problem != null && mounted) _say(problem);
-  }
-
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([app, _sync, _sync?.friends]),
     builder: (context, _) {
-      final sync = _sync;
       final id = widget.friendId;
-      final friend = id == null ? null : sync?.friends.byId(id);
+      final friend = id == null ? null : _sync?.friends.byId(id);
       final tracks = TrackSessions.group(
         id == null
             ? app.sessions
             : [for (final s in friend?.sessions ?? const []) s.info],
       );
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(id == null ? 'Your sessions' : friend?.name ?? 'Friend'),
-          actions: [
-            if (id == null &&
-                sync != null &&
-                sync.signedIn &&
-                sync.friends.myName != null)
-              IconButton(
-                tooltip: 'Name friends see',
-                onPressed: _rename,
-                icon: const Icon(Icons.badge_outlined),
-              ),
-          ],
-        ),
-        body: PullToSync(
-          sync,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (tracks.isEmpty)
-                Text(
-                  id == null
-                      ? 'Your recorded sessions will appear here.'
-                      : 'Nothing shared at the moment.',
-                  style: Kt.label,
-                ),
-              for (final (i, t) in tracks.indexed)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _track(t, friend, open: i == 0),
-                ),
-            ],
-          ),
-        ),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (tracks.isEmpty)
+            Text(
+              id == null
+                  ? 'Your recorded sessions will appear here.'
+                  : 'Nothing shared at the moment.',
+              style: Kt.label,
+            ),
+          for (final (i, t) in tracks.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _track(t, friend, open: i == 0),
+            ),
+        ],
       );
     },
   );
@@ -215,7 +216,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       key: PageStorageKey(t.sessions.first.track?.id ?? 'none'),
       initiallyExpanded: open,
       shape: const Border(),
-      leading: const Icon(Icons.flag, color: Kt.muted),
+      leading: const Icon(Icons.flag_rounded, color: Kt.muted),
       title: Text(t.name),
       subtitle: Text(
         [
@@ -246,7 +247,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Text(
               formatLap(s.bestLapUs),
               style: Kt.time(
-                20,
+                25,
                 color: s.bestLapUs == best ? Kt.best : Kt.text,
               ),
             ),

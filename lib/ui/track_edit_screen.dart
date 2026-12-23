@@ -5,6 +5,8 @@ import 'package:latlong2/latlong.dart';
 import '../app_controller.dart';
 import '../core/sample.dart';
 import '../core/track.dart';
+import 'glass.dart';
+import 'pages.dart';
 import 'theme.dart';
 import 'track_map.dart';
 
@@ -143,17 +145,28 @@ class _TrackEditScreenState extends State<TrackEditScreen> {
     return Scaffold(
       // The name field is at the top, so the keyboard may cover the controls.
       resizeToAvoidBottomInset: false,
-      appBar: AppBar(
-        title: Text(widget.track == null ? 'New track' : 'Edit track'),
+      appBar: TopBar(
+        title: widget.track == null ? 'New track' : 'Edit track',
         actions: [
-          TextButton(onPressed: _save, child: const Text('Save')),
-          const SizedBox(width: 8),
+          Glass(
+            radius: 24,
+            child: SizedBox(
+              height: 48,
+              child: TextButton(
+                onPressed: _save,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  child: Text('Save', style: TextStyle(fontSize: 17)),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: TextField(
               controller: _name,
               textCapitalization: TextCapitalization.words,
@@ -233,6 +246,7 @@ class _TrackEditScreenState extends State<TrackEditScreen> {
                             onPressed: _placeAtCrosshair,
                             child: Text(
                               gate == null ? 'Place here' : 'Move here',
+                              textAlign: TextAlign.center,
                             ),
                           ),
                         ),
@@ -243,7 +257,10 @@ class _TrackEditScreenState extends State<TrackEditScreen> {
                             onPressed: kart == null || !kart.usable
                                 ? null
                                 : () => _placeAtKart(kart),
-                            child: const Text('At the kart'),
+                            child: const Text(
+                              'At the kart',
+                              textAlign: TextAlign.center,
+                            ),
                           ),
                         ),
                       ],

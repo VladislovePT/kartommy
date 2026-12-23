@@ -6,12 +6,12 @@ Bluetooth. Made for personal use.
 **[Download the latest version](https://github.com/VladislovePT/kartommy/releases/latest)**
 
 <p>
+  <img src="docs/screenshots/home.png" width="230" alt="Home screen: a glass pane with the track and the RaceBox over a satellite photo of Batalha">
   <img src="docs/screenshots/live.png" width="230" alt="Live screen: 0.45 seconds ahead of the best lap, predicted lap 46.4">
   <img src="docs/screenshots/compare_time.png" width="230" alt="Two laps compared on the satellite photo of Batalha, coloured by time lost">
   <img src="docs/screenshots/compare_corner.png" width="230" alt="Zoomed in on corner T6, with the reasons it cost 0.74 seconds">
-  <img src="docs/screenshots/replay_corner.png" width="230" alt="Replay of corner T6: lap 2 has dropped behind lap 6">
+  <img src="docs/screenshots/compare_lights.png" width="230" alt="The same laps as lights on black, with a magnifying lens on corner T6">
   <img src="docs/screenshots/all_laps.png" width="230" alt="Six laps together, with a chart of where each one lost time">
-  <img src="docs/screenshots/profiles.png" width="230" alt="Home screen with your own profile and those of two friends">
   <img src="docs/screenshots/compare_friend.png" width="230" alt="Your lap against a friend's on the satellite photo of Batalha">
   <img src="docs/screenshots/settings.png" width="230" alt="Settings for line width, opacity and triangle size, with a preview">
   <img src="docs/screenshots/track_page.png" width="230" alt="Track page of Euroindy Batalha with its layout and numbered corners">
@@ -28,13 +28,17 @@ The laps in these pictures are simulated.
 - Finds the RaceBox, connects, and reconnects by itself when the link drops.
 - Tracks with a start/finish line and any number of sector lines, placed on a
   map, at the kart's position, or on a drive you already recorded.
-- Live screen with a large delta and predicted lap time, against the best lap of
-  the session or the best ever at that track, plus lap times, sectors and speed.
+- Live screen, upright or sideways, with a large delta and predicted lap time, against the best lap of
+  the session or the best ever at that track, plus lap times, sectors, speed and
+  where the kart is.
 - Saves every session on the phone, with lap table and driven line.
 - Included tracks with details, layout and satellite view: Euroindy Batalha, in
   both directions.
 - Lap comparison on the satellite photo: time lost, speed and driven lines, plus
   a list of the corners that cost time and what was different there.
+- Three styles for that comparison, chosen at the top right: satellite photo,
+  street map, or lights on black with a lens that follows the kart or enlarges a
+  corner.
 - Replay of both laps at once, from a quarter to double speed. Triangles show
   the direction each kart is moving, with the gap in seconds and metres. Tap a
   corner to replay only that corner.
@@ -92,6 +96,7 @@ the connection when you switch to another app.
 | `lib/data` | Files on the phone |
 | `lib/sync` | Signing in to your own server and syncing with it |
 | `lib/ui` | Screens |
+| `shaders` | The glass: it blurs what is behind it and bends it at the edges |
 | `server` | The sync server, for Docker |
 
 - Sessions store the RaceBox messages unchanged. Laps are worked out from them
@@ -107,8 +112,12 @@ the connection when you switch to another app.
   or 5 m in slowing down are left out, because GPS cannot show them reliably.
 - Consistency (`lib/core/consistency.dart`) is the standard deviation of the time
   through each corner. Laps more than 7% off the best start switched off.
+- The glass (`lib/ui/glass.dart`) needs Flutter's Impeller renderer to bend what is
+  behind it. Elsewhere, and on old phones, it only blurs. Lists use plain
+  see-through cards, because every pane of glass costs drawing time.
 - To add a track, add a `Venue` to `lib/core/venues.dart`: outline, corners,
   timing lines and where the facts come from.
 - The pictures above come from the tests: `flutter test --update-goldens
-  --dart-define=SCREENSHOTS=true` writes them to `test/shots`. The satellite photo
+  --dart-define=SCREENSHOTS=true` writes them to `test/shots`. Add
+  `--enable-impeller` (needs Vulkan) for the real glass. The satellite photo
   needs a folder of saved map pictures, passed as `--dart-define=TILES=folder`.

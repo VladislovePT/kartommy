@@ -5,6 +5,7 @@ import 'package:universal_ble/universal_ble.dart';
 
 import '../app_controller.dart';
 import '../device/kart_device.dart';
+import 'pages.dart';
 import 'session_screen.dart';
 import 'theme.dart';
 
@@ -87,10 +88,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
   @override
   Widget build(BuildContext context) {
     final current = widget.app.device;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Connect')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+    return ListPage(
+      app: widget.app,
+      title: 'Connect',
+      body: (context, padding) => ListView(
+        padding: padding,
         children: [
           if (current != null) ...[
             Card(
