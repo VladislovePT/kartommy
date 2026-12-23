@@ -85,6 +85,7 @@ configure() {
   say 'Two values from Cloudflare. Neither is a secret.'
   while :; do
     team=$(ask 'Team address (for example my-team.cloudflareaccess.com): ')
+    team=${team,,}
     team=${team#https://}
     team=${team%%/*}
     [[ $team =~ ^[A-Za-z0-9-]+$ ]] && team=$team.cloudflareaccess.com

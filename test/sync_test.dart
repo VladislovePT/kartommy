@@ -303,6 +303,19 @@ void main() {
     forged.dispose();
   });
 
+  test('says which server setting is wrong', () async {
+    await http.close(force: true);
+    http = await KartommyServer(
+      AccessGuard(team: access.url, audience: 'typo'),
+      Directory('${dir.path}/server'),
+    ).start(InternetAddress.loopbackIPv4, 0);
+    access.origin = http.port;
+    final a = await phone('a');
+    await a.sync.signIn(access.url);
+    expect(a.sync.problem, contains('ACCESS_AUD is typo'));
+    expect(a.sync.signedIn, isFalse);
+  });
+
   test('server addresses', () {
     expect(
       '${AccessLogin.parseServer(' kart.example.com ')}',

@@ -73,6 +73,17 @@ class SyncServer {
     body: file.openRead,
   )).drain<void>();
 
+  /// Cloudflare answers with a page of its own, the server says why.
+  static String _refusal(String text) {
+    try {
+      final reason = (jsonDecode(text) as Map)['error'];
+      if (reason is String) return 'Your server refused the login. $reason';
+    } catch (_) {
+      // Not from the server.
+    }
+    return 'Cloudflare does not allow this account.';
+  }
+
   static Future<Map<String, dynamic>> _json(HttpClientResponse r) async =>
       jsonDecode(await utf8.decodeStream(r)) as Map<String, dynamic>;
 
@@ -100,11 +111,11 @@ class SyncServer {
       );
       final status = response.statusCode;
       if (status == 200) return response;
-      await response.drain<void>();
+      final text = await utf8.decodeStream(response).catchError((_) => '');
       if (status == 401 && !renew) continue;
       if (status == 401 || status == 302) throw const SignInNeeded();
       if (status == 403) {
-        throw const SyncProblem('This account is not allowed on the server.');
+        throw SyncProblem(_refusal(text));
       }
       if (item != null && status >= 400 && status < 500 && status != 429) {
         throw ItemRefused(item, status);

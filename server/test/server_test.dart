@@ -70,10 +70,36 @@ void main() {
     expect((await call('GET', '/healthz', as: null)).$1, 200);
     expect((await call('GET', '/api/items', as: null)).$1, 403);
     const who = 'vlad@example.com';
+    // The owner has to be able to find out which setting is wrong.
+    Future<String> reason(String note) async => jsonDecode(
+      utf8.decode((await raw('GET', '/api/me', note: note)).$2),
+    )['error'];
+    expect(
+      await reason(access.note(email: who, audience: 'other')),
+      allOf(contains('AUD tag other'), contains(FakeAccess.audience)),
+    );
+    expect(
+      await reason(access.note(email: who, issuer: 'https://x.example')),
+      allOf(contains('https://x.example'), contains(access.url)),
+    );
+    // A clock that is half a minute off is no reason to refuse.
+    for (final seconds in [30, -30]) {
+      final note = access.note(
+        email: who,
+        life: Duration(seconds: 40 + seconds),
+        from: DateTime.now().add(Duration(seconds: seconds)),
+      );
+      expect((await raw('GET', '/api/me', note: note)).$1, 200);
+    }
+    final early = access.note(
+      email: who,
+      from: DateTime.now().add(const Duration(minutes: 5)),
+    );
+    expect(await reason(early), contains('clock'));
     final bad = {
       'other application': access.note(email: who, audience: 'other'),
       'other team': access.note(email: who, issuer: 'https://x.example'),
-      'expired': access.note(email: who, life: const Duration(seconds: -5)),
+      'expired': access.note(email: who, life: const Duration(minutes: -5)),
       'no person': access.note(),
       'nonsense': 'a.b.c',
       'own secret': JWT(

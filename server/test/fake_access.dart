@@ -63,11 +63,13 @@ class FakeAccess {
     String audience = audience,
     String? issuer,
     Duration life = const Duration(minutes: 1),
+    DateTime? from,
   }) => JWT(
     {
       'email': ?email,
       'aud': [audience],
       'type': 'app',
+      'nbf': (from ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000,
     },
     issuer: issuer ?? url,
     header: {'kid': 'k1'},

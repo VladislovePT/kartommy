@@ -16,7 +16,7 @@ Future<void> main() async {
     exit(64);
   }
   if (!team.startsWith('https://')) team = 'https://$team';
-  team = team.replaceFirst(RegExp(r'/+$'), '');
+  team = team.toLowerCase().replaceFirst(RegExp(r'/+$'), '');
 
   final server = await KartommyServer(
     AccessGuard(team: team, audience: audience),

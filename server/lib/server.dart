@@ -79,9 +79,12 @@ class KartommyServer {
     if (path.length == 1 && path[0] == 'healthz') {
       return _json(response, {'ok': true});
     }
-    final email = await guard.email(request.headers.value(AccessGuard.header));
-    if (email == null) {
-      throw const _Refusal(403, 'Not signed in through Cloudflare Access');
+    final String email;
+    try {
+      email = await guard.email(request.headers.value(AccessGuard.header));
+    } on NotAllowed catch (e) {
+      stderr.writeln('Refused: ${e.reason}');
+      throw _Refusal(403, e.reason);
     }
     final archive = await _open(email);
     switch ((request.method, path)) {

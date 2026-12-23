@@ -54,7 +54,8 @@ address after the login.
 | --- | --- |
 | "This server does not offer a login for apps" | Managed OAuth is off, or the address is wrong |
 | "Cloudflare did not accept the app" | The redirect URI in step 2 |
-| "This account is not allowed on the server" | The policy, `ACCESS_TEAM` and `ACCESS_AUD` |
+| "Cloudflare does not allow this account" | The policy of the Access application |
+| "Your server refused the login" | The rest of the message says why. Correct the settings with `bash install.sh --configure` |
 | "Your server cannot be reached" | The container or the tunnel is not running |
 
 To update, run `bash install.sh` again, or by hand `git pull` and
