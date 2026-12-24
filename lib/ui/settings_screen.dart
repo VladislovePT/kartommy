@@ -54,6 +54,22 @@ class SettingsScreen extends StatelessWidget {
             SyncTile(sync),
             const SizedBox(height: 16),
           ],
+          const _Title('Ghost kart'),
+          _Slider(
+            label: 'Head start',
+            value: app.ghostLeadMs.toDouble(),
+            range: (0, AppController.maxGhostLeadMs.toDouble()),
+            step: 50,
+            text: (v) => '${v.round()} ms',
+            onChanged: (v) => app.setGhostLead(v.round(), save: false),
+            onDone: () => app.setGhostLead(app.ghostLeadMs),
+          ),
+          const Text(
+            'In live timing, the ghost button shows your best lap driving in '
+            'front of you.',
+            style: Kt.label,
+          ),
+          const SizedBox(height: 16),
           const _Title('Track line'),
           slider(
             'Width',

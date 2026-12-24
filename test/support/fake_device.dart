@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:kartommy/core/racebox_protocol.dart';
+import 'package:kartommy/core/sample.dart';
 
 import 'kart_simulator.dart';
 
@@ -27,16 +28,14 @@ class FakeDevice implements KartDevice {
 
   final _sim = KartSimulator(startUs: 1766000000000000);
 
-  void drive(int fromSecond, int toSecond) {
+  void drive(int fromSecond, int toSecond) => send([
+    for (var i = fromSecond * 25; i < toSecond * 25; i++) _sim.sampleAt(i / 25),
+  ]);
+
+  void send(Iterable<Sample> samples) {
     final data = BytesBuilder();
-    for (var i = fromSecond * 25; i < toSecond * 25; i++) {
-      data.add(
-        RaceBoxProtocol.frame(
-          0xFF,
-          0x01,
-          encodeLiveData(_sim.sampleAt(i / 25)),
-        ),
-      );
+    for (final s in samples) {
+      data.add(RaceBoxProtocol.frame(0xFF, 0x01, encodeLiveData(s)));
     }
     final all = data.takeBytes();
     for (var i = 0; i < all.length; i += 61) {

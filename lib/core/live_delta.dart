@@ -45,6 +45,15 @@ class LiveDelta {
     return d == null || r == null ? null : r.lap.durationUs + (d * 1e6).round();
   }
 
+  /// The second of the [reference] lap at which a ghost is that began it
+  /// [lead] seconds before this lap. It drives on into its next lap when it
+  /// gets to the line first.
+  double? ghostAt(int timeUs, double lead) {
+    final start = _lapStart, r = _reference;
+    if (start == null || r == null) return null;
+    return ((timeUs - start) / 1e6 + lead) % r.time.last;
+  }
+
   LapTrace? _choose() {
     final session = _sessionBest, earlier = earlierBest;
     if (session == null || earlier == null) return session ?? earlier;

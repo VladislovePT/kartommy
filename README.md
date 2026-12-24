@@ -23,6 +23,10 @@ Sideways, for a phone on the steering wheel:
 
 <img src="docs/screenshots/live_wide.png" width="560" alt="Live screen in landscape">
 
+With the ghost kart, 300 ms in front:
+
+<img src="docs/screenshots/ghost_batalha_wide.png" width="560" alt="Live screen with the track close by, turning with the kart, and the best lap driving ahead as a purple ghost">
+
 The laps in these pictures are simulated.
 
 ## What it does now
@@ -33,6 +37,9 @@ The laps in these pictures are simulated.
 - Live screen, upright or sideways, with a large delta and predicted lap time, against the best lap of
   the session or the best ever at that track, plus lap times, sectors, speed and
   where the kart is.
+- Ghost kart, switched on with a button on the live screen: the track close by,
+  turning with you, and your best lap driving in front. Its head start is 300 ms
+  and can be changed in the settings.
 - Saves every session on the phone, with lap table and driven line.
 - Included tracks with details, layout and satellite view: Euroindy Batalha, in
   both directions.
@@ -114,6 +121,8 @@ the connection when you switch to another app.
   or 5 m in slowing down are left out, because GPS cannot show them reliably.
 - Consistency (`lib/core/consistency.dart`) is the standard deviation of the time
   through each corner. Laps more than 7% off the best start switched off.
+- The live ghost fills in the movement between two GPS readings from speed and
+  turning (`lib/core/motion.dart`), so it runs smoothly but is an estimate.
 - The glass (`lib/ui/glass.dart`) needs Flutter's Impeller renderer to bend what is
   behind it. Elsewhere, and on old phones, it only blurs. Lists use plain
   see-through cards, because every pane of glass costs drawing time.
