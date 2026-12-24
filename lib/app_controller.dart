@@ -80,7 +80,13 @@ class AppController extends ChangeNotifier implements SyncLocal {
     _target =
         DeltaTarget.values.asNameMap()[settings['target']] ??
         DeltaTarget.session;
-    _mapStyle = MapStyle.fromJson(settings['map']);
+    final map = settings['map'];
+    _mapStyle = MapStyle.fromJson(
+      map is Map && settings['look'] != _look
+          ? MapStyle.withoutOldStandard(map)
+          : map,
+    );
+    _fullGlass = settings['fullGlass'] == true;
     _compareStyle =
         CompareStyle.values.asNameMap()[settings['compareStyle']] ??
         CompareStyle.satellite;
@@ -112,6 +118,8 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'track': _selected?.id,
     'target': _target.name,
     'map': _mapStyle.toJson(),
+    'look': _look,
+    'fullGlass': _fullGlass,
     'compareStyle': _compareStyle.name,
     'liveStyle': _liveStyle.name,
     'karts': _karts,
@@ -419,6 +427,19 @@ class AppController extends ChangeNotifier implements SyncLocal {
     if (save) await _saveSettings();
   }
 
+  bool _fullGlass = false;
+
+  /// Panes blur and bend what is behind them, which is a lot of work.
+  bool get fullGlass => _fullGlass;
+
+  Future<void> setFullGlass(bool on) async {
+    _fullGlass = on;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  /// Counts the changes of the standard map look.
+  static const _look = 2;
   MapStyle _mapStyle = const MapStyle();
   MapStyle get mapStyle => _mapStyle;
 

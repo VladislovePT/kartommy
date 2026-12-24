@@ -127,16 +127,16 @@ void main() {
     await tester.pumpWidget(KarTommyApp(app));
     await tester.tap(find.byTooltip('Settings'));
     await settle(tester);
-    expect(find.text('6 px'), findsOneWidget);
-    expect(find.text('43%'), findsOneWidget);
+    expect(find.text('20%'), findsOneWidget);
+    expect(find.text('12 px'), findsOneWidget);
     expect(find.text('2.25 px'), findsOneWidget);
     expect(find.text('65%'), findsOneWidget);
     expect(find.text('20 px'), findsOneWidget);
     await shot(tester, 'settings');
 
-    await tester.drag(find.byType(Slider).at(1), const Offset(60, 0));
+    await tester.drag(find.byType(Slider).at(1), const Offset(-60, 0));
     await settle(tester);
-    expect(app.mapStyle.trackWidth, greaterThan(6));
+    expect(app.mapStyle.trackWidth, lessThan(20));
     final line = tester.widget<PolylineLayer>(
       find.descendant(
         of: find.byType(TrackOutline),
@@ -423,10 +423,14 @@ void main() {
     final sync = SyncController(app, app.store, vault: vault);
     app.sync = sync;
     await tester.pumpWidget(KarTommyApp(app));
+    await settle(tester);
+    expect(find.byTooltip('Sign in with Google and sync'), findsOneWidget);
+    await shot(tester, 'home_sync');
     await tester.tap(find.byTooltip('Settings'));
     await settle(tester);
     await tester.tap(find.text('Sync with your server'));
     await settle(tester);
+    expect(find.text('kartommy.vladislove.win'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'http://kart.example.com');
     await tester.tap(find.text('Sign in'));
     await tester.pump();
@@ -454,6 +458,10 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(KarTommyApp(app));
     // Said on the home screen as well, or it might go unnoticed.
+    expect(find.text('Sign in'), findsOneWidget);
+    await shot(tester, 'home_sign_in');
+    await tester.tap(find.byTooltip('Settings'));
+    await settle(tester);
     await tester.tap(find.text('Sync with your server'));
     await settle(tester);
     expect(find.text('Sign in again'), findsOneWidget);

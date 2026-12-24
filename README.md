@@ -74,6 +74,8 @@ The laps in these pictures are simulated.
 - Settings for the look of the map: width and opacity of the track line and the
   lap lines, and the size of the kart triangles and the magnifier.
 - Sync with your own server, if you want one: see [`server`](server/README.md).
+  The Sync button on the first page signs in with Google. It uses Vlad's server unless
+  you type another address in the settings.
   Everything is saved on the phone first and works without a connection.
 - Share sessions with friends on the same server. Everyone has a profile with
   their tracks and the sessions they share. Download one to look at it, or to put
@@ -141,9 +143,9 @@ the connection when you switch to another app.
   through each corner. Laps more than 7% off the best start switched off.
 - The live ghost fills in the movement between two GPS readings from speed and
   turning (`lib/core/motion.dart`), so it runs smoothly but is an estimate.
-- The glass (`lib/ui/glass.dart`) needs Flutter's Impeller renderer to bend what is
-  behind it. Elsewhere, and on old phones, it only blurs. Lists use plain
-  see-through cards, because every pane of glass costs drawing time.
+- The glass (`lib/ui/glass.dart`) is a plain see-through pane. "Full glass effect" in
+  the settings also blurs and bends what is behind it, with Flutter's Impeller
+  renderer. That is off at first, because it made phones stutter.
 - Racefacer has no published interface. `lib/leaderboard/racefacer.dart` reads what
   its web page reads, so it can stop working when they change that.
 - To add a track, add a `Venue` to `lib/core/venues.dart`: outline, corners,

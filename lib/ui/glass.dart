@@ -6,8 +6,22 @@ import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
 
-/// A pane that blurs what is behind it and bends it at the edge. For controls
-/// that float above a map; put plain cards on top of it, not more glass.
+/// Whether glass blurs and bends what is behind it. That has to be worked out
+/// again for every frame, so it is off unless the user wants it.
+class GlassScope extends InheritedWidget {
+  const GlassScope({super.key, required this.full, required super.child});
+
+  final bool full;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<GlassScope>()?.full ?? false;
+
+  @override
+  bool updateShouldNotify(GlassScope old) => old.full != full;
+}
+
+/// A see-through pane with a bright edge. For controls that float above a map;
+/// put plain cards on top of it, not more glass.
 class Glass extends StatelessWidget {
   /// Clear glass, for buttons.
   const Glass({
@@ -15,6 +29,7 @@ class Glass extends StatelessWidget {
     this.radius = 28,
     this.blur = 2,
     this.tint = const Color(0x5C181E26),
+    this.plain = const Color(0xB3181E26),
     this.bevel = 15,
     this.bend = 26,
     required this.child,
@@ -24,6 +39,7 @@ class Glass extends StatelessWidget {
   const Glass.pane({super.key, this.radius = 32, required this.child})
     : blur = 10,
       tint = const Color(0x99121820),
+      plain = const Color(0xD9121820),
       bevel = 22,
       bend = 44;
 
@@ -31,14 +47,21 @@ class Glass extends StatelessWidget {
   const Glass.lens({super.key, required this.radius, required this.child})
     : blur = 0,
       tint = const Color(0x00000000),
+      plain = const Color(0x00000000),
       bevel = 40,
       bend = 44;
 
   final double radius, blur, bevel, bend;
-  final Color tint;
+
+  /// [tint] is for the full effect. [plain] is darker, because nothing is
+  /// blurred then.
+  final Color tint, plain;
   final Widget child;
 
   static ui.FragmentProgram? _program;
+
+  /// Whether this phone can show the full effect.
+  static bool get canBend => _program != null;
 
   /// Call once before the first frame. Phones that cannot bend the picture get
   /// the blur alone.
@@ -52,7 +75,19 @@ class Glass extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
+  Widget build(BuildContext context) =>
+      GlassScope.of(context) ? _full(context) : _plain();
+
+  Widget _plain() => CustomPaint(
+    painter: _Pane(radius, plain),
+    foregroundPainter: _Rim(radius, soft: false),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Material(type: MaterialType.transparency, child: child),
+    ),
+  );
+
+  Widget _full(BuildContext context) => CustomPaint(
     painter: _Shadow(radius),
     child: _GlassFilter(
       glass: this,
@@ -250,6 +285,42 @@ class _Shadow extends CustomPainter {
   bool shouldRepaint(_Shadow old) => old.radius != radius;
 }
 
+/// The pane without the full effect: a shadow, the tint and some light from
+/// above.
+class _Pane extends CustomPainter {
+  const _Pane(this.radius, this.color);
+
+  final double radius;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (color.a == 0) return;
+    final box = Offset.zero & size;
+    final pane = RRect.fromRectAndRadius(box, Radius.circular(radius));
+    canvas
+      ..drawRRect(
+        pane.shift(const Offset(0, 5)),
+        Paint()
+          ..color = const Color(0x40000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+      )
+      ..drawRRect(
+        pane,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color.alphaBlend(const Color(0x1FFFFFFF), color), color],
+            stops: const [0, 0.5],
+          ).createShader(box),
+      );
+  }
+
+  @override
+  bool shouldRepaint(_Pane old) => old.radius != radius || old.color != color;
+}
+
 class _Tint extends CustomPainter {
   const _Tint(this.color);
 
@@ -264,9 +335,12 @@ class _Tint extends CustomPainter {
 
 /// The light caught by the edge: bright at the top, weaker at the bottom.
 class _Rim extends CustomPainter {
-  const _Rim(this.radius);
+  const _Rim(this.radius, {this.soft = true});
 
   final double radius;
+
+  /// Adds a glow inside the edge.
+  final bool soft;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -289,16 +363,17 @@ class _Rim extends CustomPainter {
         ],
         stops: const [0, 0.35, 0.7, 1],
       ).createShader(box);
-    canvas
-      ..drawRRect(
+    if (soft) {
+      canvas.drawRRect(
         edge(3),
         light(0.22, 5)..maskFilter = const MaskFilter.blur(.normal, 2),
-      )
-      ..drawRRect(edge(0.7), light(0.85, 1.4));
+      );
+    }
+    canvas.drawRRect(edge(0.7), light(soft ? 0.85 : 0.6, 1.4));
   }
 
   @override
-  bool shouldRepaint(_Rim old) => old.radius != radius;
+  bool shouldRepaint(_Rim old) => old.radius != radius || old.soft != soft;
 }
 
 /// A round button on glass.
