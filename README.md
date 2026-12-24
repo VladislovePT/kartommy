@@ -23,6 +23,15 @@ Sideways, for a phone on the steering wheel:
 
 <img src="docs/screenshots/live_wide.png" width="560" alt="Live screen in landscape">
 
+Plain dashboards without a map, two of them bright for the sun:
+
+<p>
+  <img src="docs/screenshots/plain_white.png" width="410" alt="Black figures on white: 0.45 seconds ahead, with a list of lap times">
+  <img src="docs/screenshots/plain_colour.png" width="410" alt="The whole screen in orange while 0.11 seconds behind">
+  <img src="docs/screenshots/plain_numbers.png" width="410" alt="Large figures on black">
+  <img src="docs/screenshots/plain_lights.png" width="410" alt="A row of lights that fills from the middle, and sector times">
+</p>
+
 With the ghost kart, 300 ms in front:
 
 <img src="docs/screenshots/ghost_batalha_wide.png" width="560" alt="Live screen with the track close by, turning with the kart, and the best lap driving ahead as a purple ghost">
@@ -35,11 +44,13 @@ The laps in these pictures are simulated.
 - Tracks with a start/finish line and any number of sector lines, placed on a
   map, at the kart's position, or on a drive you already recorded.
 - Live screen, upright or sideways, with a large delta and predicted lap time, against the best lap of
-  the session or the best ever at that track, plus lap times, sectors, speed and
-  where the kart is.
-- Ghost kart, switched on with a button on the live screen: the track close by,
-  turning with you, and your best lap driving in front. Its head start is 300 ms
-  and can be changed in the settings.
+  the session or the best ever at that track, plus lap times and speed. Beside
+  them the track close by, turning with you.
+- Ghost kart, switched on with a button on the live screen: your best lap driving
+  in front. Its head start is 300 ms and can be changed in the settings.
+- Four plain dashboards without a map, chosen at the top right of the live screen:
+  big numbers, dash lights with sectors, white for daytime, and full colour, which
+  turns the whole screen green when ahead and orange when behind.
 - Saves every session on the phone, with lap table and driven line.
 - Included tracks with details, layout and satellite view: Euroindy Batalha, in
   both directions.

@@ -12,10 +12,17 @@ import '../core/venues.dart';
 import '../live_session.dart';
 import 'theme.dart';
 
-/// The track as lights, close by and turning with the kart. The ghost drives
-/// the lap that the delta compares with, and has a head start.
-class GhostMap extends StatefulWidget {
-  const GhostMap(this.app, this.session, {super.key, required this.upright});
+/// The track as lights, close by and turning with the kart, with the line of the
+/// lap that the delta compares with. A ghost can drive that lap, with a head
+/// start.
+class CloseUpMap extends StatefulWidget {
+  const CloseUpMap(
+    this.app,
+    this.session, {
+    super.key,
+    required this.upright,
+    required this.ghost,
+  });
 
   final AppController app;
   final LiveSession session;
@@ -23,11 +30,14 @@ class GhostMap extends StatefulWidget {
   /// Fades into the figures above instead of those on the left.
   final bool upright;
 
+  /// Shows the ghost kart.
+  final bool ghost;
+
   @override
-  State<GhostMap> createState() => _GhostMapState();
+  State<CloseUpMap> createState() => _CloseUpMapState();
 }
 
-class _GhostMapState extends State<GhostMap>
+class _CloseUpMapState extends State<CloseUpMap>
     with SingleTickerProviderStateMixin {
   late final _finish = widget.session.info.track!.finish;
   late final _motion = KartMotion(_finish.latitude, _finish.longitude);
@@ -96,7 +106,7 @@ class _GhostMapState extends State<GhostMap>
     final at = delta.ghostAt(kart.timeUs, lead);
     final line = delta.reference;
     ({Point<double> at, double heading})? ghost;
-    if (line != null && at != null) {
+    if (widget.ghost && line != null && at != null) {
       final (i, f) = line.at(at);
       final p = line.points[i] + (line.points[i + 1] - line.points[i]) * f;
       ghost = (at: p, heading: line.headingAt(at));
@@ -118,7 +128,12 @@ class _GhostMapState extends State<GhostMap>
         RepaintBoundary(
           child: ClipRect(
             child: CustomPaint(
-              painter: _GhostPainter(_scene, _outline, _finish, widget.upright),
+              painter: _CloseUpPainter(
+                _scene,
+                _outline,
+                _finish,
+                widget.upright,
+              ),
             ),
           ),
         ),
@@ -165,6 +180,11 @@ class _GhostMapState extends State<GhostMap>
   /// is that left the picture.
   String? _text() {
     final delta = widget.session.delta!;
+    if (!widget.ghost) {
+      return delta.reference == null && _outline.isEmpty
+          ? 'The track appears after your first lap'
+          : null;
+    }
     if (delta.reference == null) {
       return widget.session.timer!.running
           ? 'The ghost starts after this lap'
@@ -198,8 +218,8 @@ class _Scene {
   final List<Point<double>> trail;
 }
 
-class _GhostPainter extends CustomPainter {
-  _GhostPainter(this.scene, this.outline, this.finish, this.upright)
+class _CloseUpPainter extends CustomPainter {
+  _CloseUpPainter(this.scene, this.outline, this.finish, this.upright)
     : super(repaint: scene);
 
   final ValueListenable<_Scene?> scene;
@@ -334,7 +354,7 @@ class _GhostPainter extends CustomPainter {
     ..strokeJoin = StrokeJoin.round;
 
   @override
-  bool shouldRepaint(_GhostPainter old) =>
+  bool shouldRepaint(_CloseUpPainter old) =>
       old.upright != upright || old.scene != scene;
 }
 

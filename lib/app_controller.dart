@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import 'core/lap_timer.dart';
+import 'core/live_style.dart';
 import 'core/map_style.dart';
 import 'live_session.dart';
 import 'core/racebox_protocol.dart';
@@ -82,6 +83,8 @@ class AppController extends ChangeNotifier implements SyncLocal {
     _compareStyle =
         CompareStyle.values.asNameMap()[settings['compareStyle']] ??
         CompareStyle.satellite;
+    _liveStyle =
+        LiveStyle.values.asNameMap()[settings['liveStyle']] ?? LiveStyle.map;
     if (settings['ghostLead'] case final num lead) {
       _ghostLeadMs = lead.clamp(0, maxGhostLeadMs).round();
     }
@@ -97,6 +100,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'target': _target.name,
     'map': _mapStyle.toJson(),
     'compareStyle': _compareStyle.name,
+    'liveStyle': _liveStyle.name,
     'ghostLead': _ghostLeadMs,
     if (device case final RaceBoxDevice d) ...{
       'deviceId': d.id,
@@ -247,6 +251,16 @@ class AppController extends ChangeNotifier implements SyncLocal {
   /// Remembered for next time.
   Future<void> setCompareStyle(CompareStyle style) async {
     _compareStyle = style;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  LiveStyle _liveStyle = LiveStyle.map;
+  LiveStyle get liveStyle => _liveStyle;
+
+  /// Remembered for next time.
+  Future<void> setLiveStyle(LiveStyle style) async {
+    _liveStyle = style;
     notifyListeners();
     await _saveSettings();
   }
