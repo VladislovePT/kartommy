@@ -113,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       child: SizedBox(
                         width: upright ? null : side - 12,
-                        child: _drive(),
+                        child: _drive(low: room.maxHeight < 480),
                       ),
                     ),
                   ),
@@ -252,7 +252,9 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
   );
 
-  Widget _drive() {
+  /// [low] is for a phone held sideways, where everything has to fit in less
+  /// height.
+  Widget _drive({required bool low}) {
     final track = app.selectedTrack;
     final kart = app.selectedKart, best = app.bestHere;
     return Column(
@@ -270,94 +272,119 @@ class _HomeScreenState extends State<HomeScreen> {
           flex: 3,
           child: Glass.pane(
             radius: 34,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(4, 6, 4, 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    onTap: () => _push(TracksScreen(app)),
-                    shape: _tile,
-                    leading: Icon(
-                      Icons.flag_rounded,
-                      color: track == null ? Kt.muted : Kt.good,
-                    ),
-                    title: Text(
-                      track?.name ?? 'Choose a track',
-                      style: const TextStyle(
-                        fontSize: 20,
-                        height: 1.15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    subtitle: Text(
-                      track == null
-                          ? 'You can also record without one'
-                          : venueAt(
-                                  track.finish.latitude,
-                                  track.finish.longitude,
-                                )?.place ??
-                                'Your own track',
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                  ),
-                  if (track != null) ...[
-                    const Divider(height: 6, indent: 16, endIndent: 16),
-                    ListTile(
-                      onTap: _chooseKart,
-                      shape: _tile,
-                      leading: Icon(
-                        Icons.sports_motorsports,
-                        color: kart == null ? Kt.muted : Kt.good,
-                      ),
-                      title: Text(kart ?? 'Choose the kart'),
-                      subtitle: Text(
-                        best != null
-                            ? 'Your best lap'
-                            : kart == null
-                            ? 'Best laps are kept for each kart'
-                            : 'No laps with it here yet',
-                      ),
-                      trailing: best == null
-                          ? const Icon(Icons.chevron_right)
-                          : Text(
-                              formatLap(best),
-                              style: Kt.time(30, color: Kt.best),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The button stays in sight when the rest has to scroll.
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(4, low ? 5 : 6, 4, 0),
+                    child: ListTileTheme.merge(
+                      dense: false,
+                      minVerticalPadding: low ? 2 : null,
+                      minTileHeight: low ? 53 : null,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ListTile(
+                            onTap: () => _push(TracksScreen(app)),
+                            shape: _tile,
+                            leading: Icon(
+                              Icons.flag_rounded,
+                              color: track == null ? Kt.muted : Kt.good,
                             ),
-                    ),
-                  ],
-                  const Divider(height: 6, indent: 16, endIndent: 16),
-                  ListTile(
-                    onTap: () => _push(DeviceScreen(app)),
-                    shape: _tile,
-                    leading: Icon(
-                      Icons.sensors,
-                      color: app.ready ? Kt.good : Kt.muted,
-                    ),
-                    title: Text(app.device?.name ?? 'Connect your RaceBox'),
-                    subtitle: ValueListenableBuilder(
-                      valueListenable: app.latest,
-                      builder: (context, s, _) => Text(_status(s)),
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                  ),
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: app.ready ? _start : null,
-                        child: Text(
-                          track == null
-                              ? 'Record without a track'
-                              : 'Start recording',
-                        ),
+                            title: Text(
+                              track?.name ?? 'Choose a track',
+                              style: TextStyle(
+                                fontSize: low ? 17 : 20,
+                                height: 1.15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(
+                              track == null
+                                  ? 'You can also record without one'
+                                  : venueAt(
+                                          track.finish.latitude,
+                                          track.finish.longitude,
+                                        )?.place ??
+                                        'Your own track',
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                          ),
+                          if (track != null) ...[
+                            Divider(
+                              height: low ? 1 : 6,
+                              indent: 16,
+                              endIndent: 16,
+                            ),
+                            ListTile(
+                              onTap: _chooseKart,
+                              shape: _tile,
+                              leading: Icon(
+                                Icons.sports_motorsports,
+                                color: kart == null ? Kt.muted : Kt.good,
+                              ),
+                              title: Text(kart ?? 'Choose the kart'),
+                              subtitle: Text(
+                                best != null
+                                    ? 'Your best lap'
+                                    : kart == null
+                                    ? 'Best laps are kept for each kart'
+                                    : 'No laps with it here yet',
+                              ),
+                              trailing: best == null
+                                  ? const Icon(Icons.chevron_right)
+                                  : Text(
+                                      formatLap(best),
+                                      style: Kt.time(30, color: Kt.best),
+                                    ),
+                            ),
+                          ],
+                          Divider(
+                            height: low ? 1 : 6,
+                            indent: 16,
+                            endIndent: 16,
+                          ),
+                          ListTile(
+                            onTap: () => _push(DeviceScreen(app)),
+                            shape: _tile,
+                            leading: Icon(
+                              Icons.sensors,
+                              color: app.ready ? Kt.good : Kt.muted,
+                            ),
+                            title: Text(
+                              app.device?.name ?? 'Connect your RaceBox',
+                            ),
+                            subtitle: ValueListenableBuilder(
+                              valueListenable: app.latest,
+                              builder: (context, s, _) => Text(_status(s)),
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+                Padding(
+                  padding: low
+                      ? const EdgeInsets.fromLTRB(14, 4, 14, 10)
+                      : const EdgeInsets.fromLTRB(18, 8, 18, 14),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: low ? 48 : null,
+                    child: FilledButton(
+                      onPressed: app.ready ? _start : null,
+                      child: Text(
+                        track == null
+                            ? 'Record without a track'
+                            : 'Start recording',
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

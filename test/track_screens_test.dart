@@ -110,6 +110,12 @@ void main() {
     phone(tester, const Size(852, 393));
     await settle(tester);
     await shot(tester, 'home_track_wide');
+    // Everything fits sideways, the button for starting above all.
+    final tabs = tester.getRect(find.text('Sessions'));
+    for (final text in ['Start recording', 'Connect your RaceBox']) {
+      expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
+      expect(tester.getRect(find.text(text)).bottom, lessThan(tabs.top));
+    }
   });
 
   testWidgets('settings change the lines, also on a small phone', (
