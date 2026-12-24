@@ -31,8 +31,8 @@ class Glass extends StatelessWidget {
   const Glass.lens({super.key, required this.radius, required this.child})
     : blur = 0,
       tint = const Color(0x00000000),
-      bevel = 34,
-      bend = 60;
+      bevel = 40,
+      bend = 44;
 
   final double radius, blur, bevel, bend;
   final Color tint;

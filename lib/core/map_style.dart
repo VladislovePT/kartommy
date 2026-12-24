@@ -1,5 +1,5 @@
 /// How two laps are shown in the comparison: on the satellite photo, on a street
-/// map, or as glowing lines with a magnifying lens on one corner.
+/// map, or as glowing lines with a magnifying lens.
 enum CompareStyle { satellite, street, lights }
 
 /// How tracks, laps and karts are drawn on the map. Chosen in the settings.
@@ -10,6 +10,7 @@ class MapStyle {
     this.lapWidth = 2.25,
     this.lapOpacity = 0.65,
     this.kartSize = 20,
+    this.lensSize = 0.95,
   });
 
   /// The drawn layout of a track, in screen pixels.
@@ -22,9 +23,13 @@ class MapStyle {
   /// The triangle that shows a kart.
   final double kartSize;
 
+  /// The magnifying lens, as a share of the room it has.
+  final double lensSize;
+
   static const trackWidths = (1.0, 20.0);
   static const lapWidths = (1.0, 10.0);
   static const kartSizes = (12.0, 60.0);
+  static const lensSizes = (0.4, 1.0);
   static const opacities = (0.1, 1.0);
 
   double get referenceWidth => lapWidth * 5 / 9;
@@ -35,12 +40,14 @@ class MapStyle {
     double? lapWidth,
     double? lapOpacity,
     double? kartSize,
+    double? lensSize,
   }) => MapStyle(
     trackWidth: trackWidth ?? this.trackWidth,
     trackOpacity: trackOpacity ?? this.trackOpacity,
     lapWidth: lapWidth ?? this.lapWidth,
     lapOpacity: lapOpacity ?? this.lapOpacity,
     kartSize: kartSize ?? this.kartSize,
+    lensSize: lensSize ?? this.lensSize,
   );
 
   Map<String, dynamic> toJson() => {
@@ -49,6 +56,7 @@ class MapStyle {
     'lapWidth': lapWidth,
     'lapOpacity': lapOpacity,
     'kartSize': kartSize,
+    'lensSize': lensSize,
   };
 
   /// Anything missing or out of range falls back to something that can be drawn.
@@ -66,6 +74,7 @@ class MapStyle {
       lapWidth: read('lapWidth', standard.lapWidth, lapWidths),
       lapOpacity: read('lapOpacity', standard.lapOpacity, opacities),
       kartSize: read('kartSize', standard.kartSize, kartSizes),
+      lensSize: read('lensSize', standard.lensSize, lensSizes),
     );
   }
 
@@ -76,9 +85,16 @@ class MapStyle {
       other.trackOpacity == trackOpacity &&
       other.lapWidth == lapWidth &&
       other.lapOpacity == lapOpacity &&
-      other.kartSize == kartSize;
+      other.kartSize == kartSize &&
+      other.lensSize == lensSize;
 
   @override
-  int get hashCode =>
-      Object.hash(trackWidth, trackOpacity, lapWidth, lapOpacity, kartSize);
+  int get hashCode => Object.hash(
+    trackWidth,
+    trackOpacity,
+    lapWidth,
+    lapOpacity,
+    kartSize,
+    lensSize,
+  );
 }

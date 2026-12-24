@@ -12,7 +12,7 @@ import '../core/venues.dart';
 import 'glass.dart';
 import 'theme.dart';
 
-enum MapLayer { satellite, street }
+enum MapLayer { satellite, street, lights }
 
 /// The map used for setting up tracks and looking at sessions.
 class TrackMap extends StatefulWidget {
@@ -88,6 +88,8 @@ class _TrackMapState extends State<TrackMap> {
     final layer => layer == MapLayer.satellite,
   };
 
+  bool get _lights => widget.layer == MapLayer.lights;
+
   static List<LatLng> _points(List<Sample> samples) => [
     for (final s in samples)
       if (s.positionValid) LatLng(s.latitude, s.longitude),
@@ -153,14 +155,18 @@ class _TrackMapState extends State<TrackMap> {
                     )
                   : null,
               maxZoom: 21,
-              backgroundColor: Kt.panel,
+              backgroundColor: _lights ? Colors.black : Kt.panel,
+              backgroundGridOptions: _lights
+                  ? null
+                  : const PlaceholderGridOptions(),
             ),
             children: [
-              MapTiles(
-                key: ValueKey(_satellite),
-                satellite: _satellite,
-                imageryZoom: imageryZoom,
-              ),
+              if (!_lights)
+                MapTiles(
+                  key: ValueKey(_satellite),
+                  satellite: _satellite,
+                  imageryZoom: imageryZoom,
+                ),
               if (trace.length > 1)
                 LapLines([
                   Polyline(
@@ -208,10 +214,11 @@ class _TrackMapState extends State<TrackMap> {
                     ],
                   ),
               ...widget.overlays,
-              MapCredit(
-                text: _satellite ? MapCredit.satellite : MapCredit.street,
-                padding: widget.insets.copyWith(top: 0),
-              ),
+              if (!_lights)
+                MapCredit(
+                  text: _satellite ? MapCredit.satellite : MapCredit.street,
+                  padding: widget.insets.copyWith(top: 0),
+                ),
             ],
           ),
           if (widget.layer == null)
