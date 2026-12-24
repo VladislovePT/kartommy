@@ -8,6 +8,9 @@ import 'core/lap_timer.dart';
 import 'core/kart.dart';
 import 'core/live_style.dart';
 import 'core/map_style.dart';
+import 'leaderboard/board_follower.dart';
+import 'leaderboard/leaderboard.dart';
+import 'leaderboard/racefacer.dart';
 import 'live_session.dart';
 import 'core/racebox_protocol.dart';
 import 'core/sample.dart';
@@ -104,6 +107,8 @@ class AppController extends ChangeNotifier implements SyncLocal {
         if (value is String) _boardNames['$key'] = value;
       }
     }
+    _liveBoard = settings['liveBoard'] == true;
+    _boardByServerName = settings['boardByServerName'] == true;
     if (settings['ghostLead'] case final num lead) {
       _ghostLeadMs = lead.clamp(0, maxGhostLeadMs).round();
     }
@@ -124,6 +129,8 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'liveStyle': _liveStyle.name,
     'karts': _karts,
     'boardNames': _boardNames,
+    'liveBoard': _liveBoard,
+    'boardByServerName': _boardByServerName,
     'ghostLead': _ghostLeadMs,
     if (device case final RaceBoxDevice d) ...{
       'deviceId': d.id,
@@ -241,6 +248,58 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   Future<void> setBoardName(Venue venue, String? name) async {
     name == null ? _boardNames.remove(venue.id) : _boardNames[venue.id] = name;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  final Map<String, BoardFollower> _boards = {};
+
+  /// Replaced in tests.
+  Future<Leaderboard> Function(Venue venue) fetchBoard = (venue) =>
+      Racefacer(venue.racefacer!).fetch();
+
+  /// The leaderboard of [venue], which has to have one.
+  BoardFollower boardAt(Venue venue) =>
+      _boards[venue.id] ??= BoardFollower(() => fetchBoard(venue));
+
+  /// Where [track] is, if that place has a leaderboard.
+  static Venue? boardVenue(Track? track) {
+    if (track == null) return null;
+    final venue = venueAt(track.finish.latitude, track.finish.longitude);
+    return venue?.racefacer == null ? null : venue;
+  }
+
+  /// The user's row on the leaderboard of [venue].
+  (BoardRow, BoardMatch)? meAt(Venue venue) {
+    final follower = boardAt(venue);
+    return findMe(
+      follower.board?.rows ?? const [],
+      chosenId: follower.chosenId,
+      bestUs: recentBestAt(venue, DateTime.now()),
+      name: boardName(venue),
+      serverName: _boardByServerName ? sync?.friends.myName : null,
+      others: follower.others,
+    );
+  }
+
+  bool _liveBoard = false;
+
+  /// Shows the user's place on the leaderboard in live timing.
+  bool get liveBoard => _liveBoard;
+
+  Future<void> setLiveBoard(bool on) async {
+    _liveBoard = on;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  bool _boardByServerName = false;
+
+  /// Also looks for the name that friends see on the server.
+  bool get boardByServerName => _boardByServerName;
+
+  Future<void> setBoardByServerName(bool on) async {
+    _boardByServerName = on;
     notifyListeners();
     await _saveSettings();
   }

@@ -22,7 +22,7 @@ Map<String, Object?> run(
   'last_time_raw': raw,
   'best_time': best,
   'best_time_raw': raw,
-  'gap': pos == 1 ? '' : '0.250',
+  'int': pos == 1 ? '-' : '+0.250',
 };
 
 void main() {
@@ -31,6 +31,7 @@ void main() {
       'data': {
         'event_name': 'Heat 12',
         'time_left_in_seconds': 245,
+        'ranking_key': 'by_time',
         'runs': runs,
       },
       'race_predictor_data': <Object>[],
@@ -70,6 +71,8 @@ void main() {
       [for (final r in board.rows) r.bestUs],
       [55458000, 62300000, 55458000, 55458000, null],
     );
+    expect(board.byTime, isTrue);
+    expect(board.rows[1].interval, '+0.250');
     final ana = board.rows.first;
     expect((ana.id, ana.position, ana.laps, ana.kart), ('run-1', 1, 9, '7'));
     for (final bad in ['[]', '{"data":[]}', '<html>', '7']) {
@@ -99,6 +102,98 @@ void main() {
     expect(found(best: 50000000), isNull);
     // The choice was in an earlier race.
     expect(found(id: 'gone', name: 'Rui'), ('Rui', BoardMatch.name));
+  });
+
+  test('finds the name from the server, unless the user says no', () {
+    for (final listed in ['Vladislav A.', 'VLAD', 'Ádam Vlad']) {
+      expect(sameDriver('Vlad', listed), isTrue, reason: listed);
+    }
+    expect(sameDriver('Zé Costa', 'ze costa'), isTrue);
+    expect(sameDriver('Jo', 'Joana'), isFalse);
+    expect(sameDriver('Vlad', 'Slavlad'), isFalse);
+    expect(sameDriver(' ', 'Ana'), isFalse);
+    final rows = parse([
+      run(1, 'Ana', '55.458'),
+      run(2, 'Vladislav A.', '56.100'),
+    ]).rows;
+    final (row, how) = findMe(rows, serverName: 'Vlad')!;
+    expect((row.id, how), ('run-2', BoardMatch.serverName));
+    expect(findMe(rows, serverName: 'Vlad', others: {'run-2'}), isNull);
+    final two = [
+      ...rows,
+      ...parse([run(3, 'Vlad', '57.000')]).rows,
+    ];
+    expect(findMe(two, serverName: 'Vlad'), isNull);
+    // Saying no to one of them does not make the other one certain.
+    expect(findMe(two, serverName: 'Vlad', others: {'run-2'}), isNull);
+  });
+
+  group('drivers who finished stay on the board', () {
+    BoardRow row(String id, int position, int best) => BoardRow(
+      id: id,
+      name: id,
+      position: position,
+      bestUs: best * 1000,
+      interval: '+$position',
+    );
+    List<(String, int?, bool)> list(Leaderboard b) => [
+      for (final r in b.rows) (r.id, r.position, r.gone),
+    ];
+    final old = Leaderboard(
+      title: 'Heat 1',
+      secondsLeft: 5,
+      rows: [row('a', 1, 51000), row('b', 2, 52000), row('c', 3, 53000)],
+    );
+
+    test('ranked by best lap', () {
+      var now = keepFinished(
+        old,
+        Leaderboard(rows: [row('a', 1, 51000), row('c', 2, 51500)]),
+      );
+      // The best lap of c counts, though b is gone.
+      expect(list(now), [('a', 1, false), ('c', 2, false), ('b', 3, true)]);
+      now = keepFinished(now, Leaderboard(rows: [row('c', 1, 51500)]));
+      expect(list(now), [('a', 1, true), ('c', 2, false), ('b', 3, true)]);
+      now = keepFinished(now, const Leaderboard());
+      expect((now.over, now.title, now.rows.length), (true, '', 3));
+      // The next heat has other rows.
+      now = keepFinished(now, Leaderboard(rows: [row('x', 1, 60000)]));
+      expect(list(now), [('x', 1, false)]);
+    });
+
+    test('ranked by order in a race', () {
+      Leaderboard race(int left) => Leaderboard(
+        byTime: false,
+        secondsLeft: left,
+        rows: [row('a', 1, 51000), row('c', 2, 50000)],
+      );
+      expect(list(keepFinished(old, race(0))), [
+        ('a', 1, false),
+        ('b', 2, true),
+        ('c', 3, false),
+      ]);
+      expect(list(keepFinished(old, race(60))), hasLength(2));
+    });
+
+    test('nobody before, nobody now', () {
+      final now = keepFinished(const Leaderboard(), const Leaderboard());
+      expect((now.rows.length, now.over), (0, false));
+    });
+
+    test('the gaps next to the user', () {
+      expect(placeOf(old, old.rows[1]), (
+        position: 2,
+        ahead: '1.000',
+        behind: '1.000',
+      ));
+      expect(placeOf(old, old.rows.first).ahead, isNull);
+      final race = Leaderboard(byTime: false, rows: old.rows);
+      expect(placeOf(race, race.rows[1]), (
+        position: 2,
+        ahead: '2',
+        behind: '3',
+      ));
+    });
   });
 
   test('a kart number is nobody\'s name', () {

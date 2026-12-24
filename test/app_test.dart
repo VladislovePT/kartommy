@@ -18,6 +18,7 @@ import 'support/kart_simulator.dart';
 import 'package:kartommy/core/track.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/device/kart_device.dart';
+import 'package:kartommy/leaderboard/leaderboard.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/ui/close_up_map.dart';
 import 'package:kartommy/ui/live_screen.dart';
@@ -378,6 +379,46 @@ void main() {
       await shot(tester, 'behind_${style.name}');
     }
     expect(find.text('Behind'), findsOneWidget);
+
+    // The place on the track's own leaderboard, at every size.
+    app.fetchBoard = (_) async => Leaderboard(
+      rows: [
+        for (final (i, best) in [51084, 51419, 52155, 52792].indexed)
+          BoardRow(
+            id: '$i',
+            name: 'Driver $i',
+            position: i + 1,
+            bestUs: best * 1000,
+          ),
+      ],
+    );
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.runAsync(() async {
+      await app.setLiveBoard(true);
+      await app.setBoardName(batalha, 'Driver 2');
+    });
+    for (final style in LiveStyle.values) {
+      await tester.runAsync(() => app.setLiveStyle(style));
+      for (final (name, size, scale) in const [
+        ('', Size(393, 852), 1.0),
+        ('_wide', Size(852, 393), 1.0),
+        ('_small', Size(320, 568), 1.3),
+        ('_small_wide', Size(568, 320), 1.3),
+      ]) {
+        phone(tester, size);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: '$style $name');
+        expect(find.text('P3'), findsOneWidget);
+        expect(find.text('0.736 to P2,  0.637 clear of P4'), findsOneWidget);
+        await shot(tester, 'board_${style.name}$name');
+      }
+    }
+    await tester.runAsync(() => app.setBoardName(batalha, null));
+    await tester.pump();
+    expect(find.textContaining('tap to find yourself'), findsOneWidget);
     await tester.runAsync(() async {
       await app.stopSession();
       await app.disconnect();

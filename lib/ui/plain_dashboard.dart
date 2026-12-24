@@ -7,6 +7,7 @@ import '../app_controller.dart';
 import '../core/lap_timer.dart';
 import '../core/live_style.dart';
 import '../live_session.dart';
+import 'board_strip.dart';
 import 'theme.dart';
 
 /// The state of the recording in a few words.
@@ -35,10 +36,12 @@ class LiveStyleMenu extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<LiveStyle>(
+  Widget build(BuildContext context) => PopupMenuButton<Object>(
     tooltip: 'Dashboard',
     initialValue: app.liveStyle,
-    onSelected: app.setLiveStyle,
+    onSelected: (choice) => choice is LiveStyle
+        ? app.setLiveStyle(choice)
+        : app.setLiveBoard(!app.liveBoard),
     padding: EdgeInsets.zero,
     itemBuilder: (_) => [
       for (final (style, icon, name) in const [
@@ -58,6 +61,22 @@ class LiveStyleMenu extends StatelessWidget {
             ],
           ),
         ),
+      if (AppController.boardVenue(app.live?.info.track) != null) ...[
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          value: 'leaderboard',
+          child: Row(
+            children: [
+              Icon(
+                app.liveBoard ? Icons.check_box : Icons.check_box_outline_blank,
+                color: app.liveBoard ? Kt.slow : Kt.muted,
+              ),
+              const SizedBox(width: 14),
+              const Flexible(child: Text('Leaderboard position')),
+            ],
+          ),
+        ),
+      ],
     ],
     child: SizedBox(
       width: 48,
@@ -347,6 +366,19 @@ class PlainDashboard extends StatelessWidget {
   );
 
   Widget _header() {
+    final venue = app.liveBoard
+        ? AppController.boardVenue(session.info.track)
+        : null;
+    if (venue == null) return _status();
+    return Column(
+      children: [
+        _status(),
+        BoardStrip(app, venue, text: _look.text, muted: _look.muted),
+      ],
+    );
+  }
+
+  Widget _status() {
     final look = _look;
     final color = switch (status.level) {
       LiveLevel.good => look.ahead,
