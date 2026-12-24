@@ -105,29 +105,34 @@ Leaderboard keepFinished(Leaderboard old, Leaderboard next) {
   );
 }
 
-/// Where [row] is, with the gaps to the drivers next to it. In a race they are
-/// as the track shows them, otherwise between the best laps.
-({int position, String? ahead, String? behind}) placeOf(
+/// Where [row] is, and the driver to watch: the one in front, or for the leader
+/// the one behind. In a race the gap is as the track shows it, otherwise it is
+/// between the best laps.
+({int position, BoardRow? rival, String? gap}) placeOf(
   Leaderboard board,
   BoardRow row,
 ) {
   final rows = board.rows, i = rows.indexWhere((r) => r.id == row.id);
-  String? gap(int front, int back) {
-    if (front < 0 || back >= rows.length) return null;
-    if (!board.byTime) {
-      final shown = rows[back].interval.replaceFirst('+', '').trim();
-      return shown.isEmpty || shown == '-' ? null : shown;
-    }
-    return switch ((rows[front].bestUs, rows[back].bestUs)) {
+  final position = row.position ?? i + 1;
+  if (i < 0 || rows.length < 2) {
+    return (position: position, rival: null, gap: null);
+  }
+  final leading = i == 0;
+  final front = rows[leading ? 0 : i - 1], back = rows[leading ? 1 : i];
+  final String? gap;
+  if (board.byTime) {
+    gap = switch ((front.bestUs, back.bestUs)) {
       (final a?, final b?) => ((b - a) / 1e6).toStringAsFixed(3),
       _ => null,
     };
+  } else {
+    final shown = back.interval.replaceFirst('+', '').trim();
+    gap = shown.isEmpty || shown == '-' ? null : shown;
   }
-
   return (
-    position: row.position ?? i + 1,
-    ahead: gap(i - 1, i),
-    behind: gap(i, i + 1),
+    position: position,
+    rival: leading ? back : front,
+    gap: gap == null ? null : '${leading ? '−' : '+'}$gap',
   );
 }
 

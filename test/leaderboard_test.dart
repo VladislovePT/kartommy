@@ -180,18 +180,21 @@ void main() {
       expect((now.rows.length, now.over), (0, false));
     });
 
-    test('the gaps next to the user', () {
-      expect(placeOf(old, old.rows[1]), (
-        position: 2,
-        ahead: '1.000',
-        behind: '1.000',
-      ));
-      expect(placeOf(old, old.rows.first).ahead, isNull);
+    test('the driver in front, or behind the leader', () {
+      (int, String?, String?) place(Leaderboard board, int i) {
+        final p = placeOf(board, board.rows[i]);
+        return (p.position, p.rival?.name, p.gap);
+      }
+
+      expect(place(old, 2), (3, 'b', '+1.000'));
+      expect(place(old, 0), (1, 'b', '−1.000'));
       final race = Leaderboard(byTime: false, rows: old.rows);
-      expect(placeOf(race, race.rows[1]), (
-        position: 2,
-        ahead: '2',
-        behind: '3',
+      expect(place(race, 2), (3, 'b', '+3'));
+      expect(place(race, 0), (1, 'b', '−2'));
+      expect(place(Leaderboard(rows: [row('a', 1, 51000)]), 0), (
+        1,
+        null,
+        null,
       ));
     });
   });

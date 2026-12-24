@@ -316,7 +316,14 @@ class _LiveScreenState extends State<LiveScreen> {
         ? AppController.boardVenue(_session.info.track)
         : null;
     if (venue == null) return _state();
-    final strip = BoardStrip(widget.app, venue, text: Kt.text, muted: Kt.muted);
+    final strip = BoardStrip(
+      widget.app,
+      venue,
+      text: Kt.text,
+      muted: Kt.muted,
+      ahead: Kt.good,
+      behind: Kt.danger,
+    );
     // A small phone sideways has no room for one more line.
     if (MediaQuery.sizeOf(context).height < 360 &&
         _status.level == LiveLevel.good) {

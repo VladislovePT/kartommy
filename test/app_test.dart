@@ -412,10 +412,15 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull, reason: '$style $name');
         expect(find.text('P3'), findsOneWidget);
-        expect(find.text('0.736 to P2,  0.637 clear of P4'), findsOneWidget);
+        expect(find.text('Driver 1'), findsOneWidget);
+        expect(find.text('+0.736'), findsOneWidget);
         await shot(tester, 'board_${style.name}$name');
       }
     }
+    await tester.runAsync(() => app.setBoardName(batalha, 'Driver 0'));
+    await tester.pump();
+    expect(find.text('P1'), findsOneWidget);
+    expect(find.text('−0.335'), findsOneWidget);
     await tester.runAsync(() => app.setBoardName(batalha, null));
     await tester.pump();
     expect(find.textContaining('tap to find yourself'), findsOneWidget);
