@@ -373,7 +373,14 @@ class PlainDashboard extends StatelessWidget {
     return Column(
       children: [
         _status(),
-        BoardStrip(app, venue, text: _look.text, muted: _look.muted),
+        BoardStrip(
+          app,
+          venue,
+          text: _look.text,
+          muted: _look.muted,
+          ahead: _look.ahead,
+          behind: _look.behind,
+        ),
       ],
     );
   }

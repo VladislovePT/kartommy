@@ -146,14 +146,27 @@ class _HomeScreenState extends State<HomeScreen> {
                     alignment: Alignment.topCenter,
                     child: TopShade(),
                   ),
+                if (drive)
+                  SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 0, 0),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: Image(
+                          image: const AssetImage('assets/logo.png'),
+                          // Leaves room for the buttons on a small phone.
+                          height: room.maxWidth < 360 ? 56 : 76,
+                          filterQuality: FilterQuality.medium,
+                          semanticLabel: 'KarTommy',
+                        ),
+                      ),
+                    ),
+                  ),
                 Align(
                   alignment: Alignment.topCenter,
                   child: TopBar(
-                    title: drive
-                        ? 'KarTommy'
-                        : _tab == _Tab.tracks
-                        ? 'Tracks'
-                        : 'Friends',
+                    middle: drive ? const SizedBox() : null,
+                    title: _tab == _Tab.tracks ? 'Tracks' : 'Friends',
                     actions: [
                       if (app.sync case final sync? when drive)
                         SyncButton(sync),

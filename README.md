@@ -60,7 +60,8 @@ The laps in these pictures are simulated.
 - Euroindy's own live timing (from Racefacer), opened from the track page. It looks
   for you by your best lap, by a name you confirmed, or by your name on the server.
   Drivers stay on the board after they finish. "Leaderboard position" in the
-  dashboard menu shows your place and the gaps around you while you drive.
+  dashboard menu shows your place, the driver in front and the gap while you
+  drive.
 - Saves every session on the phone, with lap table and driven line.
 - Included tracks with details, layout and satellite view: Euroindy Batalha, in
   both directions.

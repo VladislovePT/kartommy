@@ -6,8 +6,8 @@ import '../leaderboard/leaderboard.dart';
 import 'leaderboard_screen.dart';
 import 'theme.dart';
 
-/// The user's place on the track's own leaderboard, in one line of a live
-/// dashboard. Opens the whole leaderboard.
+/// The user's place on the track's own leaderboard and the driver in front, in
+/// one line of a live dashboard. Opens the whole leaderboard.
 class BoardStrip extends StatelessWidget {
   const BoardStrip(
     this.app,
@@ -15,11 +15,15 @@ class BoardStrip extends StatelessWidget {
     super.key,
     required this.text,
     required this.muted,
+    required this.ahead,
+    required this.behind,
   });
 
   final AppController app;
   final Venue venue;
-  final Color text, muted;
+
+  /// [behind] is for the gap to the driver in front, [ahead] for a lead.
+  final Color text, muted, ahead, behind;
 
   @override
   Widget build(BuildContext context) {
@@ -45,47 +49,67 @@ class BoardStrip extends StatelessWidget {
                 _ => 'Leaderboard: tap to find yourself',
               }, muted);
             }
-            final place = placeOf(board, me);
-            return Row(
-              children: [
-                Text(
-                  'P${place.position}',
-                  textScaler: TextScaler.noScaling,
-                  style: Kt.time(36, color: text),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'of ${board.rows.length}',
-                  textScaler: TextScaler.noScaling,
-                  style: Kt.label.copyWith(color: muted),
-                ),
-                if (offline) ...[
-                  const SizedBox(width: 8),
-                  Icon(Icons.cloud_off, size: 20, color: muted),
-                ],
-                const SizedBox(width: 14),
-                Expanded(
-                  child: _line(
-                    [
-                      if (place.ahead case final gap?)
-                        '$gap to P${place.position - 1}',
-                      if (place.behind case final gap?)
-                        '$gap clear of P${place.position + 1}',
-                    ].join(',  '),
-                    text,
-                    right: true,
-                  ),
-                ),
-              ],
-            );
+            return _place(board, me, offline);
           },
         ),
       ),
     );
   }
 
-  static Widget _line(String line, Color color, {bool right = false}) => Align(
-    alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+  Widget _place(Leaderboard board, BoardRow me, bool offline) {
+    final (:position, :rival, :gap) = placeOf(board, me);
+    return LayoutBuilder(
+      builder: (context, room) => Row(
+        children: [
+          Text(
+            'P$position',
+            textScaler: TextScaler.noScaling,
+            style: Kt.time(36, color: text),
+          ),
+          if (room.maxWidth > 300) ...[
+            const SizedBox(width: 6),
+            Text(
+              'of ${board.rows.length}',
+              textScaler: TextScaler.noScaling,
+              style: Kt.label.copyWith(color: muted),
+            ),
+          ],
+          if (offline) ...[
+            const SizedBox(width: 8),
+            Icon(Icons.cloud_off, size: 20, color: muted),
+          ],
+          const SizedBox(width: 14),
+          Expanded(
+            child: rival == null
+                ? const SizedBox()
+                : Text(
+                    rival.name.isEmpty ? 'Kart ${rival.kart}' : rival.name,
+                    textAlign: TextAlign.right,
+                    textScaler: TextScaler.noScaling,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: text,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+          ),
+          if (gap != null) ...[
+            const SizedBox(width: 10),
+            Text(
+              gap,
+              textScaler: TextScaler.noScaling,
+              style: Kt.time(32, color: gap.startsWith('+') ? behind : ahead),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static Widget _line(String line, Color color) => Align(
+    alignment: Alignment.centerLeft,
     child: FittedBox(
       fit: BoxFit.scaleDown,
       child: Text(
