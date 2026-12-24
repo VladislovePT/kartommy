@@ -1,137 +1,104 @@
-import 'dart:async';
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../core/lap_timer.dart';
 import '../core/venues.dart';
 import '../leaderboard/leaderboard.dart';
-import '../leaderboard/racefacer.dart';
 import 'pages.dart';
 import 'profile_screen.dart' show count;
 import 'theme.dart';
 
 /// The leaderboard of the track's own timing system, with the user's row.
-class LeaderboardScreen extends StatefulWidget {
-  const LeaderboardScreen(this.app, this.venue, {super.key, this.fetch});
+class LeaderboardScreen extends StatelessWidget {
+  const LeaderboardScreen(this.app, this.venue, {super.key});
 
   final AppController app;
   final Venue venue;
 
-  /// Only given in tests.
-  final Future<Leaderboard> Function()? fetch;
-
-  @override
-  State<LeaderboardScreen> createState() => _LeaderboardScreenState();
-}
-
-class _LeaderboardScreenState extends State<LeaderboardScreen> {
-  static const _every = Duration(seconds: 5);
-
-  late final _fetch = widget.fetch ?? Racefacer(widget.venue.racefacer!).fetch;
-  late final AppLifecycleListener _lifecycle;
-  Timer? _next;
-  bool _busy = false, _visible = true;
-  Leaderboard? _board;
-  String? _problem;
-  String? _chosenId;
-
-  @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(
-      onHide: () {
-        _visible = false;
-        _next?.cancel();
-      },
-      onShow: () {
-        _visible = true;
-        _load();
-      },
+  /// Asks first, because a tap in passing would follow a stranger.
+  Future<void> _choose(BuildContext context, BoardRow row) async {
+    final personal = isPersonal(row.name);
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Are you ${_name(row)}?'),
+        content: Text(
+          personal
+              ? 'The app remembers this name for ${venue.name}. You can remove '
+                    'it again on this page.'
+              : 'This counts for this heat only.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Yes, this is me'),
+          ),
+        ],
+      ),
     );
-    _load();
+    if (!(yes ?? false)) return;
+    app.boardAt(venue).choose(row);
+    if (personal) await app.setBoardName(venue, row.name);
   }
 
-  @override
-  void dispose() {
-    _next?.cancel();
-    _lifecycle.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    if (_busy) return;
-    _busy = true;
-    _next?.cancel();
-    Leaderboard? board;
-    String? problem;
-    try {
-      board = await _fetch();
-    } on FormatException {
-      problem = 'The track\'s live timing sent something unexpected.';
-    } on Object catch (e) {
-      if (e is! IOException && e is! TimeoutException) rethrow;
-      problem = 'No connection to the track\'s live timing.';
-    } finally {
-      _busy = false;
-    }
-    if (!mounted) return;
-    setState(() {
-      _board = board ?? _board;
-      _problem = problem;
-    });
-    if (_visible) _next = Timer(_every, _load);
-  }
-
-  Future<void> _choose(BoardRow row) async {
-    setState(() => _chosenId = row.id);
-    if (isPersonal(row.name)) {
-      await widget.app.setBoardName(widget.venue, row.name);
+  Future<void> _notMe(BoardRow row) async {
+    app.boardAt(venue).notMe(row);
+    final name = app.boardName(venue);
+    if (name != null && findMe([row], name: name) != null) {
+      await app.setBoardName(venue, null);
     }
   }
+
+  static String _name(BoardRow r) => r.name.isEmpty ? 'kart ${r.kart}' : r.name;
 
   static String _left(int seconds) =>
       '${seconds ~/ 60}:${'${seconds % 60}'.padLeft(2, '0')} left';
 
   @override
-  Widget build(BuildContext context) => ListPage(
-    app: widget.app,
-    title: 'Live timing',
-    body: (context, padding) => ListenableBuilder(
-      listenable: widget.app,
-      builder: (context, _) => RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: padding,
-          children: _content(),
+  Widget build(BuildContext context) {
+    final follower = app.boardAt(venue);
+    return ListPage(
+      app: app,
+      title: 'Live timing',
+      body: (context, padding) => ListenableBuilder(
+        listenable: Listenable.merge([app, follower, app.sync?.friends]),
+        builder: (context, _) => RefreshIndicator(
+          onRefresh: follower.load,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: padding,
+            children: _content(context),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
-  List<Widget> _content() {
-    final board = _board, rows = board?.rows ?? const <BoardRow>[];
-    final best = widget.app.recentBestAt(widget.venue, DateTime.now());
-    final name = widget.app.boardName(widget.venue);
-    final me = findMe(rows, chosenId: _chosenId, bestUs: best, name: name);
+  List<Widget> _content(BuildContext context) {
+    final follower = app.boardAt(venue);
+    final board = follower.board, rows = board?.rows ?? const <BoardRow>[];
+    final me = app.meAt(venue);
     return [
-      Text(widget.venue.name, style: Theme.of(context).textTheme.titleMedium),
+      Text(venue.name, style: Theme.of(context).textTheme.titleMedium),
       if (board != null && rows.isNotEmpty)
         Text(
           [
             if (board.title.isNotEmpty) board.title,
+            if (board.over) 'finished',
             if (board.secondsLeft case final s? when s > 0) _left(s),
           ].join(', '),
           style: Kt.label.copyWith(fontFeatures: Kt.digits),
         ),
       const SizedBox(height: 12),
-      if (_problem case final problem?) ...[
+      if (follower.problem case final problem?) ...[
         Text(problem, style: const TextStyle(color: Kt.losing)),
         const SizedBox(height: 12),
       ],
-      if (board == null && _problem == null)
+      if (board == null && follower.problem == null)
         const Center(child: CircularProgressIndicator())
       else if (board != null && rows.isEmpty)
         const Text(
@@ -140,37 +107,95 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
           style: Kt.label,
         )
       else if (rows.isNotEmpty) ...[
-        Text(switch (me?.$2) {
-          BoardMatch.chosen => 'This is you:',
-          BoardMatch.lapTime =>
-            'Found you by your best lap, ${formatLap(best)} on the RaceBox:',
-          BoardMatch.name => 'Found you by name:',
-          null => 'Tap your name, so that the app knows you next time.',
-        }, style: Kt.label),
-        const SizedBox(height: 8),
-        if (me != null) ...[_row(me.$1, true), const SizedBox(height: 12)],
-        for (final r in rows) _row(r, identical(r, me?.$1)),
+        if (me case (final row, final how)) ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text(switch (how) {
+                  BoardMatch.chosen => 'This is you:',
+                  BoardMatch.lapTime =>
+                    'Found you by your best lap, '
+                        '${formatLap(app.recentBestAt(venue, DateTime.now()))} '
+                        'on the RaceBox:',
+                  BoardMatch.name => 'Found you by name:',
+                  BoardMatch.serverName => 'Found you by your server name:',
+                }, style: Kt.label),
+              ),
+              TextButton(
+                onPressed: () => _notMe(row),
+                child: const Text('Not me'),
+              ),
+            ],
+          ),
+          _row(context, row, true),
+          const SizedBox(height: 12),
+        ] else ...[
+          const Text(
+            'Are you driving? Tap your name to follow your place.',
+            style: Kt.label,
+          ),
+          const SizedBox(height: 8),
+        ],
+        for (final r in rows) _row(context, r, identical(r, me?.$1)),
       ],
+      const SizedBox(height: 12),
+      _options(),
     ];
   }
 
-  Widget _row(BoardRow r, bool mine) => Padding(
+  Widget _options() {
+    final name = app.boardName(venue), server = app.sync?.friends.myName;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          ListTile(
+            title: const Text('Your name here'),
+            subtitle: Text(name ?? 'Not set. Tap your row while you drive.'),
+            trailing: name == null
+                ? null
+                : TextButton(
+                    onPressed: () => app.setBoardName(venue, null),
+                    child: const Text('Remove'),
+                  ),
+          ),
+          SwitchListTile(
+            title: const Text('Look for my server name'),
+            subtitle: Text(
+              server == null
+                  ? 'Sign in with the Sync button on the Drive tab first.'
+                  : '"$server" also finds a longer name that starts like it.',
+            ),
+            value: app.boardByServerName && server != null,
+            onChanged: server == null ? null : app.setBoardByServerName,
+          ),
+          SwitchListTile(
+            title: const Text('Show my position while driving'),
+            subtitle: const Text('As a line in every live dashboard.'),
+            value: app.liveBoard,
+            onChanged: app.setLiveBoard,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, BoardRow r, bool mine) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Card(
       clipBehavior: Clip.antiAlias,
       color: mine ? Kt.best.withValues(alpha: 0.28) : null,
       child: ListTile(
         leading: Text('${r.position ?? '–'}', style: Kt.time(28)),
-        title: Text(
-          r.name.isEmpty ? 'Kart ${r.kart}' : r.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        title: Text(_name(r), maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
           [
             if (r.kart.isNotEmpty) 'kart ${r.kart}',
             if (r.laps case final laps?) count(laps, 'lap', 'laps'),
-            if (r.lastUs != null) 'last ${formatLap(r.lastUs)}',
+            if (r.gone)
+              'finished'
+            else if (r.lastUs != null)
+              'last ${formatLap(r.lastUs)}',
           ].join(', '),
           style: const TextStyle(fontFeatures: Kt.digits),
         ),
@@ -178,7 +203,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
           formatLap(r.bestUs),
           style: Kt.time(25, color: mine ? Kt.best : Kt.text),
         ),
-        onTap: () => _choose(r),
+        onTap: mine ? null : () => _choose(context, r),
       ),
     ),
   );

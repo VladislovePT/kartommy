@@ -647,11 +647,12 @@ void main() {
   ) async {
     phone(tester, const Size(393, 852));
     Future<Leaderboard> Function() answer = () async => const Leaderboard();
+    app.fetchBoard = (_) => answer();
     await tester.pumpWidget(
       MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: karTommyTheme(),
-        home: LeaderboardScreen(app, batalha, fetch: () => answer()),
+        home: LeaderboardScreen(app, batalha),
       ),
     );
     await settle(tester);
@@ -677,10 +678,30 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 5));
     await settle(tester);
-    expect(find.textContaining('Tap your name'), findsOneWidget);
+    expect(find.textContaining('Are you driving?'), findsOneWidget);
     expect(find.text('Heat 12, 4:05 left'), findsOneWidget);
-    await tester.tap(find.text('Driver B'));
+    // A tap alone changes nothing.
+    await tester.tap(find.text('Driver A'));
     await settle(tester);
+    expect(find.text('Are you Driver A?'), findsOneWidget);
+    await shot(tester, 'leaderboard_ask');
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(app.meAt(batalha), isNull);
+    Future<void> choose(String name) async {
+      await tester.tap(find.text(name));
+      await settle(tester);
+      await tester.tap(find.text('Yes, this is me'));
+      await settle(tester);
+    }
+
+    await choose('Driver A');
+    expect(app.boardName(batalha), 'Driver A');
+    await tester.tap(find.text('Not me'));
+    await settle(tester);
+    expect(app.boardName(batalha), isNull);
+    expect(app.meAt(batalha), isNull);
+    await choose('Driver B');
     expect(find.text('This is you:'), findsOneWidget);
     expect(app.boardName(batalha), 'Driver B');
     await shot(tester, 'leaderboard');

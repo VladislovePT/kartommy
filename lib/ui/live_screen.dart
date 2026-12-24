@@ -8,6 +8,7 @@ import '../core/lap_timer.dart';
 import '../core/live_style.dart';
 import '../device/kart_device.dart';
 import '../live_session.dart';
+import 'board_strip.dart';
 import 'close_up_map.dart';
 import 'glass.dart';
 import 'plain_dashboard.dart';
@@ -311,6 +312,21 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   Widget _header() {
+    final venue = widget.app.liveBoard
+        ? AppController.boardVenue(_session.info.track)
+        : null;
+    if (venue == null) return _state();
+    final strip = BoardStrip(widget.app, venue, text: Kt.text, muted: Kt.muted);
+    // A small phone sideways has no room for one more line.
+    if (MediaQuery.sizeOf(context).height < 360 &&
+        _status.level == LiveLevel.good) {
+      return _state(instead: strip);
+    }
+    return Column(children: [_state(), strip]);
+  }
+
+  /// [instead] takes the place of the words.
+  Widget _state({Widget? instead}) {
     final app = widget.app;
     final (:text, :level) = _status;
     final color = switch (level) {
@@ -323,17 +339,20 @@ class _LiveScreenState extends State<LiveScreen> {
         Icon(Icons.circle, size: 12, color: color),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: color,
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          child:
+              instead ??
+              Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
         ),
+        const SizedBox(width: 12),
         Text(
           '${(app.latest.value?.speedKmh ?? 0).round()} km/h',
           style: Kt.time(25),

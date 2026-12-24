@@ -18,6 +18,7 @@ Bluetooth. Made for personal use.
   <img src="docs/screenshots/settings.png" width="230" alt="Settings for line width, opacity and triangle size, with a preview">
   <img src="docs/screenshots/track_page.png" width="230" alt="Track page of Euroindy Batalha with its layout and numbered corners">
   <img src="docs/screenshots/leaderboard.png" width="230" alt="The leaderboard of the track, with your row marked">
+  <img src="docs/screenshots/board_numbers.png" width="230" alt="A live dashboard with your leaderboard position">
 </p>
 
 Sideways, for a phone on the steering wheel:
@@ -57,7 +58,9 @@ The laps in these pictures are simulated.
   sessions keep every kart apart.
 - Tracks page: every track with your sessions there, by kart.
 - Euroindy's own live timing (from Racefacer), opened from the track page. It looks
-  for you by your best lap on the RaceBox or by the name you tapped before.
+  for you by your best lap, by a name you confirmed, or by your name on the server.
+  Drivers stay on the board after they finish. "Leaderboard position" in the
+  dashboard menu shows your place and the gaps around you while you drive.
 - Saves every session on the phone, with lap table and driven line.
 - Included tracks with details, layout and satellite view: Euroindy Batalha, in
   both directions.

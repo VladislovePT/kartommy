@@ -50,6 +50,7 @@ class Racefacer {
           if (_text(data[key]) case final part when part.isNotEmpty) part,
       ].join(', '),
       secondsLeft: _whole(data['time_left_in_seconds']),
+      byTime: data['ranking_key'] == 'by_time',
       rows: [
         for (final r in runs is List ? runs : const <Object?>[])
           if (r is Map) _row(r),
@@ -63,7 +64,7 @@ class Racefacer {
       id: _text(r['uuid'] ?? r['id']),
       name: name.isEmpty ? team : name,
       kart: _text(r['kart']),
-      gap: _text(r['gap']),
+      interval: _text(r['int']),
       position: _whole(r['pos']),
       laps: _whole(r['total_laps']),
       lastUs: _lap(r['last_time'], r['last_time_raw']),
