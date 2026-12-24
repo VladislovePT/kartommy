@@ -14,7 +14,7 @@ import 'glass.dart';
 import 'lights_view.dart';
 import 'pages.dart';
 import 'replay.dart';
-import 'settings_screen.dart';
+import 'style_menu.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
 import 'track_map.dart';
@@ -71,6 +71,9 @@ class _LapMapScreenState extends State<LapMapScreen>
 
   /// What the bar and the pane cover of the map.
   EdgeInsets _covered = EdgeInsets.zero;
+
+  /// Whether the magnifying lens is on.
+  bool _magnify = false;
 
   CompareStyle get _style => widget.app.compareStyle;
   bool get _lights => _style == CompareStyle.lights;
@@ -138,6 +141,14 @@ class _LapMapScreenState extends State<LapMapScreen>
     _zone = null;
     _replay.reset();
     if (c == null) return;
+    _light = [
+      LightLine(c.reference, Kt.best, width: 0.7, glow: 0.2),
+      LightLine(
+        c.lap,
+        const Color(0xFFD5DCE5),
+        parts: (i) => _lossColour(c, i),
+      ),
+    ];
     _deltas = [DeltaLine(c.lap.distance, c.delta)];
     _corners = [
       for (final z in c.zones)
@@ -183,7 +194,6 @@ class _LapMapScreenState extends State<LapMapScreen>
   }
 
   void _fit(List<LatLng> points, double around, double maxZoom) {
-    if (_lights) return;
     _map.fitCamera(
       CameraFit.coordinates(
         coordinates: points,
@@ -191,17 +201,6 @@ class _LapMapScreenState extends State<LapMapScreen>
         maxZoom: maxZoom,
       ),
     );
-  }
-
-  void _choose(CompareStyle style) {
-    _replay.stopFollowing();
-    setState(() {
-      widget.app.setCompareStyle(style);
-    });
-    // The lens needs something to look at.
-    if (style == CompareStyle.lights && _zone == null) {
-      if (_lost.firstOrNull case final worst?) _show(worst);
-    }
   }
 
   /// Corners that cost time, the worst first.
@@ -225,7 +224,10 @@ class _LapMapScreenState extends State<LapMapScreen>
       ..stopFollowing()
       ..reset();
     _page.currentState?.showMap();
-    _fit(_line(_comparison!.lap, zone.first, zone.last), 40, 20);
+    // The lens already enlarges the corner.
+    _lights && _magnify
+        ? _fit(_line(_comparison!.lap), 28, 19)
+        : _fit(_line(_comparison!.lap, zone.first, zone.last), 40, 20);
   }
 
   static const _losing = Kt.danger, _losingLittle = Kt.losing;
@@ -304,67 +306,48 @@ class _LapMapScreenState extends State<LapMapScreen>
                 selected: _view,
                 onChanged: (v) => setState(() => _view = v),
               ),
-        actions: [_styleMenu()],
+        actions: [StyleMenu(widget.app, onChosen: () => setState(() {}))],
       ),
       map: (context, covered) {
         _covered = covered;
-        return _lights ? _lens(c) : _mapArea(c);
+        return _lights
+            ? Stack(fit: StackFit.expand, children: [_mapArea(c), _lens(c)])
+            : _mapArea(c);
       },
       children: _lights ? _lightsPanel(c) : _panel(c),
     );
   }
 
-  Widget _styleMenu() => GlassMenu<VoidCallback>(
-    icon: Icons.layers_outlined,
-    tooltip: 'Style',
-    onSelected: (action) => action(),
-    items: (_) => [
-      for (final (style, icon, name) in const [
-        (
-          CompareStyle.satellite,
-          Icons.satellite_alt_outlined,
-          'Satellite photo',
-        ),
-        (CompareStyle.lights, Icons.search, 'Lights and lens'),
-        (CompareStyle.street, Icons.map_outlined, 'Street map'),
-      ])
-        PopupMenuItem(
-          value: () => _choose(style),
-          child: Row(
-            children: [
-              Icon(icon, color: style == _style ? Kt.slow : Kt.muted),
-              const SizedBox(width: 14),
-              Text(
-                name,
-                style: TextStyle(color: style == _style ? Kt.slow : Kt.text),
-              ),
-            ],
-          ),
-        ),
-      const PopupMenuDivider(),
-      PopupMenuItem(
-        value: () => Navigator.push<void>(
-          context,
-          MaterialPageRoute(builder: (_) => SettingsScreen(widget.app)),
-        ),
-        child: const Row(
-          children: [
-            Icon(Icons.tune, color: Kt.muted),
-            SizedBox(width: 14),
-            Text('Settings'),
-          ],
-        ),
-      ),
-    ],
-  );
+  /// The light of the lines. Made once, because the glow is drawn from it for
+  /// every step of a zoom.
+  late List<LightLine> _light;
 
-  Widget _lens(LapComparison c) => LightsView(
-    comparison: c,
-    zone: _zone,
-    clock: _replay.clock,
-    shift: () => _shift,
-    covered: _covered,
-    lossColour: (i) => _lossColour(c, i),
+  Widget _lens(LapComparison c) => ListenableBuilder(
+    listenable: widget.app,
+    builder: (context, _) => Lens(
+      map: _map,
+      shown: _magnify,
+      onShown: (on) {
+        setState(() => _magnify = on);
+        // The lens needs something to look at, away from the edges.
+        if (on && _zone != null) _fit(_line(c.lap), 28, 19);
+      },
+      size: widget.app.mapStyle.lensSize,
+      onSize: (size, {required save}) => widget.app.setMapStyle(
+        widget.app.mapStyle.copyWith(lensSize: size),
+        save: save,
+      ),
+      lines: _light,
+      tarmac: c.reference,
+      subject: c.lap,
+      zone: _zone,
+      clock: _replay.clock,
+      karts: (now) => [
+        (c.reference, now - _shift, Kt.best),
+        (c.lap, now, Colors.white),
+      ],
+      covered: _covered,
+    ),
   );
 
   Widget _mapArea(LapComparison c) {
@@ -373,23 +356,28 @@ class _LapMapScreenState extends State<LapMapScreen>
     final named = c.zones.where((z) => !z.name.startsWith('Corner'));
     return TrackMap(
       controller: _map,
-      layer: _style == CompareStyle.street
-          ? MapLayer.street
-          : MapLayer.satellite,
+      layer: switch (_style) {
+        CompareStyle.satellite => MapLayer.satellite,
+        CompareStyle.street => MapLayer.street,
+        CompareStyle.lights => MapLayer.lights,
+      },
       insets: _covered,
       center: points.first,
       fit: points,
       finish: widget.timer.track.finish,
-      sectors: widget.timer.track.sectors,
+      sectors: _lights ? const [] : widget.timer.track.sectors,
       overlays: [
-        LapLines([
-          Polyline(
-            points: _line(c.reference),
-            color: Kt.best,
-            strokeWidth: style.referenceWidth,
-          ),
-          ..._coloured(c, style.lapWidth),
-        ]),
+        if (_lights)
+          LightsLayer(lines: _light, tarmac: c.reference)
+        else
+          LapLines([
+            Polyline(
+              points: _line(c.reference),
+              color: Kt.best,
+              strokeWidth: style.referenceWidth,
+            ),
+            ..._coloured(c, style.lapWidth),
+          ]),
         MarkerLayer(
           rotate: true,
           markers: [
@@ -528,7 +516,8 @@ class _LapMapScreenState extends State<LapMapScreen>
                   ),
                 ),
                 Text(switch (z) {
-                  null => 'The lens follows your kart',
+                  null when _magnify => 'The magnifier follows your kart',
+                  null => 'Pinch to zoom, or pick a corner',
                   _ when z.lossSeconds < LapComparison.minLoss =>
                     'No clear time lost here',
                   _ when z.slips.isEmpty =>
@@ -713,7 +702,7 @@ class _LapMapScreenState extends State<LapMapScreen>
                       '$speed km/h, ${other.who} did $refSpeed here',
               }, style: Kt.label.copyWith(fontFeatures: Kt.digits)),
             ),
-            if (!_lights) FollowButton(_replay),
+            FollowButton(_replay),
           ],
         ),
         const SizedBox(height: 8),

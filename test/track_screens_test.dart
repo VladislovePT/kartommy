@@ -14,6 +14,7 @@ import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/sync_controller.dart';
 import 'package:kartommy/ui/delta_chart.dart';
 import 'package:kartommy/ui/lap_map_screen.dart';
+import 'package:kartommy/ui/glass.dart';
 import 'package:kartommy/ui/lights_view.dart';
 import 'package:kartommy/ui/session_screen.dart';
 import 'package:kartommy/ui/theme.dart';
@@ -222,24 +223,78 @@ void main() {
     await settle(tester);
     await shot(tester, 'compare_speed');
 
-    // The other style: lights, with the lens on the worst corner.
+    // The lights: a map like the others, with a magnifier when wanted.
     await tester.tap(find.byTooltip('Style'));
     await tester.pumpAndSettle();
     await shot(tester, 'style_menu');
-    await tester.tap(find.text('Lights and lens'));
+    await tester.tap(find.text('Lights'));
     await tester.pumpAndSettle();
-    expect(find.byType(LightsView), findsOneWidget);
-    expect(find.byType(TrackMap), findsNothing);
+    expect(find.byType(LightsLayer), findsOneWidget);
+    expect(find.byType(MapTiles), findsNothing);
     expect(app.compareStyle, CompareStyle.lights);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Whole lap'));
+    await settle(tester);
+    await shot(tester, 'compare_lights');
+    double zoom() =>
+        MapCamera.of(tester.element(find.byType(LightsLayer))).zoom;
+    final whole = zoom();
+    final middle =
+        tester.getCenter(find.byType(TrackMap)) - const Offset(0, 150);
+    final one = await tester.startGesture(middle - const Offset(20, 0));
+    final two = await tester.startGesture(middle + const Offset(20, 0));
+    for (var i = 0; i < 5; i++) {
+      await one.moveBy(const Offset(-10, 0));
+      await two.moveBy(const Offset(10, 0));
+      await tester.pump();
+    }
+    await one.up();
+    await two.up();
+    await settle(tester);
+    expect(zoom(), greaterThan(whole + 0.5));
+    await shot(tester, 'compare_lights_zoom');
+
+    final lens = find.byWidgetPredicate(
+      (w) => w is Glass && w.blur == 0,
+      skipOffstage: false,
+    );
+    expect(lens, findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'T6'));
+    await settle(tester);
+    await shot(tester, 'compare_lights_corner');
+    await tester.tap(find.byTooltip('Magnifier'));
+    await settle(tester);
+    expect(lens, findsOneWidget);
     await tester.tap(find.byTooltip('Play both karts'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 4));
     await tester.tap(find.byTooltip('Pause'));
     await settle(tester);
-    await shot(tester, 'compare_lights');
+    await shot(tester, 'compare_lens');
+
+    // Pinching the lens makes it smaller, dragging moves it.
+    final before = tester.getRect(lens);
+    final a = await tester.startGesture(before.center - const Offset(80, 0));
+    final b = await tester.startGesture(before.center + const Offset(80, 0));
+    for (var i = 0; i < 4; i++) {
+      await a.moveBy(const Offset(10, 0));
+      await b.moveBy(const Offset(-10, 0));
+      await tester.pump();
+    }
+    await a.up();
+    await b.up();
+    await settle(tester);
+    final small = tester.getRect(lens);
+    expect(small.width, lessThan(before.width * 0.8));
+    expect(app.mapStyle.lensSize, lessThan(0.8));
+    final still = zoom();
+    await tester.drag(lens, const Offset(-60, 60));
+    await settle(tester);
+    expect(tester.getRect(lens).left, lessThan(small.left - 20));
+    expect(zoom(), still);
+    await shot(tester, 'compare_lens_small');
     await tester.tap(find.widgetWithText(ChoiceChip, 'Whole lap'));
     await settle(tester);
-    expect(find.text('The lens follows your kart'), findsOneWidget);
+    expect(find.text('The magnifier follows your kart'), findsOneWidget);
     await tester.tap(find.byTooltip('Play both karts'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 12));
@@ -258,7 +313,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Satellite photo'));
     await settle(tester);
-    expect(find.byType(TrackMap), findsOneWidget);
+    expect(find.byType(LightsLayer), findsNothing);
+    expect(lens, findsNothing);
   });
 
   testWidgets('all laps together: replay, corners and choosing laps', (
@@ -322,6 +378,25 @@ void main() {
     await settle(tester);
     await shot(tester, 'all_laps_corner');
     await tester.pump(const Duration(seconds: 60));
+
+    await tester.tap(find.byTooltip('Style'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lights'));
+    await settle(tester);
+    expect(find.byType(LightsLayer), findsOneWidget);
+    expect(karts(), 6);
+    await tester.tap(find.byTooltip('Magnifier'));
+    await settle(tester);
+    await shot(tester, 'all_laps_lens');
+    await tester.tap(find.byTooltip('Hide the magnifier'));
+    await tester.tap(find.text('Whole lap'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Play all karts'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 25));
+    await tester.tap(find.byTooltip('Pause'));
+    await settle(tester);
+    await shot(tester, 'all_laps_lights');
     expect(find.byTooltip('Play all karts'), findsOneWidget);
 
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;

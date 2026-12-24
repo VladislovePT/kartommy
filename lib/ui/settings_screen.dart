@@ -104,6 +104,20 @@ class SettingsScreen extends StatelessWidget {
             'the lap number.',
             style: Kt.label,
           ),
+          const SizedBox(height: 12),
+          const _Title('Magnifier'),
+          slider(
+            'Size',
+            style.lensSize,
+            MapStyle.lensSizes,
+            0.05,
+            percent,
+            (v) => style.copyWith(lensSize: v),
+          ),
+          const Text(
+            'For the lights style. You can also pinch the magnifier itself.',
+            style: Kt.label,
+          ),
           const SizedBox(height: 20),
           OutlinedButton(
             onPressed: style == const MapStyle()
@@ -157,7 +171,9 @@ class _Slider extends StatelessWidget {
             min: range.$1,
             max: range.$2,
             semanticFormatterCallback: text,
-            onChanged: (v) => onChanged((v / step).round() * step),
+            onChanged: (v) => onChanged(
+              ((v / step).round() * step).clamp(range.$1, range.$2),
+            ),
             onChangeEnd: (_) => onDone(),
           ),
         ),

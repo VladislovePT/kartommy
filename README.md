@@ -10,8 +10,10 @@ Bluetooth. Made for personal use.
   <img src="docs/screenshots/live.png" width="230" alt="Live screen: 0.45 seconds ahead of the best lap, predicted lap 46.4">
   <img src="docs/screenshots/compare_time.png" width="230" alt="Two laps compared on the satellite photo of Batalha, coloured by time lost">
   <img src="docs/screenshots/compare_corner.png" width="230" alt="Zoomed in on corner T6, with the reasons it cost 0.74 seconds">
-  <img src="docs/screenshots/compare_lights.png" width="230" alt="The same laps as lights on black, with a magnifying lens on corner T6">
+  <img src="docs/screenshots/compare_lights.png" width="230" alt="The same laps as lights on black">
+  <img src="docs/screenshots/compare_lens.png" width="230" alt="The magnifying lens on corner T6, with both karts">
   <img src="docs/screenshots/all_laps.png" width="230" alt="Six laps together, with a chart of where each one lost time">
+  <img src="docs/screenshots/all_laps_lights.png" width="230" alt="Six laps together as lights, glowing where they differ most">
   <img src="docs/screenshots/compare_friend.png" width="230" alt="Your lap against a friend's on the satellite photo of Batalha">
   <img src="docs/screenshots/settings.png" width="230" alt="Settings for line width, opacity and triangle size, with a preview">
   <img src="docs/screenshots/track_page.png" width="230" alt="Track page of Euroindy Batalha with its layout and numbered corners">
@@ -36,16 +38,16 @@ The laps in these pictures are simulated.
   both directions.
 - Lap comparison on the satellite photo: time lost, speed and driven lines, plus
   a list of the corners that cost time and what was different there.
-- Three styles for that comparison, chosen at the top right: satellite photo,
-  street map, or lights on black with a lens that follows the kart or enlarges a
-  corner.
+- Three styles for comparing laps, chosen at the top right: satellite photo,
+  street map, or lights on black. The lights have a magnifier button: the lens
+  follows the kart or enlarges a corner. Drag it away, or pinch it to resize.
 - Replay of both laps at once, from a quarter to double speed. Triangles show
   the direction each kart is moving, with the gap in seconds and metres. Tap a
   corner to replay only that corner.
 - All laps of a session on the map at once, with every kart replaying together,
   and the corners you drive least consistently. Choose which laps count.
 - Settings for the look of the map: width and opacity of the track line and the
-  lap lines, and the size of the kart triangles.
+  lap lines, and the size of the kart triangles and the magnifier.
 - Sync with your own server, if you want one: see [`server`](server/README.md).
   Everything is saved on the phone first and works without a connection.
 - Share sessions with friends on the same server. Everyone has a profile with

@@ -96,7 +96,9 @@ void main() {
   });
 
   test('the map look is saved, and nonsense in the file is ignored', () async {
-    await app.setMapStyle(app.mapStyle.copyWith(trackWidth: 9, kartSize: 33));
+    await app.setMapStyle(
+      app.mapStyle.copyWith(trackWidth: 9, kartSize: 33, lensSize: 0.6),
+    );
     await app.setCompareStyle(CompareStyle.lights);
     final again = AppController(Store(dir));
     await again.load();

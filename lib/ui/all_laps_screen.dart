@@ -8,12 +8,13 @@ import '../app_controller.dart';
 import '../core/analysis.dart';
 import '../core/consistency.dart';
 import '../core/lap_timer.dart';
+import '../core/map_style.dart';
 import '../core/sample.dart';
 import 'delta_chart.dart';
-import 'glass.dart';
 import 'pages.dart';
 import 'replay.dart';
-import 'settings_screen.dart';
+import 'lights_view.dart';
+import 'style_menu.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
 import 'track_map.dart';
@@ -49,6 +50,10 @@ class _AllLapsScreenState extends State<AllLapsScreen>
       if (_session.isOnPace(c)) c,
   };
 
+  /// Whether the magnifying lens is on.
+  bool _magnify = false;
+  bool get _lights => widget.app.compareStyle == CompareStyle.lights;
+
   final _page = GlobalKey<MapPageState>();
 
   /// What the bar and the pane cover of the map.
@@ -59,6 +64,7 @@ class _AllLapsScreenState extends State<AllLapsScreen>
   List<LapComparison> _laps = [];
   List<CornerSpread> _corners = [];
   List<DeltaLine> _deltas = [];
+  List<LightLine> _light = [];
   late final List<(double, String)> _names = [
     for (final z in _best.zones)
       (_best.lap.distance[z.apex] / _best.lap.distance.last, z.name),
@@ -129,11 +135,35 @@ class _AllLapsScreenState extends State<AllLapsScreen>
     final best = _laps.indexWhere((c) => identical(c.lap, c.reference));
     if (best >= 0) _laps.add(_laps.removeAt(best));
     _corners = SessionLaps.corners(_laps);
+    final varied = _varied;
+    _light = [
+      for (final c in _laps)
+        if (identical(c, _best))
+          LightLine(
+            c.lap,
+            _colours[c]!,
+            // Shines where the laps differ most.
+            parts: (i) =>
+                varied.any((v) => _isIn(c, v, i)) ? Kt.slow : Colors.white,
+            onlyGlow: true,
+          )
+        else
+          LightLine(c.lap, _colours[c]!, width: 0.7, glow: 0.1),
+    ];
     _deltas = [
       for (final c in _laps)
         DeltaLine(c.refDistance, c.delta, color: _colours[c]!),
     ];
   }
+
+  /// The corners that vary most. They stand out on the map as well.
+  Set<int> get _varied => {
+    for (final c in _corners.take(3))
+      if (c.deviation >= LapComparison.minLoss) c.refFirst,
+  };
+
+  static bool _isIn(LapComparison c, int refFirst, int i) =>
+      c.zones.any((z) => z.refFirst == refFirst && i >= z.first && i <= z.last);
 
   void _toggle(LapComparison c) {
     // One lap has to stay, or there is nothing to show.
@@ -173,7 +203,10 @@ class _AllLapsScreenState extends State<AllLapsScreen>
       ..reset();
     _page.currentState?.showMap();
     final z = _best.zones.firstWhere((z) => z.refFirst == corner.refFirst);
-    _fit(_lines[_best]!.sublist(z.first, z.last + 1), 40, 20);
+    // The lens already enlarges the corner.
+    _lights && _magnify
+        ? _fit(_lines[_best]!, 28, 19)
+        : _fit(_lines[_best]!.sublist(z.first, z.last + 1), 40, 20);
   }
 
   void _wholeLap() {
@@ -207,50 +240,73 @@ class _AllLapsScreenState extends State<AllLapsScreen>
           key: _page,
           bar: TopBar(
             title: 'All laps',
-            actions: [
-              GlassIconButton(
-                tooltip: 'Settings',
-                onPressed: () => Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(builder: (_) => SettingsScreen(widget.app)),
-                ),
-                icon: Icons.tune_rounded,
-              ),
-            ],
+            actions: [StyleMenu(widget.app, onChosen: () => setState(() {}))],
           ),
           map: (context, covered) {
             _covered = covered;
-            return _mapArea();
+            return _lights
+                ? Stack(fit: StackFit.expand, children: [_mapArea(), _lens()])
+                : _mapArea();
           },
           children: _panel(),
         );
 
+  Widget _lens() => ListenableBuilder(
+    listenable: widget.app,
+    builder: (context, _) => Lens(
+      map: _map,
+      shown: _magnify,
+      onShown: (on) {
+        setState(() => _magnify = on);
+        if (on && _corner != null) _fit(_lines[_best]!, 28, 19);
+      },
+      size: widget.app.mapStyle.lensSize,
+      onSize: (size, {required save}) => widget.app.setMapStyle(
+        widget.app.mapStyle.copyWith(lensSize: size),
+        save: save,
+      ),
+      lines: _light,
+      tarmac: _best.lap,
+      subject: _laps.last.lap,
+      zone: _zone(_laps.last),
+      clock: _replay.clock,
+      karts: (now) => [
+        for (final c in _laps) (c.lap, _entry(c) + now, _colours[c]!),
+      ],
+      covered: _covered,
+    ),
+  );
+
   Widget _mapArea() {
     final style = MapStyleScope.of(context);
     final points = _lines[_best]!;
-    // The corners that vary most stand out on the map as well.
-    final varied = {
-      for (final c in _corners.take(3))
-        if (c.deviation >= LapComparison.minLoss) c.refFirst,
-    };
+    final varied = _varied;
     return TrackMap(
       controller: _map,
+      layer: switch (widget.app.compareStyle) {
+        CompareStyle.satellite => MapLayer.satellite,
+        CompareStyle.street => MapLayer.street,
+        CompareStyle.lights => MapLayer.lights,
+      },
       insets: _covered,
       center: points.first,
       fit: points,
       finish: widget.timer.track.finish,
-      sectors: widget.timer.track.sectors,
+      sectors: _lights ? const [] : widget.timer.track.sectors,
       overlays: [
-        LapLines([
-          for (final c in _laps)
-            Polyline(
-              points: _lines[c]!,
-              color: _colours[c]!,
-              strokeWidth: identical(c, _best)
-                  ? style.lapWidth
-                  : style.referenceWidth,
-            ),
-        ]),
+        if (_lights)
+          LightsLayer(lines: _light, tarmac: _best.lap)
+        else
+          LapLines([
+            for (final c in _laps)
+              Polyline(
+                points: _lines[c]!,
+                color: _colours[c]!,
+                strokeWidth: identical(c, _best)
+                    ? style.lapWidth
+                    : style.referenceWidth,
+              ),
+          ]),
         MarkerLayer(
           rotate: true,
           markers: [
