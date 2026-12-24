@@ -17,6 +17,7 @@ Bluetooth. Made for personal use.
   <img src="docs/screenshots/compare_friend.png" width="230" alt="Your lap against a friend's on the satellite photo of Batalha">
   <img src="docs/screenshots/settings.png" width="230" alt="Settings for line width, opacity and triangle size, with a preview">
   <img src="docs/screenshots/track_page.png" width="230" alt="Track page of Euroindy Batalha with its layout and numbered corners">
+  <img src="docs/screenshots/track_leiria.png" width="230" alt="Track page of Kartódromo de Leiria with its layout and thirteen numbered corners">
   <img src="docs/screenshots/leaderboard.png" width="230" alt="The leaderboard of the track, with your row marked">
   <img src="docs/screenshots/board_numbers.png" width="230" alt="A live dashboard with your leaderboard position">
 </p>
@@ -63,8 +64,9 @@ The laps in these pictures are simulated.
   dashboard menu shows your place, the driver in front and the gap while you
   drive.
 - Saves every session on the phone, with lap table and driven line.
-- Included tracks with details, layout and satellite view: Euroindy Batalha, in
-  both directions.
+- Included tracks with details, layout and satellite view: Euroindy Batalha,
+  Kartódromo de Leiria, Kartódromo de Alcanede and Funpark Fátima, in both
+  directions where the track allows it.
 - Lap comparison on the satellite photo: time lost, speed and driven lines, plus
   a list of the corners that cost time and what was different there.
 - Three styles for comparing laps, chosen at the top right: satellite photo,

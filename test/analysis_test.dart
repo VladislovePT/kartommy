@@ -5,6 +5,7 @@ import 'package:kartommy/core/analysis.dart';
 import 'package:kartommy/core/lap_timer.dart';
 import 'package:kartommy/core/race_simulator.dart';
 import 'package:kartommy/core/sample.dart';
+import 'package:kartommy/core/track.dart';
 import 'package:kartommy/core/venues.dart';
 
 List<Sample> drive(RaceSimulator sim) => [
@@ -59,6 +60,49 @@ void main() {
     expect(right.first.sectorsUs, everyElement(isNotNull));
     expect(LapTimer.replay(batalha.layouts[0], samples).laps, isEmpty);
   });
+
+  // Official or GPS-measured length of the layout that was traced.
+  for (final (venue, metres) in [
+    (leiria, 1006),
+    (alcanede, 632),
+    (fatima, 1024),
+  ]) {
+    test('${venue.name}: the outline fits its length, lines and corners', () {
+      final outline = venue.outline;
+      expect(
+        RaceSimulator(outline, laps: 1).trackLength,
+        inInclusiveRange(metres * 0.95, metres),
+      );
+      for (final (i, layout) in venue.layouts.indexed) {
+        final way = i == 0
+            ? outline
+            : [outline.first, ...outline.skip(1).toList().reversed];
+        final sim = RaceSimulator(way, laps: 3);
+        final samples = drive(sim);
+        final laps = LapTimer.replay(layout, samples).laps;
+        expect(laps, hasLength(3));
+        for (var n = 1; n <= 3; n++) {
+          expect(
+            laps[n - 1].durationUs / 1e6,
+            closeTo(sim.lapSeconds(n), 0.03),
+          );
+          expect(laps[n - 1].sectorsUs, hasLength(3));
+          expect(laps[n - 1].sectorsUs, everyElement(greaterThan(8000000)));
+        }
+        for (final other in venue.layouts) {
+          if (other == layout) continue;
+          expect(LapTimer.replay(other, samples).laps, isEmpty);
+        }
+      }
+      for (final c in venue.corners) {
+        final nearest = outline
+            .map((p) => toMetres(p.$1, p.$2, c.latitude, c.longitude).magnitude)
+            .reduce(min);
+        expect(nearest, lessThan(4), reason: c.name);
+      }
+      expect(venueAt(outline.first.$1, outline.first.$2), same(venue));
+    });
+  }
 
   test('two equal laps show no difference', () {
     final c = compare(const [], noise: 0.03);
