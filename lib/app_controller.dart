@@ -92,6 +92,12 @@ class AppController extends ChangeNotifier implements SyncLocal {
         if (tidyKart(value) case final kart?) _karts['$key'] = kart;
       }
     }
+    _boardNames.clear();
+    if (settings['boardNames'] case final Map names) {
+      for (final MapEntry(:key, :value) in names.entries) {
+        if (value is String) _boardNames['$key'] = value;
+      }
+    }
     if (settings['ghostLead'] case final num lead) {
       _ghostLeadMs = lead.clamp(0, maxGhostLeadMs).round();
     }
@@ -109,6 +115,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'compareStyle': _compareStyle.name,
     'liveStyle': _liveStyle.name,
     'karts': _karts,
+    'boardNames': _boardNames,
     'ghostLead': _ghostLeadMs,
     if (device case final RaceBoxDevice d) ...{
       'deviceId': d.id,
@@ -217,6 +224,39 @@ class AppController extends ChangeNotifier implements SyncLocal {
     kart == null ? _karts.remove(_place(track)) : _karts[_place(track)] = kart;
     notifyListeners();
     await _saveSettings();
+  }
+
+  /// The user's name on the leaderboard of each venue.
+  final Map<String, String> _boardNames = {};
+
+  String? boardName(Venue venue) => _boardNames[venue.id];
+
+  Future<void> setBoardName(Venue venue, String? name) async {
+    name == null ? _boardNames.remove(venue.id) : _boardNames[venue.id] = name;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  /// The best lap that the RaceBox timed at [venue] in the last few hours, to
+  /// find the user on the leaderboard with.
+  int? recentBestAt(Venue venue, DateTime now) {
+    bool here(Track? t) => venue.layouts.any((l) => l.id == t?.id);
+    final running = live;
+    if (running != null && here(running.info.track)) {
+      final best = running.timer?.best?.durationUs;
+      if (best != null && !running.info.simulated) return best;
+    }
+    // Newest first.
+    return sessions
+        .where(
+          (s) =>
+              !s.simulated &&
+              here(s.track) &&
+              s.bestLapUs != null &&
+              now.difference(s.startedAt).abs() < const Duration(hours: 3),
+        )
+        .firstOrNull
+        ?.bestLapUs;
   }
 
   /// Karts to choose from: those for hire at [track], and those that the user

@@ -147,12 +147,24 @@ Future<void> rename(BuildContext context, AppController app) async {
 
 /// The tracks and karts of one person, with the sessions driven there.
 class PersonSessions extends StatefulWidget {
-  const PersonSessions(this.app, {super.key, this.friendId});
+  const PersonSessions(
+    this.app, {
+    super.key,
+    this.friendId,
+    this.where,
+    this.at,
+  });
 
   final AppController app;
 
   /// Null for the user's own sessions.
   final String? friendId;
+
+  /// Leaves out other sessions.
+  final bool Function(SessionInfo session)? where;
+
+  /// The name of the page's track. Groups are then called after their kart.
+  final String? at;
 
   @override
   State<PersonSessions> createState() => _PersonSessionsState();
@@ -199,10 +211,14 @@ class _PersonSessionsState extends State<PersonSessions> {
     builder: (context, _) {
       final id = widget.friendId;
       final friend = id == null ? null : _sync?.friends.byId(id);
+      final sessions = id == null
+          ? app.sessions
+          : [
+              for (final s in friend?.sessions ?? const <SharedSession>[])
+                s.info,
+            ];
       final tracks = TrackSessions.group(
-        id == null
-            ? app.sessions
-            : [for (final s in friend?.sessions ?? const []) s.info],
+        sessions.where(widget.where ?? (_) => true),
       );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -224,6 +240,15 @@ class _PersonSessionsState extends State<PersonSessions> {
     },
   );
 
+  /// "390 cc", or "390 cc, anticlockwise" for another way round.
+  String _kartAndLayout(TrackSessions t) {
+    final prefix = '${widget.at}, ';
+    return [
+      t.kart ?? 'Kart not set',
+      if (t.name.startsWith(prefix)) t.name.substring(prefix.length),
+    ].join(', ');
+  }
+
   Widget _track(TrackSessions t, Friend? friend, {required bool open}) => Card(
     clipBehavior: Clip.antiAlias,
     child: ExpansionTile(
@@ -232,11 +257,14 @@ class _PersonSessionsState extends State<PersonSessions> {
       ),
       initiallyExpanded: open,
       shape: const Border(),
-      leading: const Icon(Icons.flag_rounded, color: Kt.muted),
-      title: Text(t.name),
+      leading: Icon(
+        widget.at == null ? Icons.flag_rounded : Icons.sports_motorsports,
+        color: Kt.muted,
+      ),
+      title: Text(widget.at == null ? t.name : _kartAndLayout(t)),
       subtitle: Text(
         [
-          t.kart ?? 'Kart not set',
+          if (widget.at == null) t.kart ?? 'Kart not set',
           count(t.sessions.length, 'session', 'sessions'),
           if (t.bestUs case final best?) 'best ${formatLap(best)}',
         ].join(', '),

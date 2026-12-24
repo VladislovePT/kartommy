@@ -16,6 +16,7 @@ import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'sync_screen.dart';
 import 'theme.dart';
+import 'track_list.dart';
 import 'tracks_screen.dart';
 
 String formatDate(DateTime utc) {
@@ -26,7 +27,7 @@ String formatDate(DateTime utc) {
 
 enum _Tab {
   drive('Drive', Icons.sports_motorsports_outlined),
-  sessions('Sessions', Icons.format_list_bulleted_rounded),
+  tracks('Tracks', Icons.route_outlined),
   friends('Friends', Icons.people_outline_rounded);
 
   const _Tab(this.label, this.icon);
@@ -129,8 +130,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         bottom + 8,
                       ),
                       children: [
-                        if (tab == _Tab.sessions)
-                          PersonSessions(app)
+                        if (tab == _Tab.tracks)
+                          TrackList(
+                            app,
+                            onChosen: () => setState(() => _tab = _Tab.drive),
+                          )
                         else
                           ..._friends(),
                       ],
@@ -147,11 +151,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: TopBar(
                     title: drive
                         ? 'KarTommy'
-                        : _tab == _Tab.sessions
-                        ? 'Your sessions'
+                        : _tab == _Tab.tracks
+                        ? 'Tracks'
                         : 'Friends',
                     actions: [
-                      if (_tab == _Tab.sessions && canRename(app))
+                      if (_tab == _Tab.friends && canRename(app))
                         GlassIconButton(
                           tooltip: 'Name friends see',
                           onPressed: () => rename(context, app),

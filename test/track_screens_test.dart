@@ -10,11 +10,13 @@ import 'package:kartommy/core/race_simulator.dart';
 import 'package:kartommy/core/racebox_protocol.dart';
 import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/data/store.dart';
+import 'package:kartommy/leaderboard/leaderboard.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/sync_controller.dart';
 import 'package:kartommy/ui/delta_chart.dart';
 import 'package:kartommy/ui/lap_map_screen.dart';
 import 'package:kartommy/ui/glass.dart';
+import 'package:kartommy/ui/leaderboard_screen.dart';
 import 'package:kartommy/ui/lights_view.dart';
 import 'package:kartommy/ui/session_screen.dart';
 import 'package:kartommy/ui/theme.dart';
@@ -111,7 +113,7 @@ void main() {
     await settle(tester);
     await shot(tester, 'home_track_wide');
     // Everything fits sideways, the button for starting above all.
-    final tabs = tester.getRect(find.text('Sessions'));
+    final tabs = tester.getRect(find.text('Tracks'));
     for (final text in ['Start recording', 'Connect your RaceBox']) {
       expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
       expect(tester.getRect(find.text(text)).bottom, lessThan(tabs.top));
@@ -558,9 +560,20 @@ void main() {
     await tester.pageBack();
     await settle(tester);
 
-    await tester.tap(find.text('Sessions'));
+    await tester.tap(find.text('Tracks'));
     await settle(tester);
-    expect(find.textContaining('Kart not set'), findsOneWidget);
+    expect(find.textContaining('1 session'), findsOneWidget);
+    await shot(tester, 'tracks');
+    await tester.tap(find.text('Euroindy Batalha'));
+    await settle(tester);
+    // The pane opens halfway, so its list has to come up first.
+    Future<void> bring(Finder what) async {
+      await tester.ensureVisible(what);
+      await settle(tester);
+    }
+
+    expect(find.text('Kart not set'), findsOneWidget);
+    await bring(find.text('Choose the kart'));
     await tester.tap(find.text('Choose the kart'));
     await settle(tester);
     expect(find.text('270 cc'), findsOneWidget);
@@ -568,8 +581,9 @@ void main() {
     await tester.tap(find.text('390 cc'));
     await settle(tester);
     expect(app.sessions.single.kart, '390 cc');
-    expect(find.textContaining('390 cc, 1 session'), findsOneWidget);
+    expect(find.text('390 cc'), findsOneWidget);
     await shot(tester, 'sessions');
+    await bring(find.textContaining('20/12/2026'));
     await tester.tap(find.textContaining('20/12/2026'));
     await settle(tester);
     // Another kart by name, and back.
@@ -618,6 +632,64 @@ void main() {
     app.sync = null;
     await tester.pumpWidget(const SizedBox());
     sync.dispose();
+  });
+
+  testWidgets('live timing of the track: empty, a race, and no connection', (
+    tester,
+  ) async {
+    phone(tester, const Size(393, 852));
+    Future<Leaderboard> Function() answer = () async => const Leaderboard();
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: karTommyTheme(),
+        home: LeaderboardScreen(app, batalha, fetch: () => answer()),
+      ),
+    );
+    await settle(tester);
+    expect(find.textContaining('Nobody is on the track'), findsOneWidget);
+
+    BoardRow row(int pos, String name, int best) => BoardRow(
+      id: 'run-$pos',
+      position: pos,
+      name: name,
+      kart: '${pos + 4}',
+      laps: 9,
+      lastUs: best + 310000,
+      bestUs: best,
+    );
+    answer = () async => Leaderboard(
+      title: 'Heat 12',
+      secondsLeft: 245,
+      rows: [
+        row(1, 'Driver A', 54912000),
+        row(2, 'Driver B', 55458000),
+        row(3, 'Driver C', 56020000),
+      ],
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    expect(find.textContaining('Tap your name'), findsOneWidget);
+    expect(find.text('Heat 12, 4:05 left'), findsOneWidget);
+    await tester.tap(find.text('Driver B'));
+    await settle(tester);
+    expect(find.text('This is you:'), findsOneWidget);
+    expect(app.boardName(batalha), 'Driver B');
+    await shot(tester, 'leaderboard');
+
+    // The last known board stays while there is no connection.
+    answer = () async => throw const SocketException('offline');
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    expect(find.textContaining('No connection'), findsOneWidget);
+    expect(find.text('Driver C'), findsOneWidget);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final size in const [Size(320, 568), Size(568, 320)]) {
+      phone(tester, size);
+      await settle(tester);
+    }
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('compare screen fits a small phone and a sideways one', (

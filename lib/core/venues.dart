@@ -21,6 +21,7 @@ class Venue {
     required this.layouts,
     required this.imageryZoom,
     this.karts = const [],
+    this.racefacer,
   });
 
   final String id, name, place, description, note;
@@ -35,6 +36,10 @@ class Venue {
 
   /// The same tarmac in its different directions. The usual one comes first.
   final List<Track> layouts;
+
+  /// The track's name at live.racefacer.com, where its own timing system shows
+  /// the leaderboard. Null when it is not there.
+  final String? racefacer;
 
   /// Karts for hire here.
   final List<String> karts;
@@ -135,6 +140,7 @@ final batalha = Venue(
   ],
   imageryZoom: 19,
   karts: const ['270 cc', '390 cc'],
+  racefacer: 'euroindykartodromo',
 );
 
 const _batalhaOutline = [
