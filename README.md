@@ -17,6 +17,7 @@ Bluetooth. Made for personal use.
   <img src="docs/screenshots/compare_friend.png" width="230" alt="Your lap against a friend's on the satellite photo of Batalha">
   <img src="docs/screenshots/settings.png" width="230" alt="Settings for line width, opacity and triangle size, with a preview">
   <img src="docs/screenshots/track_page.png" width="230" alt="Track page of Euroindy Batalha with its layout and numbered corners">
+  <img src="docs/screenshots/leaderboard.png" width="230" alt="The leaderboard of the track, with your row marked">
 </p>
 
 Sideways, for a phone on the steering wheel:
@@ -54,6 +55,9 @@ The laps in these pictures are simulated.
 - Best laps per track and kart: choose the kart, such as 270 or 390 cc, before you
   start, or set it on a saved session. The best lap ever, the ghost and the list of
   sessions keep every kart apart.
+- Tracks page: every track with your sessions there, by kart.
+- Euroindy's own live timing (from Racefacer), opened from the track page. It looks
+  for you by your best lap on the RaceBox or by the name you tapped before.
 - Saves every session on the phone, with lap table and driven line.
 - Included tracks with details, layout and satellite view: Euroindy Batalha, in
   both directions.
@@ -140,6 +144,8 @@ the connection when you switch to another app.
 - The glass (`lib/ui/glass.dart`) needs Flutter's Impeller renderer to bend what is
   behind it. Elsewhere, and on old phones, it only blurs. Lists use plain
   see-through cards, because every pane of glass costs drawing time.
+- Racefacer has no published interface. `lib/leaderboard/racefacer.dart` reads what
+  its web page reads, so it can stop working when they change that.
 - To add a track, add a `Venue` to `lib/core/venues.dart`: outline, corners,
   timing lines and where the facts come from.
 - The pictures above come from the tests: `flutter test --update-goldens

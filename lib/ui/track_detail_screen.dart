@@ -6,7 +6,9 @@ import '../app_controller.dart';
 import '../core/track.dart';
 import '../core/venues.dart';
 import 'glass.dart';
+import 'leaderboard_screen.dart';
 import 'pages.dart';
+import 'profile_screen.dart';
 import 'theme.dart';
 import 'track_edit_screen.dart';
 import 'track_map.dart';
@@ -100,7 +102,26 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
             const SizedBox(height: 12),
           ],
           FilledButton(onPressed: _use, child: const Text('Use this track')),
+          if (venue.racefacer != null) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => LeaderboardScreen(widget.app, venue),
+                ),
+              ),
+              icon: const Icon(Icons.sync),
+              label: const Text('Sync with live timing'),
+            ),
+          ],
           const SizedBox(height: 20),
+          PersonSessions(
+            widget.app,
+            at: venue.name,
+            where: (s) => venue.layouts.any((t) => t.id == s.track?.id),
+          ),
+          const SizedBox(height: 12),
           Text(
             venue.description,
             style: const TextStyle(fontSize: 16, height: 1.45),
