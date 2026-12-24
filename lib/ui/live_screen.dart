@@ -7,6 +7,7 @@ import '../app_controller.dart';
 import '../core/lap_timer.dart';
 import '../device/kart_device.dart';
 import '../live_session.dart';
+import 'ghost_map.dart';
 import 'glass.dart';
 import 'live_map.dart';
 import 'session_screen.dart';
@@ -25,6 +26,9 @@ class _LiveScreenState extends State<LiveScreen> {
   /// Kept after stopping, so the screen does not go blank while it closes.
   late final LiveSession _session = widget.app.live!;
   bool _stopping = false;
+
+  /// Shows the ghost kart, large, instead of the whole track.
+  bool _ghost = false;
 
   /// The delta as shown. It follows five times a second, because digits that
   /// change 25 times a second cannot be read.
@@ -101,9 +105,13 @@ class _LiveScreenState extends State<LiveScreen> {
           // On a small phone the figures need the room of the map.
           final map =
               _session.info.track != null &&
-              size.longestSide >= 740 &&
-              MediaQuery.textScalerOf(context).scale(1) < 1.25;
-          final side = map && !upright ? 250.0 + safe.right : 0.0;
+              (_ghost ||
+                  size.longestSide >= 740 &&
+                      MediaQuery.textScalerOf(context).scale(1) < 1.25);
+          final side = !map || upright
+              ? 0.0
+              : (_ghost ? max(250.0, size.width * 0.42) : 296.0) + safe.right;
+          final below = _ghost ? size.height * 0.52 : 236.0 + safe.bottom;
           return Stack(
             children: [
               if (map)
@@ -113,14 +121,17 @@ class _LiveScreenState extends State<LiveScreen> {
                   left: upright ? 0 : null,
                   top: upright ? null : 0,
                   width: upright ? null : side + 30,
-                  height: upright ? 236 + safe.bottom : null,
-                  child: LiveMap(widget.app, _session, upright: upright),
+                  height: upright ? below : null,
+                  child: _ghost
+                      ? GhostMap(widget.app, _session, upright: upright)
+                      : LiveMap(widget.app, _session, upright: upright),
                 ),
               Positioned.fill(
                 child: ListenableBuilder(
                   listenable: Listenable.merge([widget.app, widget.app.latest]),
-                  builder: (context, _) =>
-                      upright ? _upright(safe, map) : _sideways(safe, side),
+                  builder: (context, _) => upright
+                      ? _upright(safe, map ? below : 0)
+                      : _sideways(safe, side),
                 ),
               ),
               // Outside the builder: the glass stays while the figures run.
@@ -128,7 +139,7 @@ class _LiveScreenState extends State<LiveScreen> {
                 Positioned(
                   right: upright ? 16 : safe.right + 12,
                   left: upright ? 16 : null,
-                  width: upright ? null : 234,
+                  width: upright ? null : side - safe.right - 16,
                   bottom: max(upright ? 22 : 26, safe.bottom + 6),
                   child: ListenableBuilder(
                     listenable: widget.app,
@@ -142,7 +153,7 @@ class _LiveScreenState extends State<LiveScreen> {
     ),
   );
 
-  Widget _upright(EdgeInsets safe, bool map) => Padding(
+  Widget _upright(EdgeInsets safe, double below) => Padding(
     padding: safe + const EdgeInsets.fromLTRB(20, 12, 20, 12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -151,11 +162,15 @@ class _LiveScreenState extends State<LiveScreen> {
         const SizedBox(height: 10),
         Expanded(flex: 5, child: _main()),
         const SizedBox(height: 16),
-        Expanded(flex: 4, child: _times()),
-        const SizedBox(height: 8),
-        _sectors(),
-        if (map)
-          const SizedBox(height: 176)
+        if (_ghost)
+          Expanded(flex: 2, child: _comparing ? _row() : _times())
+        else ...[
+          Expanded(flex: 4, child: _times()),
+          const SizedBox(height: 8),
+          _sectors(),
+        ],
+        if (below > 0)
+          SizedBox(height: below - safe.bottom - (_ghost ? 24 : 60))
         else ...[
           const SizedBox(height: 14),
           _buttons(),
@@ -165,7 +180,6 @@ class _LiveScreenState extends State<LiveScreen> {
   );
 
   Widget _sideways(EdgeInsets safe, double side) {
-    final comparing = _timer != null && _session.delta?.reference != null;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         max(20, safe.left),
@@ -180,7 +194,7 @@ class _LiveScreenState extends State<LiveScreen> {
           const SizedBox(height: 4),
           Expanded(flex: 5, child: _main()),
           const SizedBox(height: 10),
-          Expanded(flex: 2, child: comparing ? _row() : _times()),
+          Expanded(flex: 2, child: _comparing ? _row() : _times()),
           if (side == 0) ...[
             const SizedBox(height: 8),
             Row(
@@ -195,6 +209,8 @@ class _LiveScreenState extends State<LiveScreen> {
       ),
     );
   }
+
+  bool get _comparing => _timer != null && _session.delta?.reference != null;
 
   /// The three times that matter most, next to each other.
   Widget _row() {
@@ -466,7 +482,20 @@ class _LiveScreenState extends State<LiveScreen> {
             ),
           ),
         ),
-        SizedBox(width: small ? 8 : 14),
+        SizedBox(width: small ? 8 : 12),
+        Glass(
+          radius: 28,
+          child: IconButton(
+            tooltip: _ghost ? 'Hide the ghost kart' : 'Ghost kart',
+            onPressed: () => setState(() => _ghost = !_ghost),
+            style: IconButton.styleFrom(
+              fixedSize: const Size.square(56),
+              backgroundColor: _ghost ? Kt.best : null,
+            ),
+            icon: GhostIcon(color: _ghost ? Colors.black : Kt.best),
+          ),
+        ),
+        SizedBox(width: small ? 8 : 12),
       ],
       Expanded(
         child: _button(

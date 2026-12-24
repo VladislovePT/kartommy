@@ -126,7 +126,7 @@ void main() {
     expect(find.text('20 px'), findsOneWidget);
     await shot(tester, 'settings');
 
-    await tester.drag(find.byType(Slider).first, const Offset(60, 0));
+    await tester.drag(find.byType(Slider).at(1), const Offset(60, 0));
     await settle(tester);
     expect(app.mapStyle.trackWidth, greaterThan(6));
     final line = tester.widget<PolylineLayer>(

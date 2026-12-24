@@ -1,3 +1,6 @@
+import 'package:kartommy/core/race_simulator.dart';
+import 'package:kartommy/core/venues.dart';
+
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -13,6 +16,7 @@ import 'package:kartommy/core/track.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/device/kart_device.dart';
 import 'package:kartommy/main.dart';
+import 'package:kartommy/ui/ghost_map.dart';
 import 'package:kartommy/ui/live_screen.dart';
 import 'package:kartommy/ui/session_screen.dart';
 import 'package:kartommy/ui/theme.dart';
@@ -100,18 +104,22 @@ void main() {
       app.mapStyle.copyWith(trackWidth: 9, kartSize: 33, lensSize: 0.6),
     );
     await app.setCompareStyle(CompareStyle.lights);
+    await app.setGhostLead(450);
     final again = AppController(Store(dir));
     await again.load();
     expect(again.mapStyle, app.mapStyle);
     expect(again.mapStyle.lapWidth, 2.25);
     expect(again.compareStyle, CompareStyle.lights);
+    expect(again.ghostLeadMs, 450);
     await again.store.saveSettings({
       'map': {'trackWidth': 'wide', 'lapWidth': 0, 'lapOpacity': 7},
       'compareStyle': 'neon',
+      'ghostLead': 99999,
     });
     await again.load();
     expect(again.mapStyle, const MapStyle(lapWidth: 1, lapOpacity: 1));
     expect(again.compareStyle, CompareStyle.satellite);
+    expect(again.ghostLeadMs, AppController.maxGhostLeadMs);
   });
 
   test('a session cut off mid-message still opens', () async {
@@ -184,7 +192,21 @@ void main() {
     await tester.pump();
     await tester.pump();
     await shot(tester, 'live_wide');
+
+    await tester.tap(find.byTooltip('Ghost kart'));
+    await tester.pump();
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byType(GhostMap), findsOneWidget);
+    await shot(tester, 'ghost_wide');
     phone(tester);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await shot(tester, 'ghost');
+    await tester.tap(find.byTooltip('Hide the ghost kart'));
+    await tester.pump();
+    expect(find.byType(GhostMap), findsNothing);
 
     kart.link.value = LinkState.disconnected;
     await tester.pump();
@@ -255,6 +277,69 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('the ghost kart at Batalha', (tester) async {
+    phone(tester, const Size(852, 393));
+    final sim = RaceSimulator(
+      batalha.outline,
+      startUs: 1766000000000000,
+      laps: 4,
+      mistakes: exampleMistakes,
+    );
+    var sent = 0;
+    void drive(double until) {
+      final from = sent;
+      sent = (until * 25).round();
+      kart.send([for (var i = from; i < sent; i++) sim.sampleAt(i / 25)]);
+    }
+
+    await tester.runAsync(() async {
+      await app.connect(kart);
+      await app.selectTrack(batalha.layouts.first);
+      await app.startSession();
+      drive(20);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: karTommyTheme(),
+        home: LiveScreen(app),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Ghost kart'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.textContaining('The ghost starts'), findsOneWidget);
+
+    // Into the second lap, which loses time in T6.
+    final timer = app.live!.timer!;
+    while (timer.currentLapNumber < 2 || timer.currentLapUs! < 25e6) {
+      await tester.runAsync(() async => drive(sent / 25 + 0.2));
+    }
+    Future<void> frames() async {
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    await frames();
+    expect(find.textContaining('The ghost starts'), findsNothing);
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() async => drive(sent / 25 + 1));
+      await frames();
+    }
+    await shot(tester, 'ghost_batalha_wide');
+    phone(tester, const Size(393, 852));
+    await frames();
+    await shot(tester, 'ghost_batalha');
+    await tester.runAsync(() async {
+      await app.stopSession();
+      await app.disconnect();
+    });
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('live screen fits small phones both ways up', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -279,6 +364,17 @@ void main() {
     phone(tester, const Size(568, 320));
     await tester.pump();
     await shot(tester, 'live_small_wide');
+    await tester.tap(find.byTooltip('Ghost kart'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await shot(tester, 'ghost_small_wide');
+    phone(tester, const Size(320, 568));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await shot(tester, 'ghost_small');
+    await tester.tap(find.byTooltip('Hide the ghost kart'));
+    phone(tester, const Size(568, 320));
+    await tester.pump();
     await tester.tap(find.text('vs session'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Best lap ever here'));

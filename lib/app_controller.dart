@@ -82,6 +82,9 @@ class AppController extends ChangeNotifier implements SyncLocal {
     _compareStyle =
         CompareStyle.values.asNameMap()[settings['compareStyle']] ??
         CompareStyle.satellite;
+    if (settings['ghostLead'] case final num lead) {
+      _ghostLeadMs = lead.clamp(0, maxGhostLeadMs).round();
+    }
     final id = settings['deviceId'], name = settings['deviceName'];
     if (id is String && name is String) {
       connect(RaceBoxDevice(id: id, name: name));
@@ -94,6 +97,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'target': _target.name,
     'map': _mapStyle.toJson(),
     'compareStyle': _compareStyle.name,
+    'ghostLead': _ghostLeadMs,
     if (device case final RaceBoxDevice d) ...{
       'deviceId': d.id,
       'deviceName': d.name,
@@ -245,6 +249,19 @@ class AppController extends ChangeNotifier implements SyncLocal {
     _compareStyle = style;
     notifyListeners();
     await _saveSettings();
+  }
+
+  static const maxGhostLeadMs = 2000;
+  int _ghostLeadMs = 300;
+
+  /// The head start of the ghost kart in live timing, in milliseconds.
+  int get ghostLeadMs => _ghostLeadMs;
+
+  /// [save] is off while a slider is still moving.
+  Future<void> setGhostLead(int ms, {bool save = true}) async {
+    _ghostLeadMs = ms;
+    notifyListeners();
+    if (save) await _saveSettings();
   }
 
   MapStyle _mapStyle = const MapStyle();

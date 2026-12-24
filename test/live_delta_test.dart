@@ -1,10 +1,12 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/app_controller.dart';
 import 'package:kartommy/core/analysis.dart';
 import 'package:kartommy/core/lap_timer.dart';
 import 'package:kartommy/core/live_delta.dart';
+import 'package:kartommy/core/motion.dart';
 import 'package:kartommy/core/race_simulator.dart';
 import 'package:kartommy/core/sample.dart';
 import 'package:kartommy/core/venues.dart';
@@ -71,6 +73,58 @@ void main() {
       before = live.predictedUs;
     }
     expect(checked, 4);
+  });
+
+  test('the ghost drives the best lap with a head start', () {
+    final timer = LapTimer(track);
+    final live = LiveDelta(timer);
+    for (final s in drive(3)) {
+      live.add(s, timer.add(s));
+      final now = live.ghostAt(s.timeUs, 0.3), delta = live.seconds;
+      if (live.reference == null) {
+        expect(now, isNull);
+        continue;
+      }
+      final lap = live.reference!;
+      final into = timer.currentLapUs! / 1e6;
+      expect(now, closeTo((into + 0.3) % lap.time.last, 1e-6));
+      // Where the kart is as fast as the best lap, the ghost is 300 ms away.
+      if (delta != null && into + 0.3 < lap.time.last) {
+        expect(now! - (into - delta), closeTo(delta + 0.3, 1e-6));
+      }
+    }
+    expect(live.reference, isNotNull);
+    // It gets to the line first and drives on.
+    final end = timer.lapStartUs! + live.reference!.lap.durationUs;
+    expect(live.ghostAt(end, 0.3), closeTo(0.3, 0.001));
+  });
+
+  test('the kart moves evenly between uneven readings', () {
+    final finish = track.finish;
+    final motion = KartMotion(finish.latitude, finish.longitude);
+    final samples = drive(1);
+    // Bluetooth brings two readings at once every 80 ms.
+    int arrives(int i) => (i ~/ 2) * 80000 + 80000;
+    var worst = 0.0;
+    KartPlace? before;
+    for (var ms = 0; ms < 40000; ms += 16) {
+      for (var i = 0; i < samples.length; i++) {
+        final at = arrives(i) ~/ 1000;
+        if (at > ms - 16 && at <= ms) motion.add(samples[i], ms * 1000);
+      }
+      final now = motion.at(ms * 1000);
+      if (now == null) continue;
+      if (before != null && ms > 7000) {
+        final speed = now.at.distanceTo(before.at) / 0.016;
+        final real = samples[ms ~/ 40].speed;
+        worst = max(worst, (speed - real).abs());
+      }
+      before = now;
+    }
+    // Without the filling in it would stand still and then jump 80 ms.
+    expect(worst, lessThan(12));
+    // And stops when no more readings come.
+    expect(motion.at(50000000)!.at, motion.at(60000000)!.at);
   });
 
   test('no delta before there is a lap to compare with', () {
