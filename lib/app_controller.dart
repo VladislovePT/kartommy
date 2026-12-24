@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import 'core/lap_timer.dart';
+import 'core/kart.dart';
 import 'core/live_style.dart';
 import 'core/map_style.dart';
 import 'live_session.dart';
@@ -85,6 +86,12 @@ class AppController extends ChangeNotifier implements SyncLocal {
         CompareStyle.satellite;
     _liveStyle =
         LiveStyle.values.asNameMap()[settings['liveStyle']] ?? LiveStyle.map;
+    _karts.clear();
+    if (settings['karts'] case final Map karts) {
+      for (final MapEntry(:key, :value) in karts.entries) {
+        if (tidyKart(value) case final kart?) _karts['$key'] = kart;
+      }
+    }
     if (settings['ghostLead'] case final num lead) {
       _ghostLeadMs = lead.clamp(0, maxGhostLeadMs).round();
     }
@@ -101,6 +108,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'map': _mapStyle.toJson(),
     'compareStyle': _compareStyle.name,
     'liveStyle': _liveStyle.name,
+    'karts': _karts,
     'ghostLead': _ghostLeadMs,
     if (device case final RaceBoxDevice d) ...{
       'deviceId': d.id,
@@ -188,6 +196,98 @@ class AppController extends ChangeNotifier implements SyncLocal {
     await _saveSettings();
   }
 
+  /// The kart last chosen at each place.
+  final Map<String, String> _karts = {};
+
+  /// Both directions of a track have the same karts, and so does a track that
+  /// somebody drew there.
+  static String _place(Track track) =>
+      venueAt(track.finish.latitude, track.finish.longitude)?.id ?? track.id;
+
+  /// The kart for the next session. Without a track there is no choice to
+  /// remember; it can be set afterwards.
+  String? get selectedKart => switch (_selected) {
+    final track? => _karts[_place(track)],
+    null => null,
+  };
+
+  Future<void> selectKart(String? kart) async {
+    final track = _selected;
+    if (track == null) return;
+    kart == null ? _karts.remove(_place(track)) : _karts[_place(track)] = kart;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  /// Karts to choose from: those for hire at [track], and those that the user
+  /// or a friend drove there. [also] is always in the list.
+  List<String> kartsAt(Track? track, {String? also}) {
+    final place = track == null ? null : _place(track);
+    final names = <String?, String>{};
+    void add(String? name) {
+      if (name != null) names.putIfAbsent(kartKey(name), () => name);
+    }
+
+    if (track != null) {
+      venueAt(
+        track.finish.latitude,
+        track.finish.longitude,
+      )?.karts.forEach(add);
+    }
+    for (final s in [
+      ...sessions,
+      for (final f in sync?.friends.people ?? const <Friend>[])
+        for (final s in f.sessions) s.info,
+    ]) {
+      if (place == null || s.track != null && _place(s.track!) == place) {
+        add(s.kart);
+      }
+    }
+    if (place != null) add(_karts[place]);
+    add(also);
+    return names.values.toList();
+  }
+
+  /// The user's best lap with the kart and on the track of the next session.
+  int? get bestHere => _fastestHere(_selected, selectedKart)?.bestLapUs;
+
+  SessionInfo? _fastestHere(
+    Track? track,
+    String? kart, {
+    bool simulated = false,
+  }) {
+    SessionInfo? best;
+    for (final s in sessions) {
+      if (track == null ||
+          s.track?.id != track.id ||
+          !sameKart(s.kart, kart) ||
+          s.simulated != simulated ||
+          s.bestLapUs == null) {
+        continue;
+      }
+      if (best == null || s.bestLapUs! < best.bestLapUs!) best = s;
+    }
+    return best;
+  }
+
+  /// Corrects the kart of saved sessions.
+  Future<void> setKart(Iterable<SessionInfo> which, String? kart) async {
+    final ids = {for (final s in which) s.id};
+    final changed = <SessionInfo>[];
+    sessions = [
+      for (final s in sessions)
+        if (ids.contains(s.id) && s.kart != kart)
+          (changed..add(s.withKart(kart))).last
+        else
+          s,
+    ];
+    notifyListeners();
+    for (final s in changed) {
+      await store.saveSession(s);
+    }
+    sync?.changed();
+  }
+
   Future<void> saveTrack(Track track) async {
     final i = _tracks.indexWhere((t) => t.id == track.id);
     i < 0 ? _tracks.add(track) : _tracks[i] = track;
@@ -221,6 +321,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       startedAt: now,
       deviceName: device?.name ?? '',
       track: _selected,
+      kart: selectedKart,
       simulated: simulated,
     );
     final session = LiveSession(
@@ -288,23 +389,18 @@ class AppController extends ChangeNotifier implements SyncLocal {
     if (save) await _saveSettings();
   }
 
-  /// Finds the best earlier lap at this track, to compare with from lap one.
+  /// Finds the best earlier lap with this kart at this track, to compare with from lap one.
   Future<void> _loadBestEver(LiveSession session) async {
     final track = session.info.track;
     if (track == null) return;
-    final earlier = [
-      for (final s in sessions)
-        if (s.track?.id == track.id &&
-            s.bestLapUs != null &&
-            s.simulated == session.info.simulated)
-          s,
-    ]..sort((a, b) => a.bestLapUs!.compareTo(b.bestLapUs!));
-    if (earlier.isEmpty) return;
+    final earlier = _fastestHere(
+      track,
+      session.info.kart,
+      simulated: session.info.simulated,
+    );
+    if (earlier == null) return;
     try {
-      session.delta!.earlierBest = await store.loadBestLap(
-        earlier.first.id,
-        track,
-      );
+      session.delta!.earlierBest = await store.loadBestLap(earlier.id, track);
       notifyListeners();
     } catch (e) {
       // The delta then starts after the first lap, as without old sessions.
@@ -343,6 +439,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       startedAt: now,
       deviceName: 'Example with simulated laps',
       track: batalha.layouts.first,
+      kart: batalha.karts.last,
       simulated: true,
     );
     final recorder = await store.record(info);
@@ -380,8 +477,9 @@ class AppController extends ChangeNotifier implements SyncLocal {
     return updated;
   }
 
-  /// Sessions to compare [session] with, fastest first: those of friends and,
-  /// when it is a friend's itself, the user's own.
+  /// Sessions to compare [session] with: those of friends and, when it is a
+  /// friend's itself, the user's own. The same kart comes first, then the
+  /// fastest.
   List<SessionRef> rivals(SessionInfo session, Friend? owner) {
     final track = session.track;
     if (track == null) return [];
@@ -395,7 +493,12 @@ class AppController extends ChangeNotifier implements SyncLocal {
         if (f.id != owner?.id)
           for (final s in f.sessions)
             if (fits(s.info)) SessionRef(s.info, f),
-    ]..sort((a, b) => a.info.bestLapUs!.compareTo(b.info.bestLapUs!));
+    ]..sort((a, b) {
+      final kart = session.kart;
+      final same = sameKart(a.info.kart, kart);
+      if (same != sameKart(b.info.kart, kart)) return same ? -1 : 1;
+      return a.info.bestLapUs!.compareTo(b.info.bestLapUs!);
+    });
   }
 
   /// Friends may have drawn the same track themselves, under another ID. Laps

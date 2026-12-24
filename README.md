@@ -51,6 +51,9 @@ The laps in these pictures are simulated.
 - Four plain dashboards without a map, chosen at the top right of the live screen:
   big numbers, dash lights with sectors, white for daytime, and full colour, which
   turns the whole screen green when ahead and orange when behind.
+- Best laps per track and kart: choose the kart, such as 270 or 390 cc, before you
+  start, or set it on a saved session. The best lap ever, the ghost and the list of
+  sessions keep every kart apart.
 - Saves every session on the phone, with lap table and driven line.
 - Included tracks with details, layout and satellite view: Euroindy Batalha, in
   both directions.

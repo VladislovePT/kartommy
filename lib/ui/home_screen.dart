@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../core/lap_timer.dart';
 import '../core/sample.dart';
+import '../core/venues.dart';
 import '../device/kart_device.dart';
 import 'device_screen.dart';
 import 'glass.dart';
+import 'kart_picker.dart';
 import 'live_screen.dart';
 import 'pages.dart';
 import 'profile_screen.dart';
@@ -55,6 +57,16 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) _push(LiveScreen(app));
   }
 
+  Future<void> _chooseKart() async {
+    final chosen = await chooseKart(
+      context,
+      app,
+      track: app.selectedTrack,
+      current: app.selectedKart,
+    );
+    if (chosen != null) await app.selectKart(chosen.name);
+  }
+
   static const _barHeight = 66.0;
 
   @override
@@ -84,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   dim: drive ? 0.22 : 0.72,
                   line: drive ? Kt.best : null,
                   covered: upright
-                      ? EdgeInsets.only(top: top, bottom: bottom + 260)
+                      ? EdgeInsets.only(top: top, bottom: bottom + 320)
                       : EdgeInsets.only(right: side, top: 20, bottom: 14),
                 ),
                 switch (_tab) {
@@ -242,13 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _drive() {
     final track = app.selectedTrack;
-    final best = track == null
-        ? null
-        : app.sessions
-              .where((s) => s.track?.id == track.id && !s.simulated)
-              .map((s) => s.bestLapUs)
-              .nonNulls
-              .fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+    final kart = app.selectedKart, best = app.bestHere;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -287,17 +293,39 @@ class _HomeScreenState extends State<HomeScreen> {
                     subtitle: Text(
                       track == null
                           ? 'You can also record without one'
-                          : best == null
-                          ? 'No laps here yet'
-                          : 'Your best lap',
+                          : venueAt(
+                                  track.finish.latitude,
+                                  track.finish.longitude,
+                                )?.place ??
+                                'Your own track',
                     ),
-                    trailing: best == null
-                        ? const Icon(Icons.chevron_right)
-                        : Text(
-                            formatLap(best),
-                            style: Kt.time(30, color: Kt.best),
-                          ),
+                    trailing: const Icon(Icons.chevron_right),
                   ),
+                  if (track != null) ...[
+                    const Divider(height: 6, indent: 16, endIndent: 16),
+                    ListTile(
+                      onTap: _chooseKart,
+                      shape: _tile,
+                      leading: Icon(
+                        Icons.sports_motorsports,
+                        color: kart == null ? Kt.muted : Kt.good,
+                      ),
+                      title: Text(kart ?? 'Choose the kart'),
+                      subtitle: Text(
+                        best != null
+                            ? 'Your best lap'
+                            : kart == null
+                            ? 'Best laps are kept for each kart'
+                            : 'No laps with it here yet',
+                      ),
+                      trailing: best == null
+                          ? const Icon(Icons.chevron_right)
+                          : Text(
+                              formatLap(best),
+                              style: Kt.time(30, color: Kt.best),
+                            ),
+                    ),
+                  ],
                   const Divider(height: 6, indent: 16, endIndent: 16),
                   ListTile(
                     onTap: () => _push(DeviceScreen(app)),

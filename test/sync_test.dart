@@ -259,6 +259,7 @@ void main() {
     final ana = await signedIn('ana');
     final secret = await ana.drive(60), info = await ana.drive(110);
     await ana.app.share(info, true);
+    await ana.app.setKart([info], '390 cc');
     await ana.sync.syncNow();
     expect(await ana.sync.rename('Ana'), isNull);
 
@@ -270,6 +271,8 @@ void main() {
     expect(friend.name, 'Ana');
     expect(friend.sessions.single.info.id, info.id);
     expect(friend.sessions.single.info.deviceName, isEmpty);
+    expect(friend.sessions.single.info.kart, '390 cc');
+    expect(friend.sessions.single.info.shared, isTrue);
     // Not mixed up with the user's own.
     expect(vlad.sessions, [mine.id]);
     expect(vlad.app.rivals(mine, null).single.who, 'Ana');
