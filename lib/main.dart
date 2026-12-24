@@ -41,8 +41,10 @@ class KarTommyApp extends StatelessWidget {
     theme: karTommyTheme(),
     builder: (context, child) => ListenableBuilder(
       listenable: app,
-      builder: (context, _) =>
-          MapStyleScope(style: app.mapStyle, child: child!),
+      builder: (context, _) => GlassScope(
+        full: app.fullGlass,
+        child: MapStyleScope(style: app.mapStyle, child: child!),
+      ),
     ),
     home: HomeScreen(app),
   );

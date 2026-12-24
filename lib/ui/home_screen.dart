@@ -14,7 +14,7 @@ import 'live_screen.dart';
 import 'pages.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
-import 'sync_screen.dart';
+import 'sync_button.dart';
 import 'theme.dart';
 import 'track_list.dart';
 import 'tracks_screen.dart';
@@ -155,6 +155,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? 'Tracks'
                         : 'Friends',
                     actions: [
+                      if (app.sync case final sync? when drive)
+                        SyncButton(sync),
                       if (_tab == _Tab.friends && canRename(app))
                         GlassIconButton(
                           tooltip: 'Name friends see',
@@ -264,16 +266,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Only when it needs the user. The rest is in the settings.
-        if (app.sync case final sync? when sync.needsSignIn)
-          Flexible(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Glass.pane(radius: 22, child: SyncTile(sync)),
-            ),
-          ),
         Flexible(
-          flex: 3,
           child: Glass.pane(
             radius: 34,
             child: Column(
@@ -404,7 +397,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final sync = app.sync;
     final friends = sync?.friends.people ?? const [];
     final hint = sync == null || !sync.signedIn
-        ? 'Sign in to a KarTommy server in the settings to share sessions with '
+        ? 'Press Sync on the Drive tab and sign in to share sessions with '
               'friends.'
         : sync.friends.serverTooOld
         ? 'Your server needs an update before you can share sessions with '

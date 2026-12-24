@@ -26,7 +26,9 @@ class SyncScreen extends StatefulWidget {
 }
 
 class _SyncScreenState extends State<SyncScreen> {
-  late final _server = TextEditingController(text: widget.sync.address);
+  late final _server = TextEditingController(
+    text: widget.sync.address ?? SyncController.standardServer,
+  );
 
   @override
   void dispose() {

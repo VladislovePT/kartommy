@@ -47,6 +47,9 @@ class SyncController extends ChangeNotifier {
   }) : _vault = vault ?? PhoneVault(),
        _browser = browser ?? _openBrowser;
 
+  /// Used unless the user types another one.
+  static const standardServer = 'kartommy.vladislove.win';
+
   final SyncLocal local;
   final Store store;
   late final friends = FriendList(store);

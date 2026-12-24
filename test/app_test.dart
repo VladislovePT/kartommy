@@ -129,6 +129,26 @@ void main() {
     expect(again.liveStyle, LiveStyle.map);
   });
 
+  test('settings from before 1.14 get the new standard look', () async {
+    final old = const MapStyle(
+      trackWidth: 6,
+      trackOpacity: 0.43,
+      kartSize: 33,
+    ).toJson();
+    await app.store.saveSettings({'map': old});
+    await app.load();
+    // The triangle was changed by the user, the rest was not.
+    expect(app.mapStyle, const MapStyle(kartSize: 33));
+    expect(app.fullGlass, isFalse);
+    // From now on 6 px is a choice.
+    await app.setMapStyle(app.mapStyle.copyWith(trackWidth: 6));
+    await app.setFullGlass(true);
+    final again = AppController(app.store);
+    await again.load();
+    expect(again.mapStyle, const MapStyle(trackWidth: 6, kartSize: 33));
+    expect(again.fullGlass, isTrue);
+  });
+
   test('a session cut off mid-message still opens', () async {
     await app.connect(kart);
     await app.startSession();

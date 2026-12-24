@@ -5,11 +5,11 @@ enum CompareStyle { satellite, street, lights }
 /// How tracks, laps and karts are drawn on the map. Chosen in the settings.
 class MapStyle {
   const MapStyle({
-    this.trackWidth = 6,
-    this.trackOpacity = 0.43,
+    this.trackWidth = 20,
+    this.trackOpacity = 0.2,
     this.lapWidth = 2.25,
     this.lapOpacity = 0.65,
-    this.kartSize = 20,
+    this.kartSize = 12,
     this.lensSize = 0.95,
   });
 
@@ -58,6 +58,21 @@ class MapStyle {
     'kartSize': kartSize,
     'lensSize': lensSize,
   };
+
+  /// Settings from before version 1.14 hold every value, also the ones that
+  /// the user never touched. Those that are still the old standard follow the
+  /// new one.
+  static Map<Object?, Object?> withoutOldStandard(Map<Object?, Object?> json) =>
+      {
+        for (final MapEntry(:key, :value) in json.entries)
+          if (const {
+                'trackWidth': 6.0,
+                'trackOpacity': 0.43,
+                'kartSize': 20.0,
+              }[key] !=
+              value)
+            key: value,
+      };
 
   /// Anything missing or out of range falls back to something that can be drawn.
   factory MapStyle.fromJson(Object? json) {

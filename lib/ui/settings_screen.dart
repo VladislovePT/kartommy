@@ -8,6 +8,7 @@ import '../core/lap_timer.dart';
 import '../core/map_style.dart';
 import '../core/race_simulator.dart';
 import '../core/venues.dart';
+import 'glass.dart';
 import 'pages.dart';
 import 'sync_screen.dart';
 import 'theme.dart';
@@ -133,6 +134,19 @@ class SettingsScreen extends StatelessWidget {
           const Text(
             'For the lights style. You can also pinch the magnifier itself.',
             style: Kt.label,
+          ),
+          const SizedBox(height: 12),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: SwitchListTile(
+              title: const Text('Full glass effect'),
+              subtitle: const Text(
+                'Panes blur and bend the map behind them. Can make the app '
+                'stutter and uses more battery.',
+              ),
+              value: app.fullGlass,
+              onChanged: Glass.canBend ? app.setFullGlass : null,
+            ),
           ),
           const SizedBox(height: 20),
           OutlinedButton(
