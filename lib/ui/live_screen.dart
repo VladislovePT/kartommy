@@ -5,11 +5,12 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../app_controller.dart';
 import '../core/lap_timer.dart';
+import '../core/live_style.dart';
 import '../device/kart_device.dart';
 import '../live_session.dart';
-import 'ghost_map.dart';
+import 'close_up_map.dart';
 import 'glass.dart';
-import 'live_map.dart';
+import 'plain_dashboard.dart';
 import 'session_screen.dart';
 import 'theme.dart';
 
@@ -27,7 +28,7 @@ class _LiveScreenState extends State<LiveScreen> {
   late final LiveSession _session = widget.app.live!;
   bool _stopping = false;
 
-  /// Shows the ghost kart, large, instead of the whole track.
+  /// Shows the ghost kart on the map.
   bool _ghost = false;
 
   /// The delta as shown. It follows five times a second, because digits that
@@ -35,15 +36,32 @@ class _LiveScreenState extends State<LiveScreen> {
   double? _delta;
   int _deltaAt = 0;
 
+  /// Kept until the delta is clearly on the other side, so that a bright screen
+  /// does not flicker between two colours in a close lap.
+  bool? _ahead;
+
+  /// Redraws a plain dashboard about eight times a second, not for all 25
+  /// readings.
+  final _tick = ValueNotifier(0);
+  int _tickAt = 0;
+
   @override
   void initState() {
     super.initState();
-    widget.app.latest.addListener(_followDelta);
+    widget.app.latest.addListener(_follow);
     WakelockPlus.enable().catchError((Object _) {});
   }
 
-  void _followDelta() {
+  void _follow() {
     final now = widget.app.latest.value?.timeUs ?? 0;
+    _followDelta(now);
+    if ((now - _tickAt).abs() >= 100000) {
+      _tickAt = now;
+      _tick.value++;
+    }
+  }
+
+  void _followDelta(int now) {
     final delta = _session.delta?.seconds;
     if ((now - _deltaAt).abs() < 200000 &&
         (delta == null) == (_delta == null)) {
@@ -51,11 +69,17 @@ class _LiveScreenState extends State<LiveScreen> {
     }
     _delta = delta;
     _deltaAt = now;
+    if (delta == null) {
+      _ahead = null;
+    } else if (delta.abs() >= 0.03) {
+      _ahead = delta < 0;
+    }
   }
 
   @override
   void dispose() {
-    widget.app.latest.removeListener(_followDelta);
+    widget.app.latest.removeListener(_follow);
+    _tick.dispose();
     WakelockPlus.disable().catchError((Object _) {});
     super.dispose();
   }
@@ -97,60 +121,81 @@ class _LiveScreenState extends State<LiveScreen> {
     },
     child: Scaffold(
       backgroundColor: Colors.black,
-      body: LayoutBuilder(
-        builder: (context, room) {
-          final size = room.biggest;
-          final upright = size.height > size.width;
-          final safe = MediaQuery.paddingOf(context);
-          // On a small phone the figures need the room of the map.
-          final map =
-              _session.info.track != null &&
-              (_ghost ||
-                  size.longestSide >= 740 &&
-                      MediaQuery.textScalerOf(context).scale(1) < 1.25);
-          final side = !map || upright
-              ? 0.0
-              : (_ghost ? max(250.0, size.width * 0.42) : 296.0) + safe.right;
-          final below = _ghost ? size.height * 0.52 : 236.0 + safe.bottom;
-          return Stack(
-            children: [
-              if (map)
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  left: upright ? 0 : null,
-                  top: upright ? null : 0,
-                  width: upright ? null : side + 30,
-                  height: upright ? below : null,
-                  child: _ghost
-                      ? GhostMap(widget.app, _session, upright: upright)
-                      : LiveMap(widget.app, _session, upright: upright),
-                ),
-              Positioned.fill(
-                child: ListenableBuilder(
-                  listenable: Listenable.merge([widget.app, widget.app.latest]),
-                  builder: (context, _) => upright
-                      ? _upright(safe, map ? below : 0)
-                      : _sideways(safe, side),
+      body: ListenableBuilder(
+        listenable: widget.app,
+        builder: (context, _) => widget.app.liveStyle == LiveStyle.map
+            ? _withMap()
+            : ListenableBuilder(
+                listenable: _tick,
+                builder: (context, _) => PlainDashboard(
+                  app: widget.app,
+                  session: _session,
+                  style: widget.app.liveStyle,
+                  status: _status,
+                  delta: _delta,
+                  ahead: _ahead,
+                  onEnd: _stop,
                 ),
               ),
-              // Outside the builder: the glass stays while the figures run.
-              if (map)
-                Positioned(
-                  right: upright ? 16 : safe.right + 12,
-                  left: upright ? 16 : null,
-                  width: upright ? null : side - safe.right - 16,
-                  bottom: max(upright ? 22 : 26, safe.bottom + 6),
-                  child: ListenableBuilder(
-                    listenable: widget.app,
-                    builder: (context, _) => _buttons(small: !upright),
-                  ),
-                ),
-            ],
-          );
-        },
       ),
     ),
+  );
+
+  Widget _withMap() => LayoutBuilder(
+    builder: (context, room) {
+      final size = room.biggest;
+      final upright = size.height > size.width;
+      final safe = MediaQuery.paddingOf(context);
+      // On a small phone the figures need the room of the map.
+      final map =
+          _session.info.track != null &&
+          (_ghost ||
+              size.longestSide >= 740 &&
+                  MediaQuery.textScalerOf(context).scale(1) < 1.25);
+      final side = !map || upright
+          ? 0.0
+          : max(250.0, size.width * 0.42) + safe.right;
+      final below = size.height * 0.52;
+      return Stack(
+        children: [
+          if (map)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              left: upright ? 0 : null,
+              top: upright ? null : 0,
+              width: upright ? null : side + 30,
+              height: upright ? below : null,
+              child: CloseUpMap(
+                widget.app,
+                _session,
+                upright: upright,
+                ghost: _ghost,
+              ),
+            ),
+          Positioned.fill(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([widget.app, widget.app.latest]),
+              builder: (context, _) => upright
+                  ? _upright(safe, map ? below : 0)
+                  : _sideways(safe, side),
+            ),
+          ),
+          // Outside the builder: the glass stays while the figures run.
+          if (map)
+            Positioned(
+              right: upright ? 16 : safe.right + 12,
+              left: upright ? 16 : null,
+              width: upright ? null : side - safe.right - 16,
+              bottom: max(upright ? 22 : 26, safe.bottom + 6),
+              child: ListenableBuilder(
+                listenable: widget.app,
+                builder: (context, _) => _buttons(small: !upright),
+              ),
+            ),
+        ],
+      );
+    },
   );
 
   Widget _upright(EdgeInsets safe, double below) => Padding(
@@ -162,7 +207,7 @@ class _LiveScreenState extends State<LiveScreen> {
         const SizedBox(height: 10),
         Expanded(flex: 5, child: _main()),
         const SizedBox(height: 16),
-        if (_ghost)
+        if (below > 0)
           Expanded(flex: 2, child: _comparing ? _row() : _times())
         else ...[
           Expanded(flex: 4, child: _times()),
@@ -170,7 +215,7 @@ class _LiveScreenState extends State<LiveScreen> {
           _sectors(),
         ],
         if (below > 0)
-          SizedBox(height: below - safe.bottom - (_ghost ? 24 : 60))
+          SizedBox(height: below - safe.bottom - 24)
         else ...[
           const SizedBox(height: 14),
           _buttons(),
@@ -218,11 +263,16 @@ class _LiveScreenState extends State<LiveScreen> {
     return Row(
       children: [
         for (final (flex, label, value, color) in [
-          (4, 'Lap ${t.currentLapNumber}', _tenths(t.currentLapUs), Kt.text),
+          (
+            4,
+            'Lap ${t.currentLapNumber}',
+            formatTenths(t.currentLapUs),
+            Kt.text,
+          ),
           (
             4,
             'Predicted',
-            _tenths(_delta == null ? null : _session.delta!.predictedUs),
+            formatTenths(_delta == null ? null : _session.delta!.predictedUs),
             _deltaColour(_delta),
           ),
           (5, 'Best lap', formatLap(t.best?.durationUs), Kt.best),
@@ -240,20 +290,33 @@ class _LiveScreenState extends State<LiveScreen> {
 
   LapTimer? get _timer => _session.timer;
 
-  Widget _header() {
+  LiveStatus get _status {
     final app = widget.app;
-    final (text, color) = switch (app) {
+    return switch (app) {
       _ when _session.recorder.error != null => (
-        'Not saving! Is the phone full?',
-        Kt.danger,
+        text: 'Not saving! Is the phone full?',
+        level: LiveLevel.problem,
       ),
       _ when app.link != LinkState.connected => (
-        'RaceBox lost, reconnecting',
-        Kt.danger,
+        text: 'RaceBox lost, reconnecting',
+        level: LiveLevel.problem,
       ),
-      _ when !app.receiving => ('No data from RaceBox', Kt.danger),
-      _ when !app.ready => ('Waiting for GPS', Kt.slow),
-      _ => ('Recording', Kt.good),
+      _ when !app.receiving => (
+        text: 'No data from RaceBox',
+        level: LiveLevel.problem,
+      ),
+      _ when !app.ready => (text: 'Waiting for GPS', level: LiveLevel.waiting),
+      _ => (text: 'Recording', level: LiveLevel.good),
+    };
+  }
+
+  Widget _header() {
+    final app = widget.app;
+    final (:text, :level) = _status;
+    final color = switch (level) {
+      LiveLevel.good => Kt.good,
+      LiveLevel.waiting => Kt.slow,
+      LiveLevel.problem => Kt.danger,
     };
     return Row(
       children: [
@@ -275,6 +338,7 @@ class _LiveScreenState extends State<LiveScreen> {
           '${(app.latest.value?.speedKmh ?? 0).round()} km/h',
           style: Kt.time(25),
         ),
+        LiveStyleMenu(app, color: Kt.text),
       ],
     );
   }
@@ -304,11 +368,6 @@ class _LiveScreenState extends State<LiveScreen> {
     ],
   );
 
-  static String _tenths(int? us) {
-    final time = formatLap(us);
-    return us == null ? time : time.substring(0, time.length - 2);
-  }
-
   /// The delta, or the running lap while there is nothing to compare with.
   Widget _main() {
     final t = _timer, reference = _session.delta?.reference;
@@ -317,7 +376,7 @@ class _LiveScreenState extends State<LiveScreen> {
     if (reference == null) {
       return _big(
         'Lap ${t.currentLapNumber}. Your delta starts next lap',
-        _tenths(t.currentLapUs),
+        formatTenths(t.currentLapUs),
       );
     }
     final delta = _delta;
@@ -328,7 +387,7 @@ class _LiveScreenState extends State<LiveScreen> {
         Expanded(
           child: _big(
             'Delta to $against, ${formatLap(reference.lap.durationUs)}',
-            _seconds(delta),
+            formatLiveDelta(delta),
             color: _deltaColour(delta),
           ),
         ),
@@ -344,13 +403,6 @@ class _LiveScreenState extends State<LiveScreen> {
         ),
       ],
     );
-  }
-
-  static String _seconds(double? delta) {
-    if (delta == null) return '–';
-    final digits = delta.abs().toStringAsFixed(2);
-    if (digits == '0.00') return digits;
-    return '${delta < 0 ? '−' : '+'}$digits';
   }
 
   static Color _deltaColour(double? delta) =>
@@ -385,10 +437,10 @@ class _LiveScreenState extends State<LiveScreen> {
         // The running lap is already the large figure otherwise.
         if (comparing)
           row(
-            _big('Lap ${t.currentLapNumber}', _tenths(t.currentLapUs)),
+            _big('Lap ${t.currentLapNumber}', formatTenths(t.currentLapUs)),
             _big(
               'Predicted',
-              _tenths(_delta == null ? null : _session.delta!.predictedUs),
+              formatTenths(_delta == null ? null : _session.delta!.predictedUs),
               color: _deltaColour(_delta),
             ),
           ),
@@ -458,24 +510,10 @@ class _LiveScreenState extends State<LiveScreen> {
       if (_timer != null) ...[
         Expanded(
           child: _button(
-            PopupMenuButton<DeltaTarget>(
-              initialValue: widget.app.target,
-              tooltip: 'Choose what the delta compares with',
-              onSelected: widget.app.setTarget,
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: DeltaTarget.session,
-                  child: Text('Best lap of this session'),
-                ),
-                PopupMenuItem(
-                  value: DeltaTarget.ever,
-                  child: Text('Best lap ever here'),
-                ),
-              ],
+            TargetMenu(
+              widget.app,
               child: _caption(
-                widget.app.target == DeltaTarget.session
-                    ? 'vs session'
-                    : 'vs best ever',
+                TargetMenu.label(widget.app),
                 Kt.text,
                 arrow: true,
               ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:kartommy/core/race_simulator.dart';
 import 'package:kartommy/core/venues.dart';
 
@@ -7,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/app_controller.dart';
 import 'package:kartommy/core/lap_timer.dart';
+import 'package:kartommy/core/live_style.dart';
 import 'package:kartommy/core/map_style.dart';
 import 'package:kartommy/core/racebox_protocol.dart';
 
@@ -16,7 +19,7 @@ import 'package:kartommy/core/track.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/device/kart_device.dart';
 import 'package:kartommy/main.dart';
-import 'package:kartommy/ui/ghost_map.dart';
+import 'package:kartommy/ui/close_up_map.dart';
 import 'package:kartommy/ui/live_screen.dart';
 import 'package:kartommy/ui/session_screen.dart';
 import 'package:kartommy/ui/theme.dart';
@@ -105,21 +108,25 @@ void main() {
     );
     await app.setCompareStyle(CompareStyle.lights);
     await app.setGhostLead(450);
+    await app.setLiveStyle(LiveStyle.white);
     final again = AppController(Store(dir));
     await again.load();
     expect(again.mapStyle, app.mapStyle);
     expect(again.mapStyle.lapWidth, 2.25);
     expect(again.compareStyle, CompareStyle.lights);
     expect(again.ghostLeadMs, 450);
+    expect(again.liveStyle, LiveStyle.white);
     await again.store.saveSettings({
       'map': {'trackWidth': 'wide', 'lapWidth': 0, 'lapOpacity': 7},
       'compareStyle': 'neon',
       'ghostLead': 99999,
+      'liveStyle': 'disco',
     });
     await again.load();
     expect(again.mapStyle, const MapStyle(lapWidth: 1, lapOpacity: 1));
     expect(again.compareStyle, CompareStyle.satellite);
     expect(again.ghostLeadMs, AppController.maxGhostLeadMs);
+    expect(again.liveStyle, LiveStyle.map);
   });
 
   test('a session cut off mid-message still opens', () async {
@@ -184,7 +191,6 @@ void main() {
     await tester.pump();
     expect(find.text('Lap 3'), findsOneWidget);
     expect(find.text('Recording'), findsOneWidget);
-    // One more frame for the map to fit the first lap.
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
     await shot(tester, 'live');
@@ -198,7 +204,7 @@ void main() {
     for (var i = 0; i < 40; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(find.byType(GhostMap), findsOneWidget);
+    expect(find.byType(CloseUpMap), findsOneWidget);
     await shot(tester, 'ghost_wide');
     phone(tester);
     await tester.pump();
@@ -206,7 +212,8 @@ void main() {
     await shot(tester, 'ghost');
     await tester.tap(find.byTooltip('Hide the ghost kart'));
     await tester.pump();
-    expect(find.byType(GhostMap), findsNothing);
+    expect(find.byTooltip('Ghost kart'), findsOneWidget);
+    expect(find.byType(CloseUpMap), findsOneWidget);
 
     kart.link.value = LinkState.disconnected;
     await tester.pump();
@@ -306,6 +313,8 @@ void main() {
       ),
     );
     await tester.pump();
+    expect(find.byType(CloseUpMap), findsOneWidget);
+    expect(find.textContaining('The ghost starts'), findsNothing);
     await tester.tap(find.byTooltip('Ghost kart'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
@@ -332,10 +341,113 @@ void main() {
     phone(tester, const Size(393, 852));
     await frames();
     await shot(tester, 'ghost_batalha');
+    await tester.tap(find.byTooltip('Hide the ghost kart'));
+    await frames();
+    await shot(tester, 'close_up');
+    phone(tester, const Size(852, 393));
+    await frames();
+    await shot(tester, 'close_up_wide');
+
+    // The same moment on the bright dashboards.
+    for (var i = 0; i < 250 && (app.live!.delta!.seconds ?? 0) < 0.1; i++) {
+      await tester.runAsync(() async => drive(sent / 25 + 0.4));
+    }
+    for (final style in [LiveStyle.white, LiveStyle.lights, LiveStyle.colour]) {
+      await tester.runAsync(() => app.setLiveStyle(style));
+      await tester.pump();
+      await shot(tester, 'behind_${style.name}');
+    }
+    expect(find.text('Behind'), findsOneWidget);
     await tester.runAsync(() async {
       await app.stopSession();
       await app.disconnect();
     });
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('plain dashboards show the same lap at every size', (
+    tester,
+  ) async {
+    phone(tester);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.runAsync(() async {
+      await app.connect(kart);
+      await app.saveTrack(KartSimulator.track);
+      await app.startSession();
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: karTommyTheme(),
+        home: LiveScreen(app),
+      ),
+    );
+    await tester.pump();
+    final plain = LiveStyle.values.skip(1);
+    Future<void> everySize(String state) async {
+      for (final style in plain) {
+        await tester.runAsync(() => app.setLiveStyle(style));
+        for (final (name, size, scale) in const [
+          ('', Size(393, 852), 1.0),
+          ('_wide', Size(852, 393), 1.0),
+          ('_small', Size(320, 568), 1.3),
+          ('_small_wide', Size(568, 320), 1.3),
+        ]) {
+          phone(tester, size);
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          await tester.pump();
+          expect(tester.takeException(), isNull, reason: '$style $name');
+          expect(find.byType(CloseUpMap), findsNothing);
+          expect(find.text('End session'), findsOneWidget);
+          await shot(tester, 'plain_${style.name}_$state$name');
+        }
+      }
+    }
+
+    await everySize('start');
+    await tester.runAsync(() async => kart.drive(0, 126));
+    await everySize('ahead');
+    expect(find.text('Ahead'), findsOneWidget);
+    expect(find.text('Lap 3'), findsOneWidget);
+
+    await tester.runAsync(() async => kart.link.value = LinkState.disconnected);
+    await tester.pump();
+    expect(find.text('RaceBox lost, reconnecting'), findsOneWidget);
+    await tester.runAsync(() async => kart.link.value = LinkState.connected);
+
+    // A tap saves the choice in the test's own time, so everything after it
+    // needs turns of pumping and real file access.
+    Future<void> files() async {
+      for (var i = 0; i < 50; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+    }
+
+    // Back to the map with the menu.
+    phone(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
+    await tester.pump();
+    await tester.tap(find.byTooltip('Dashboard'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await shot(tester, 'plain_menu');
+    await tester.tap(find.text('Track close up'));
+    await files();
+    expect(app.liveStyle, LiveStyle.map);
+    expect(find.byType(CloseUpMap), findsOneWidget);
+
+    var closed = false;
+    unawaited(() async {
+      await app.stopSession();
+      await app.disconnect();
+      closed = true;
+    }());
+    await files();
+    expect(closed, isTrue);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
   });
