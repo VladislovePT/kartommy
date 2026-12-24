@@ -408,6 +408,9 @@ void main() {
     await everySize('start');
     await tester.runAsync(() async => kart.drive(0, 126));
     await everySize('ahead');
+    // All those pictures may take longer than the wait for new data.
+    await tester.runAsync(() async => kart.drive(126, 127));
+    await tester.pump();
     expect(find.text('Ahead'), findsOneWidget);
     expect(find.text('Lap 3'), findsOneWidget);
 
@@ -489,7 +492,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('vs session'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Best lap ever here'));
+    await tester.tap(find.textContaining('Best lap ever here'));
     await tester.pumpAndSettle();
     expect(find.text('vs best ever'), findsOneWidget);
     // The choice was saved in the test's own time, so real file access and

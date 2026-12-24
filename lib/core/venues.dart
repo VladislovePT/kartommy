@@ -20,6 +20,7 @@ class Venue {
     required this.corners,
     required this.layouts,
     required this.imageryZoom,
+    this.karts = const [],
   });
 
   final String id, name, place, description, note;
@@ -34,6 +35,9 @@ class Venue {
 
   /// The same tarmac in its different directions. The usual one comes first.
   final List<Track> layouts;
+
+  /// Karts for hire here.
+  final List<String> karts;
 
   /// The closest zoom that has satellite photos here.
   final int imageryZoom;
@@ -130,6 +134,7 @@ final batalha = Venue(
     ),
   ],
   imageryZoom: 19,
+  karts: const ['270 cc', '390 cc'],
 );
 
 const _batalhaOutline = [

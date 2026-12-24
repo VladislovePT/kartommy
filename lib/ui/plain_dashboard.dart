@@ -82,12 +82,15 @@ class TargetMenu extends StatelessWidget {
     initialValue: app.target,
     tooltip: 'Choose what the delta compares with',
     onSelected: app.setTarget,
-    itemBuilder: (_) => const [
-      PopupMenuItem(
+    itemBuilder: (_) => [
+      const PopupMenuItem(
         value: DeltaTarget.session,
         child: Text('Best lap of this session'),
       ),
-      PopupMenuItem(value: DeltaTarget.ever, child: Text('Best lap ever here')),
+      PopupMenuItem(
+        value: DeltaTarget.ever,
+        child: Text(['Best lap ever here', ?app.live?.info.kart].join(', ')),
+      ),
     ],
     child: child,
   );

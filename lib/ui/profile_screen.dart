@@ -1,21 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
+import '../core/kart.dart';
 import '../core/lap_timer.dart';
 import '../data/store.dart';
 import '../sync/friends.dart';
 import '../sync/sync_controller.dart';
 import 'home_screen.dart';
+import 'kart_picker.dart';
 import 'pages.dart';
 import 'session_screen.dart';
 import 'theme.dart';
 
-/// All sessions of one person at one track.
+/// All sessions of one person at one track with one kind of kart.
 class TrackSessions {
   TrackSessions(this.sessions);
 
   /// Newest first.
   final List<SessionInfo> sessions;
+
+  String? get kart => sessions.first.kart;
 
   String get name => sessions.first.track?.name ?? 'No track';
 
@@ -24,11 +28,11 @@ class TrackSessions {
       .nonNulls
       .fold(null, (a, b) => a == null || b < a ? b : a);
 
-  /// The track driven most recently comes first.
+  /// What was driven most recently comes first.
   static List<TrackSessions> group(Iterable<SessionInfo> sessions) {
-    final tracks = <String?, List<SessionInfo>>{};
+    final tracks = <(String?, String?), List<SessionInfo>>{};
     for (final s in sessions) {
-      (tracks[s.track?.id] ??= []).add(s);
+      (tracks[(s.track?.id, kartKey(s.kart))] ??= []).add(s);
     }
     return [for (final t in tracks.values) TrackSessions(t)];
   }
@@ -141,7 +145,7 @@ Future<void> rename(BuildContext context, AppController app) async {
   if (problem != null && context.mounted) _say(context, problem);
 }
 
-/// The tracks of one person, with the sessions driven there.
+/// The tracks and karts of one person, with the sessions driven there.
 class PersonSessions extends StatefulWidget {
   const PersonSessions(this.app, {super.key, this.friendId});
 
@@ -179,6 +183,16 @@ class _PersonSessionsState extends State<PersonSessions> {
     );
   }
 
+  Future<void> _chooseKart(List<SessionInfo> sessions) async {
+    final chosen = await chooseKart(
+      context,
+      app,
+      track: sessions.first.track,
+      current: null,
+    );
+    if (chosen != null) await app.setKart(sessions, chosen.name);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([app, _sync, _sync?.friends]),
@@ -213,19 +227,35 @@ class _PersonSessionsState extends State<PersonSessions> {
   Widget _track(TrackSessions t, Friend? friend, {required bool open}) => Card(
     clipBehavior: Clip.antiAlias,
     child: ExpansionTile(
-      key: PageStorageKey(t.sessions.first.track?.id ?? 'none'),
+      key: PageStorageKey(
+        '${t.sessions.first.track?.id ?? 'none'}/${kartKey(t.kart) ?? ''}',
+      ),
       initiallyExpanded: open,
       shape: const Border(),
       leading: const Icon(Icons.flag_rounded, color: Kt.muted),
       title: Text(t.name),
       subtitle: Text(
         [
+          t.kart ?? 'Kart not set',
           count(t.sessions.length, 'session', 'sessions'),
           if (t.bestUs case final best?) 'best ${formatLap(best)}',
         ].join(', '),
         style: const TextStyle(fontFeatures: Kt.digits),
       ),
-      children: [for (final s in t.sessions) _session(s, friend, t.bestUs)],
+      children: [
+        // Sessions from before karts could be chosen.
+        if (friend == null && t.kart == null)
+          ListTile(
+            leading: const Icon(Icons.sports_motorsports, color: Kt.slow),
+            title: Text(
+              t.sessions.length == 1
+                  ? 'Choose the kart'
+                  : 'Choose the kart for all ${t.sessions.length}',
+            ),
+            onTap: () => _chooseKart(t.sessions),
+          ),
+        for (final s in t.sessions) _session(s, friend, t.bestUs),
+      ],
     ),
   );
 

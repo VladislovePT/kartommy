@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/app_controller.dart';
 import 'package:kartommy/core/analysis.dart';
+import 'package:kartommy/core/kart.dart';
 import 'package:kartommy/core/lap_timer.dart';
 import 'package:kartommy/core/live_delta.dart';
 import 'package:kartommy/core/motion.dart';
@@ -216,6 +217,55 @@ void main() {
       kart.drive(0, 21);
       expect(late, closeTo(app.live!.delta!.seconds!, 1e-9));
       await app.stopSession();
+    });
+
+    test('is kept apart for each kart', () async {
+      // The first session has no kart yet.
+      await app.selectKart('390 cc');
+      expect(app.bestHere, isNull);
+      await app.startSession();
+      await app.live!.prepared;
+      expect(app.live!.info.kart, '390 cc');
+      expect(app.live!.delta!.earlierBest, isNull);
+      await app.stopSession();
+
+      final first = app.sessions.last;
+      await app.setKart([first], '390 cc');
+      expect(app.bestHere, first.bestLapUs);
+      await app.startSession();
+      await app.live!.prepared;
+      expect(app.live!.delta!.earlierBest, isNotNull);
+      await app.stopSession();
+      await app.selectKart('270 cc');
+      expect(app.bestHere, isNull);
+
+      // Remembered per place, and saved with the sessions.
+      await app.selectTrack(batalha.layouts.first);
+      expect(app.selectedKart, isNull);
+      expect(app.kartsAt(app.selectedTrack), ['270 cc', '390 cc']);
+      await app.selectKart('390 cc');
+      await app.selectTrack(batalha.layouts.last);
+      expect(app.selectedKart, '390 cc');
+      final again = AppController(Store(dir));
+      await again.load();
+      expect(again.selectedKart, '390 cc');
+      expect(again.sessions.last.kart, '390 cc');
+      await again.selectTrack(KartSimulator.track);
+      expect(again.selectedKart, '270 cc');
+    });
+
+    test('kart names are tidied and compared loosely', () {
+      expect(tidyKart(' 390CC '), '390 cc');
+      expect(tidyKart('270'), '270 cc');
+      expect(tidyKart('Sodi  RT8'), 'Sodi RT8');
+      expect(tidyKart(' - '), isNull);
+      expect(tidyKart(7), isNull);
+      expect(tidyKart('x' * 99), hasLength(maxKartName));
+      expect(sameKart('Sodi RT8', 'sodi-rt8'), isTrue);
+      expect(sameKart('270 cc', '390 cc'), isFalse);
+      expect(sameKart(null, '390 cc'), isFalse);
+      // Old sessions stay as they were, so they are not all sent again.
+      expect(app.sessions.single.toJson().containsKey('kart'), isFalse);
     });
 
     test('never comes from simulated laps', () async {

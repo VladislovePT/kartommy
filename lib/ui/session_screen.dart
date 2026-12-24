@@ -12,6 +12,7 @@ import '../sync/friends.dart';
 import 'all_laps_screen.dart';
 import 'home_screen.dart';
 import 'glass.dart';
+import 'kart_picker.dart';
 import 'lap_map_screen.dart';
 import 'pages.dart';
 import 'theme.dart';
@@ -68,6 +69,18 @@ class _SessionScreenState extends State<SessionScreen> {
   Future<void> _share(bool shared) async {
     final updated = await widget.app.share(_session, shared);
     if (mounted) setState(() => _session = updated);
+  }
+
+  Future<void> _chooseKart() async {
+    final chosen = await chooseKart(
+      context,
+      widget.app,
+      track: _session.track,
+      current: _session.kart,
+    );
+    if (chosen == null) return;
+    await widget.app.setKart([_session], chosen.name);
+    if (mounted) setState(() => _session = _session.withKart(chosen.name));
   }
 
   Future<void> _removeDownload() async {
@@ -272,10 +285,24 @@ class _SessionScreenState extends State<SessionScreen> {
     return [
       Text(
         '${formatDate(_session.startedAt)}, '
-        '${widget.friend?.name ?? _session.deviceName}',
+        '${widget.friend?.name ?? _session.deviceName}'
+        '${widget.friend != null && _session.kart != null ? ', ${_session.kart}' : ''}',
         style: Kt.label,
       ),
       const SizedBox(height: 16),
+      if (widget.friend == null) ...[
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            leading: const Icon(Icons.sports_motorsports),
+            title: Text(_session.kart ?? 'Kart not set'),
+            subtitle: const Text('Best laps are kept for each kart'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _chooseKart,
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
       _sharing(),
       if (noPositions)
         const Text('This session has no GPS positions.')
@@ -416,7 +443,9 @@ class _SessionScreenState extends State<SessionScreen> {
         widget.app.sync!.friends.isDownloaded(friend, ref.info);
     return ListTile(
       title: Text(ref.who, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(formatDate(ref.info.startedAt)),
+      subtitle: Text(
+        [formatDate(ref.info.startedAt), ?ref.info.kart].join(', '),
+      ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

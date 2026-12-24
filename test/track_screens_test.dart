@@ -110,6 +110,12 @@ void main() {
     phone(tester, const Size(852, 393));
     await settle(tester);
     await shot(tester, 'home_track_wide');
+    // Everything fits sideways, the button for starting above all.
+    final tabs = tester.getRect(find.text('Sessions'));
+    for (final text in ['Start recording', 'Connect your RaceBox']) {
+      expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
+      expect(tester.getRect(find.text(text)).bottom, lessThan(tabs.top));
+    }
   });
 
   testWidgets('settings change the lines, also on a small phone', (
@@ -554,8 +560,30 @@ void main() {
 
     await tester.tap(find.text('Sessions'));
     await settle(tester);
+    expect(find.textContaining('Kart not set'), findsOneWidget);
+    await tester.tap(find.text('Choose the kart'));
+    await settle(tester);
+    expect(find.text('270 cc'), findsOneWidget);
+    await shot(tester, 'kart_picker');
+    await tester.tap(find.text('390 cc'));
+    await settle(tester);
+    expect(app.sessions.single.kart, '390 cc');
+    expect(find.textContaining('390 cc, 1 session'), findsOneWidget);
     await shot(tester, 'sessions');
     await tester.tap(find.textContaining('20/12/2026'));
+    await settle(tester);
+    // Another kart by name, and back.
+    await tester.tap(find.text('390 cc'));
+    await settle(tester);
+    await tester.tap(find.text('Another kart'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), '200CC');
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+    expect(app.sessions.single.kart, '200 cc');
+    await tester.tap(find.text('200 cc'));
+    await settle(tester);
+    await tester.tap(find.text('390 cc'));
     await settle(tester);
     expect(find.text('Only you can see this session.'), findsOneWidget);
     await tester.tap(find.text('Share with friends'));
