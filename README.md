@@ -6,7 +6,7 @@ Bluetooth. Made for personal use.
 **[Download the latest version](https://github.com/VladislovePT/kartommy/releases/latest)**
 
 <p>
-  <img src="docs/screenshots/home.png" width="230" alt="Home screen: a glass pane with the track and the RaceBox over a satellite photo of Batalha">
+  <img src="docs/screenshots/home.png" width="230" alt="Home screen: a glass pane with the track and the RaceBox over Batalha at night, its layout glowing red">
   <img src="docs/screenshots/live.png" width="230" alt="Live screen: 0.45 seconds ahead of the best lap, predicted lap 46.4">
   <img src="docs/screenshots/compare_time.png" width="230" alt="Two laps compared on the satellite photo of Batalha, coloured by time lost">
   <img src="docs/screenshots/compare_corner.png" width="230" alt="Zoomed in on corner T6, with the reasons it cost 0.74 seconds">

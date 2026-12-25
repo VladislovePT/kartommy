@@ -13,7 +13,6 @@ import 'package:kartommy/data/store.dart';
 import 'package:kartommy/leaderboard/leaderboard.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/sync_controller.dart';
-import 'package:kartommy/ui/pages.dart';
 import 'package:kartommy/ui/delta_chart.dart';
 import 'package:kartommy/ui/lap_map_screen.dart';
 import 'package:kartommy/ui/glass.dart';
@@ -21,6 +20,7 @@ import 'package:kartommy/ui/leaderboard_screen.dart';
 import 'package:kartommy/ui/lights_view.dart';
 import 'package:kartommy/ui/session_screen.dart';
 import 'package:kartommy/ui/theme.dart';
+import 'package:kartommy/ui/track_glow.dart';
 import 'package:kartommy/ui/track_map.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -121,17 +121,27 @@ void main() {
     }
   });
 
-  testWidgets('LOOKS', (tester) async {
-    app.sync = null;
-    for (final l in HomeLook.values) {
-      look = l;
-      phone(tester, const Size(393, 852));
-      await tester.pumpWidget(KarTommyApp(app, key: UniqueKey()));
-      await settle(tester);
-      await settle(tester);
-      await shot(tester, 'look_${l.name}');
-    }
-    look = HomeLook.photo;
+  testWidgets('a light runs round the track on the main page, once', (
+    tester,
+  ) async {
+    phone(tester, const Size(393, 852));
+    await tester.pumpWidget(KarTommyApp(app));
+    await settle(tester);
+    expect(find.byType(TrackGlow), findsOneWidget);
+    await shot(tester, 'home_light');
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    // Nothing moves any more.
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    final loop = smoothLoop(const [
+      Offset.zero,
+      Offset(90, 0),
+      Offset(90, 60),
+      Offset(0, 60),
+    ]);
+    expect(loop.computeMetrics().single.isClosed, isTrue);
+    expect(loop.contains(const Offset(45, 30)), isTrue);
+    expect(loop.contains(const Offset(1, 1)), isFalse);
   });
 
   testWidgets('settings change the lines, also on a small phone', (
