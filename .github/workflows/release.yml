@@ -1,0 +1,140 @@
+name: Release
+
+# Publishes the version in pubspec.yaml, signed with the KarTommy key. The app
+# finds it there under Settings > About.
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: What is new (empty lists the pull requests)
+        required: false
+
+permissions:
+  contents: read
+
+concurrency: release
+
+env:
+  # Phones only accept updates that are signed with this certificate.
+  CERTIFICATE: 3efbe64959ba41c1a68728bd590dda58a095a733ca0580c8d6783718554d67b4
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      published: ${{ steps.version.outputs.published }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Main only
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Choose the branch main."
+          exit 1
+      - name: The key opens and is the right one
+        env:
+          KEY: ${{ secrets.KARTOMMY_KEY }}
+          PASSWORD: ${{ secrets.KARTOMMY_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::Add the secrets KARTOMMY_KEY and KARTOMMY_KEY_PASSWORD first."
+            exit 1
+          fi
+          # Pasting easily adds a line break.
+          PASSWORD=$(printf %s "$PASSWORD" | tr -d '[:space:]')
+          store="$RUNNER_TEMP/kartommy.p12"
+          trap 'rm -f "$store"' EXIT
+          if ! printf %s "$KEY" | base64 --decode --ignore-garbage > "$store" ||
+             ! found=$(keytool -exportcert -keystore "$store" -storetype PKCS12 \
+               -storepass:env PASSWORD -alias "$(keytool -list -keystore "$store" \
+               -storetype PKCS12 -storepass:env PASSWORD | grep PrivateKeyEntry | cut -d, -f1)" |
+               sha256sum | cut -d' ' -f1); then
+            echo "::error::The key does not open. Paste both secrets again."
+            exit 1
+          fi
+          if [ "$found" != "$CERTIFICATE" ]; then
+            echo "::error::This is not the KarTommy key. Paste both secrets again."
+            exit 1
+          fi
+      - name: The version is new
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > tags
+          if ! grep -qxF "v$version" tags; then
+            exit 0
+          fi
+          # Only a release without a good app in it may be finished.
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          mkdir old
+          gh release download "v$version" --pattern '*.apk' --dir old || true
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for app in old/*.apk; do
+            if [ -e "$app" ] && "$tools/apksigner" verify --print-certs "$app" | grep -q "$CERTIFICATE"; then
+              echo "::error::Version $version is already published. Raise the version in pubspec.yaml."
+              exit 1
+            fi
+          done
+
+  build:
+    needs: check
+    uses: ./.github/workflows/android.yml
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: kartommy-apk
+          path: unsigned
+      - name: Sign
+        env:
+          KEY: ${{ secrets.KARTOMMY_KEY }}
+          PASSWORD: ${{ secrets.KARTOMMY_KEY_PASSWORD }}
+        run: |
+          # Pasting easily adds a line break.
+          PASSWORD=$(printf %s "$PASSWORD" | tr -d '[:space:]')
+          store="$RUNNER_TEMP/kartommy.p12"
+          trap 'rm -f "$store"' EXIT
+          printf %s "$KEY" | base64 --decode --ignore-garbage > "$store"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" sign --ks "$store" --ks-type PKCS12 --ks-pass env:PASSWORD \
+            --out "KarTommy-$VERSION.apk" unsigned/app-release.apk
+          "$tools/apksigner" verify --print-certs "KarTommy-$VERSION.apk" | grep "$CERTIFICATE"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
+          PUBLISHED: ${{ needs.check.outputs.published }}
+        run: |
+          app="KarTommy-$VERSION.apk"
+          if [ "$PUBLISHED" = true ]; then
+            old=$(gh release view "v$VERSION" --json assets --jq '.assets[].name | select(endswith(".apk"))')
+            gh release upload "v$VERSION" "$app" --clobber
+            while IFS= read -r name; do
+              if [ -n "$name" ] && [ "$name" != "$app" ]; then
+                gh release delete-asset "v$VERSION" "$name" --yes
+              fi
+            done <<< "$old"
+            gh release edit "v$VERSION" --draft=false --latest
+            exit 0
+          fi
+          if [ -z "$NOTES" ]; then
+            last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+            NOTES=$(.github/release_notes.sh "${last:+$last..}HEAD")
+          fi
+          gh release create "v$VERSION" "$app" --target "$GITHUB_SHA" \
+            --title "KarTommy $VERSION" --notes "$NOTES" --latest
