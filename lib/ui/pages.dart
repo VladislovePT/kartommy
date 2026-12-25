@@ -10,6 +10,7 @@ import '../core/track.dart';
 import '../core/venues.dart';
 import 'glass.dart';
 import 'theme.dart';
+import 'track_glow.dart';
 import 'track_map.dart';
 
 /// The row at the top of a page: back, a title or a choice, and buttons.
@@ -99,7 +100,7 @@ class ListPage extends StatelessWidget {
     body: Stack(
       fit: StackFit.expand,
       children: [
-        if (app case final app?) TrackBackdrop(app, dim: 0.72),
+        if (app case final app?) TrackBackdrop(app, dim: 0.55),
         Builder(
           builder: (context) => body(
             context,
@@ -306,19 +307,27 @@ class TrackBackdrop extends StatelessWidget {
   const TrackBackdrop(
     this.app, {
     super.key,
-    this.dim = 0.2,
+    this.dim = 0,
     this.covered = EdgeInsets.zero,
-    this.line,
+    this.layout = false,
   });
 
   final AppController app;
 
-  /// From 0 for the plain photo to 1 for black.
+  /// From 0 for the photo at night to 1 for black.
   final double dim;
   final EdgeInsets covered;
 
-  /// Draws the layout in this colour.
-  final Color? line;
+  /// Draws the layout as a glowing line, and the top dark for the logo.
+  final bool layout;
+
+  /// Greys from nearly black to a soft light one, whatever the photo's colours.
+  static const _night = ColorFilter.matrix([
+    0.185, 0.364, 0.068, 0, -7.75, //
+    0.189, 0.371, 0.069, 0, -7.12,
+    0.196, 0.386, 0.072, 0, -5.71,
+    0, 0, 0, 1, 0,
+  ]);
 
   /// The chosen track, else the one driven last, else one that comes with the
   /// app.
@@ -360,23 +369,24 @@ class TrackBackdrop extends StatelessWidget {
                 backgroundColor: Kt.background,
               ),
               children: [
-                MapTiles(imageryZoom: venue?.imageryZoom ?? 18),
+                ColorFiltered(
+                  colorFilter: _night,
+                  child: MapTiles(imageryZoom: venue?.imageryZoom ?? 18),
+                ),
                 ColoredBox(
                   color: Colors.black.withValues(alpha: dim),
                   child: const SizedBox.expand(),
                 ),
-                if (line case final line? when outline.isNotEmpty) ...[
-                  PolylineLayer(
-                    polylines: [
-                      Polyline(
-                        points: [...outline, outline.first],
-                        color: line,
-                        strokeWidth: 4,
-                        borderColor: Colors.black54,
-                        borderStrokeWidth: 1.5,
-                      ),
-                    ],
-                  ),
+                if (layout) ...[
+                  const _Fade(),
+                  if (outline.isNotEmpty)
+                    TrackGlow(
+                      // The light runs the way that is driven.
+                      venue!.layouts.skip(1).any((t) => t.id == track.id)
+                          ? outline.reversed.toList()
+                          : outline,
+                      key: ValueKey(track.id),
+                    ),
                 ],
                 MapCredit(padding: covered.copyWith(top: 0)),
               ],
@@ -386,4 +396,22 @@ class TrackBackdrop extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Darkens the top, where the logo is.
+class _Fade extends StatelessWidget {
+  const _Fade();
+
+  @override
+  Widget build(BuildContext context) => const DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xE60A0B0D), Color(0xB30A0B0D), Color(0x000A0B0D)],
+        stops: [0, 0.07, 0.2],
+      ),
+    ),
+    child: SizedBox.expand(),
+  );
 }

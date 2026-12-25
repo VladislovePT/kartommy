@@ -20,6 +20,7 @@ import 'package:kartommy/ui/leaderboard_screen.dart';
 import 'package:kartommy/ui/lights_view.dart';
 import 'package:kartommy/ui/session_screen.dart';
 import 'package:kartommy/ui/theme.dart';
+import 'package:kartommy/ui/track_glow.dart';
 import 'package:kartommy/ui/track_map.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -118,6 +119,29 @@ void main() {
       expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
       expect(tester.getRect(find.text(text)).bottom, lessThan(tabs.top));
     }
+  });
+
+  testWidgets('a light runs round the track on the main page, once', (
+    tester,
+  ) async {
+    phone(tester, const Size(393, 852));
+    await tester.pumpWidget(KarTommyApp(app));
+    await settle(tester);
+    expect(find.byType(TrackGlow), findsOneWidget);
+    await shot(tester, 'home_light');
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    // Nothing moves any more.
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    final loop = smoothLoop(const [
+      Offset.zero,
+      Offset(90, 0),
+      Offset(90, 60),
+      Offset(0, 60),
+    ]);
+    expect(loop.computeMetrics().single.isClosed, isTrue);
+    expect(loop.contains(const Offset(45, 30)), isTrue);
+    expect(loop.contains(const Offset(1, 1)), isFalse);
   });
 
   testWidgets('every included track has its page', (tester) async {

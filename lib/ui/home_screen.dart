@@ -94,8 +94,8 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 TrackBackdrop(
                   app,
-                  dim: drive ? 0.22 : 0.72,
-                  line: drive ? Kt.best : null,
+                  dim: drive ? 0 : 0.55,
+                  layout: drive,
                   covered: upright
                       ? EdgeInsets.only(top: top, bottom: bottom + 320)
                       : EdgeInsets.only(right: side, top: 20, bottom: 14),
