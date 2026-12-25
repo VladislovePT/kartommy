@@ -382,9 +382,9 @@ class TrackBackdrop extends StatelessWidget {
                   if (outline.isNotEmpty)
                     TrackGlow(
                       // The light runs the way that is driven.
-                      track.id == venue!.layouts.first.id
-                          ? outline
-                          : outline.reversed.toList(),
+                      venue!.layouts.skip(1).any((t) => t.id == track.id)
+                          ? outline.reversed.toList()
+                          : outline,
                       key: ValueKey(track.id),
                     ),
                 ],

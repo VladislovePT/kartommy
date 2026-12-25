@@ -144,6 +144,30 @@ void main() {
     expect(loop.contains(const Offset(1, 1)), isFalse);
   });
 
+  testWidgets('every included track has its page', (tester) async {
+    phone(tester, const Size(393, 852));
+    await tester.pumpWidget(KarTommyApp(app));
+    await tester.tap(find.text('Tracks'));
+    await settle(tester);
+    await shot(tester, 'track_list');
+    for (final venue in venues.skip(1)) {
+      await tester.ensureVisible(find.text(venue.name));
+      await settle(tester);
+      await tester.tap(find.text(venue.name));
+      await settle(tester);
+      expect(find.text(venue.corners.last.name), findsOneWidget);
+      // One track may only be driven one way, and none has live timing here.
+      expect(
+        find.text('Anticlockwise'),
+        venue.layouts.length > 1 ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('Sync with live timing'), findsNothing);
+      await shot(tester, 'track_${venue.id}');
+      await tester.pageBack();
+      await settle(tester);
+    }
+  });
+
   testWidgets('settings change the lines, also on a small phone', (
     tester,
   ) async {
