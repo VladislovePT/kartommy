@@ -13,6 +13,7 @@ import 'package:kartommy/data/store.dart';
 import 'package:kartommy/leaderboard/leaderboard.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/sync_controller.dart';
+import 'package:kartommy/ui/pages.dart';
 import 'package:kartommy/ui/delta_chart.dart';
 import 'package:kartommy/ui/lap_map_screen.dart';
 import 'package:kartommy/ui/glass.dart';
@@ -118,6 +119,19 @@ void main() {
       expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
       expect(tester.getRect(find.text(text)).bottom, lessThan(tabs.top));
     }
+  });
+
+  testWidgets('LOOKS', (tester) async {
+    app.sync = null;
+    for (final l in HomeLook.values) {
+      look = l;
+      phone(tester, const Size(393, 852));
+      await tester.pumpWidget(KarTommyApp(app, key: UniqueKey()));
+      await settle(tester);
+      await settle(tester);
+      await shot(tester, 'look_${l.name}');
+    }
+    look = HomeLook.photo;
   });
 
   testWidgets('settings change the lines, also on a small phone', (

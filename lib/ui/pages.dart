@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'dart:async';
 import 'dart:math';
 
@@ -302,6 +304,120 @@ class _Handle extends StatelessWidget {
 }
 
 /// The satellite photo of the chosen track, only to look at.
+HomeLook look = HomeLook.photo;
+
+/// Grey levels from the photo, spread between two colours. [low] and [high]
+/// are the levels that become fully dark and fully light.
+List<double> _duotone(Color dark, Color bright, double low, double high) {
+  final k = 1 / (high - low);
+  List<double> row(double d, double b) => [
+    0.3 * k * (b - d),
+    0.59 * k * (b - d),
+    0.11 * k * (b - d),
+    0,
+    255 * (d - low * k * (b - d)),
+  ];
+  return [
+    ...row(dark.r, bright.r),
+    ...row(dark.g, bright.g),
+    ...row(dark.b, bright.b),
+    0, 0, 0, 1, 0, //
+  ];
+}
+
+enum HomeLook {
+  photo,
+  night,
+  red,
+  ink,
+  dusk,
+  flood;
+
+  static const _red = Color(0xFFF0302E), _cream = Color(0xFFF8EDE2);
+
+  List<double>? get matrix => switch (this) {
+    night => _duotone(
+      const Color(0xFF08090B),
+      const Color(0xFF8E9299),
+      0.1,
+      0.95,
+    ),
+    red => _duotone(const Color(0xFF0C0607), const Color(0xFFA31C21), 0.16, 1.05),
+    ink => _duotone(const Color(0xFF0B0B0C), const Color(0xFFCFC4B8), 0.36, 0.72),
+    dusk => _duotone(const Color(0xFF0A0F1C), const Color(0xFF8FA6D6), 0.08, 1),
+    _ => null,
+  };
+  bool get light => this == flood;
+  double get dim => 0;
+  Color? get line => switch (this) {
+    photo => null,
+    red => _cream,
+    _ => _red,
+  };
+}
+
+class _Fade extends StatelessWidget {
+  const _Fade();
+
+  @override
+  Widget build(BuildContext context) => const DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xE60A0B0D), Color(0xB30A0B0D), Color(0x000A0B0D)],
+        stops: [0, 0.07, 0.2],
+      ),
+    ),
+    child: SizedBox.expand(),
+  );
+}
+
+/// Darkness with the track lit up in it.
+class _Light extends StatelessWidget {
+  const _Light(this.outline);
+
+  final List<LatLng> outline;
+
+  @override
+  Widget build(BuildContext context) {
+    final camera = MapCamera.of(context);
+    return CustomPaint(
+      size: Size.infinite,
+      painter: _LightPainter([
+        for (final p in outline) camera.latLngToScreenOffset(p),
+      ]),
+    );
+  }
+}
+
+class _LightPainter extends CustomPainter {
+  _LightPainter(this.points);
+
+  final List<Offset> points;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = ui.Path()..addPolygon(points, true);
+    Paint stroke(double width, double blur, double alpha) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = width
+      ..blendMode = BlendMode.dstOut
+      ..color = Colors.black.withValues(alpha: alpha)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, blur);
+    canvas
+      ..saveLayer(Offset.zero & size, Paint())
+      ..drawColor(const Color(0xF0070809), BlendMode.src)
+      ..drawPath(path, stroke(46, 16, 0.6))
+      ..drawPath(path, stroke(20, 6, 0.75))
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_LightPainter old) => false;
+}
+
 class TrackBackdrop extends StatelessWidget {
   const TrackBackdrop(
     this.app, {
@@ -360,17 +476,29 @@ class TrackBackdrop extends StatelessWidget {
                 backgroundColor: Kt.background,
               ),
               children: [
-                MapTiles(imageryZoom: venue?.imageryZoom ?? 18),
-                ColoredBox(
-                  color: Colors.black.withValues(alpha: dim),
-                  child: const SizedBox.expand(),
-                ),
+                if (look.matrix case final matrix?)
+                  ColorFiltered(
+                    colorFilter: ColorFilter.matrix(matrix),
+                    child: MapTiles(imageryZoom: venue?.imageryZoom ?? 18),
+                  )
+                else
+                  MapTiles(imageryZoom: venue?.imageryZoom ?? 18),
+                if (look.light && outline.isNotEmpty)
+                  _Light(outline)
+                else
+                  ColoredBox(
+                    color: Colors.black.withValues(
+                      alpha: look == HomeLook.photo ? dim : look.dim,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                if (look != HomeLook.photo) const _Fade(),
                 if (line case final line? when outline.isNotEmpty) ...[
                   PolylineLayer(
                     polylines: [
                       Polyline(
                         points: [...outline, outline.first],
-                        color: line,
+                        color: look.line ?? line,
                         strokeWidth: 4,
                         borderColor: Colors.black54,
                         borderStrokeWidth: 1.5,
