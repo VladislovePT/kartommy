@@ -1,8 +1,10 @@
 name: Android app
 
-# Started by hand only, so it does not use up build minutes on every change.
+# Never starts by itself, so it does not use up build minutes on every change.
 on:
   workflow_dispatch:
+  # Also the first half of release.yml.
+  workflow_call:
 
 permissions:
   contents: read

@@ -122,6 +122,19 @@ share with `flutter build apk --release`. An app you build yourself is signed wi
 a different key than the release, so Android asks you to remove one before
 installing the other. That deletes its sessions.
 
+## Publish a version
+
+1. Raise `version` in `pubspec.yaml` and merge it to `main`.
+2. On GitHub, open
+   [Actions > Release](https://github.com/VladislovePT/kartommy/actions/workflows/release.yml)
+   and press "Run workflow". It tests, builds, signs and publishes in about ten
+   minutes. Without notes it lists the pull requests since the last version.
+
+It needs two repository secrets (Settings > Secrets and variables > Actions):
+`KARTOMMY_KEY`, the signing key as Base64, and `KARTOMMY_KEY_PASSWORD`. Never commit
+the key. The `app-release.apk` that the "Android app" workflow leaves behind is not
+signed with it, so do not publish that one.
+
 ## At the track
 
 Keep the app open while you drive. The screen stays on by itself. Android can cut
@@ -159,8 +172,8 @@ the connection when you switch to another app.
   the visual settings also blurs and bends what is behind it, with Flutter's Impeller
   renderer. That is off at first, because it made phones stutter.
 - The app offers the latest release whose tag, such as `v1.20.0`, is above its own
-  version. Attach the `.apk` that is signed with the KarTommy key, not the
-  `app-release.apk` from GitHub Actions: Android refuses an update with another key.
+  version. Android refuses an update that is signed with another key, so always
+  publish with the workflow below.
 - Racefacer has no published interface. `lib/leaderboard/racefacer.dart` reads what
   its web page reads, so it can stop working when they change that.
 - To add a track, add a `Venue` to `lib/core/venues.dart`: outline, corners,
