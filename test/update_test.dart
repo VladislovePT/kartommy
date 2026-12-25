@@ -179,6 +179,84 @@ void main() {
     expect(u.problem, contains('Could not reach'));
   });
 
+  test('a check that nobody asked for keeps trouble to itself', () async {
+    final u = updater();
+    status = 500;
+    await u.check(quiet: true);
+    expect(u.step, UpdateStep.idle);
+    expect(u.problem, isNull);
+    await server.close(force: true);
+    await u.check(quiet: true);
+    expect(u.problem, isNull);
+  });
+
+  testWidgets('asks to update when the app opens', (tester) async {
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = const Size(393, 852) * 2;
+    addTearDown(tester.view.reset);
+    TrackMap.testTiles = SavedTiles();
+    addTearDown(() => TrackMap.testTiles = null);
+    Future<void> settle() async {
+      for (var i = 0; i < 12; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<void> open(Updater u) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        KarTommyApp(AppController(Store(dir))..updater = u),
+      );
+    }
+
+    final question = find.text('Update to 1.21.0?');
+    // The same version, a release without the app, and an iPhone.
+    await open(updater(installed: '1.21.0'));
+    await settle();
+    expect(question, findsNothing);
+    await open(updater(canInstall: false));
+    await settle();
+    expect(question, findsNothing);
+    final assets = latest['assets'];
+    latest['assets'] = const <Object?>[];
+    await open(updater());
+    await settle();
+    expect(question, findsNothing);
+    latest['assets'] = assets;
+    // Already on another page when the answer comes.
+    await open(updater());
+    await tester.tap(find.byTooltip('Settings'));
+    await settle();
+    expect(question, findsNothing);
+
+    await open(updater());
+    await settle();
+    expect(question, findsOneWidget);
+    expect(find.byTooltip('Back'), findsNothing);
+    if (screenshots) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('shots/update_question.png'),
+      );
+    }
+    await tester.tap(find.text('Later'));
+    await settle();
+    expect(question, findsNothing);
+    expect(downloads, 0);
+
+    await open(updater());
+    await settle();
+    await tester.tap(find.text('Update'));
+    for (var i = 0; i < 20 && installs.isEmpty; i++) {
+      await settle();
+    }
+    expect(find.text('Version 1.21.0 is out'), findsOneWidget);
+    expect(installs, hasLength(1));
+  });
+
   testWidgets('the About page', (tester) async {
     tester.view.devicePixelRatio = 2;
     tester.view.physicalSize = const Size(393, 852) * 2;
@@ -214,7 +292,10 @@ void main() {
       await settle();
     }
 
+    final newer = latest['tag_name'];
+    latest['tag_name'] = 'v1.20.0';
     await open(updater());
+    latest['tag_name'] = newer;
     expect(find.text('Version 1.20.0'), findsOneWidget);
     await shot('about');
     await tester.tap(find.text('Check for updates'));

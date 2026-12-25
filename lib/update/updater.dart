@@ -72,9 +72,12 @@ class Updater extends ChangeNotifier {
     }
   }
 
-  Future<void> check() async {
+  /// [quiet] keeps trouble to itself, for a check that nobody asked for.
+  Future<void> check({bool quiet = false}) async {
     if (busy) return;
     _show(UpdateStep.checking);
+    void fail(String problem) =>
+        _show(UpdateStep.idle, problem: quiet ? null : problem);
     final http = _http()..connectionTimeout = _patience;
     try {
       final request = await http.getUrl(AppRelease.latest).timeout(_patience);
@@ -84,9 +87,8 @@ class Updater extends ChangeNotifier {
       );
       final response = await request.close().timeout(_patience);
       if (response.statusCode != 200) {
-        return _show(
-          UpdateStep.idle,
-          problem: const {403, 429}.contains(response.statusCode)
+        return fail(
+          const {403, 429}.contains(response.statusCode)
               ? 'GitHub gets too many questions from this connection. Try '
                     'again in an hour.'
               : 'GitHub did not answer as expected '
@@ -99,16 +101,10 @@ class Updater extends ChangeNotifier {
       _release = found.isNewerThan(installed) ? found : null;
       _show(_release == null ? UpdateStep.upToDate : UpdateStep.available);
     } on FormatException {
-      _show(
-        UpdateStep.idle,
-        problem: 'GitHub sent something the app does not understand.',
-      );
+      fail('GitHub sent something the app does not understand.');
     } catch (_) {
       // No network, a lost connection or no answer in time.
-      _show(
-        UpdateStep.idle,
-        problem: 'Could not reach GitHub. Check your connection.',
-      );
+      fail('Could not reach GitHub. Check your connection.');
     } finally {
       http.close(force: true);
     }

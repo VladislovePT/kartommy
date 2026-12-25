@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import '../core/sample.dart';
 import '../core/venues.dart';
 import '../device/kart_device.dart';
 import '../sync/transfers.dart';
+import 'about_screen.dart';
 import 'device_screen.dart';
 import 'glass.dart';
 import 'kart_picker.dart';
@@ -51,6 +53,54 @@ class _HomeScreenState extends State<HomeScreen> {
   _Tab _tab = _Tab.drive;
 
   AppController get app => widget.app;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_offerUpdate());
+  }
+
+  /// Asks once each time the app is opened, and only if there is something to
+  /// install.
+  Future<void> _offerUpdate() async {
+    final updater = app.updater;
+    if (updater == null || !updater.canInstall) return;
+    await updater.check(quiet: true);
+    final release = updater.release;
+    // Not over another page, where the user is busy by now.
+    if (release?.file == null ||
+        !mounted ||
+        app.live != null ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final update = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text('Update to ${release!.version}?'),
+        content: Text(
+          release.notes.isEmpty
+              ? 'A new version of KarTommy is out.'
+              : release.notes,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Later'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Update'),
+          ),
+        ],
+      ),
+    );
+    if (update != true || !mounted) return;
+    // Shows the download, and what to do when it fails.
+    _push(AboutScreen(app));
+    unawaited(updater.update());
+  }
 
   void _push(Widget screen) =>
       Navigator.push<void>(context, MaterialPageRoute(builder: (_) => screen));
