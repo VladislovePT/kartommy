@@ -30,6 +30,7 @@ import 'package:material_ui/material_ui.dart';
 import 'support/fake_device.dart';
 import 'support/fonts.dart';
 import 'support/saved_tiles.dart';
+import 'support/wait.dart';
 
 /// Set to save pictures of the screens: flutter test --update-goldens
 /// --dart-define=SCREENSHOTS=true test/app_test.dart
@@ -201,11 +202,8 @@ void main() {
     expect(find.textContaining('Ready, 18 satellites'), findsOneWidget);
     await shot(tester, 'home');
 
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Start recording'));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    });
-    await tester.pump();
+    await tester.runAsync(() => tester.tap(find.text('Start recording')));
+    await waitFor(tester, find.text('Cross the start line to begin'));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Cross the start line to begin'), findsOneWidget);
     await tester.runAsync(() async => kart.drive(1, 126));
@@ -252,12 +250,7 @@ void main() {
       ),
     );
     // Reading the recording takes a few rounds of real file access.
-    for (var i = 0; i < 10; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump();
-    }
+    await waitFor(tester, find.byType(DataTable));
     expect(find.text('Best lap'), findsOneWidget);
     expect(find.byType(DataTable), findsOneWidget);
     await shot(tester, 'results');
@@ -292,10 +285,8 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 560);
     await tester.pump();
     await tester.enterText(find.byType(TextField), 'Home track');
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Save'));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    });
+    await tester.runAsync(() => tester.tap(find.text('Save')));
+    await waitUntil(tester, () => app.selectedTrack?.name == 'Home track');
     await tester.pump(const Duration(seconds: 1));
     final Track saved = app.selectedTrack!;
     expect(saved.name, 'Home track');
@@ -524,7 +515,8 @@ void main() {
     await tester.tapAt(const Offset(210, 310));
     await files();
     expect(app.liveStyle, LiveStyle.lights);
-    await tester.runAsync(() => app.setLiveStyle(LiveStyle.colour));
+    // Not waited for: it saves after the tap, which needs the test's own time.
+    unawaited(app.setLiveStyle(LiveStyle.colour));
     await tester.pump();
 
     // Back to the map with the menu.
@@ -599,13 +591,7 @@ void main() {
     // frames have to take turns from here on.
     var stopped = false;
     app.stopSession().then((_) => app.disconnect()).then((_) => stopped = true);
-    // A slow computer needs many turns; it stops as soon as it is done.
-    for (var i = 0; i < 600 && !stopped; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump();
-    }
+    await waitUntil(tester, () => stopped);
     expect(stopped, isTrue);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));

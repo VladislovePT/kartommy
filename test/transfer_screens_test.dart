@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import 'support/fake_device.dart';
 import 'support/fonts.dart';
 import 'support/saved_tiles.dart';
+import 'support/wait.dart';
 
 const screenshots = bool.fromEnvironment('SCREENSHOTS');
 
@@ -105,9 +106,8 @@ void main() {
   }
 
   /// Files are read and written between the frames, one step at a time.
-  Future<void> settle(WidgetTester tester, {bool Function()? until}) async {
-    for (var i = 0; i < (until == null ? 12 : 200); i++) {
-      if (until?.call() ?? false) break;
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 12; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
@@ -210,7 +210,8 @@ void main() {
     await tester.ensureVisible(find.text('Offer to Ana'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Offer to Ana'));
-    await settle(tester, until: () => sync.transfers.queued.isNotEmpty);
+    await waitFor(tester, find.textContaining('Ana can accept it'));
+    // The page still has to slide away.
     await settle(tester);
     expect(find.textContaining('Ana can accept it'), findsOneWidget);
     expect(find.text('For Ana, not sent yet'), findsOneWidget);
@@ -235,7 +236,7 @@ void main() {
     final done = app.handOver(sync.transfers.queued.single);
     var moved = false;
     done.then((_) => moved = true);
-    await settle(tester, until: () => moved);
+    await waitUntil(tester, () => moved);
     await settle(tester);
     expect(find.byType(SessionScreen), findsNothing);
     expect([for (final s in app.sessions) s.lapCount], [3, 4]);
@@ -271,7 +272,7 @@ void main() {
     expect(find.text('Who drives now?'), findsOneWidget);
     await shot(tester, 'driver');
     await tester.tap(find.text('Ana'));
-    await settle(tester, until: () => app.sessions.isNotEmpty);
+    await waitUntil(tester, () => app.sessions.isNotEmpty);
     await tester.pump();
     expect(app.live, isNot(first));
     expect(find.text('Recording Ana'), findsOneWidget);
@@ -294,14 +295,18 @@ void main() {
     await tester.tap(find.text('Change driver'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('You'));
-    await settle(tester, until: () => app.sessions.length == 2);
-    await tester.pump();
+    await waitUntil(tester, () => app.sessions.length == 2);
+    // Saving may have taken longer than the wait for new data.
+    await tester.runAsync(
+      () async => kart.send(samples.skip(25 * 200).take(25)),
+    );
+    await waitFor(tester, find.text('Recording'));
     expect(find.text('Recording'), findsOneWidget);
     expect(app.sessions, hasLength(2));
     expect(app.driverOf(app.sessions.first)!.name, 'Ana');
     var stopped = false;
     app.stopSession().then((_) => app.disconnect()).then((_) => stopped = true);
-    await settle(tester, until: () => stopped);
+    await waitUntil(tester, () => stopped);
     await end(tester);
   });
 

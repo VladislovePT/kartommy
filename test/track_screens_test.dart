@@ -27,6 +27,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/fonts.dart';
 import 'support/saved_tiles.dart';
+import 'support/wait.dart';
 
 const screenshots = bool.fromEnvironment('SCREENSHOTS');
 
@@ -668,6 +669,7 @@ void main() {
     await settle(tester);
     await tester.enterText(find.byType(TextField), '200CC');
     await tester.tap(find.text('Save'));
+    await waitFor(tester, find.text('200 cc'));
     await settle(tester);
     expect(app.sessions.single.kart, '200 cc');
     await tester.tap(find.text('200 cc'));
@@ -676,6 +678,7 @@ void main() {
     await settle(tester);
     expect(find.text('Only you can see this session.'), findsOneWidget);
     await tester.tap(find.text('Share with friends'));
+    await waitFor(tester, find.textContaining('can download it'));
     await settle(tester);
     expect(app.sessions.single.shared, isTrue);
     expect(find.textContaining('can download it'), findsOneWidget);
