@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'core/cut.dart';
 import 'core/lap_timer.dart';
 import 'core/kart.dart';
 import 'core/live_style.dart';
@@ -22,6 +24,7 @@ import 'device/kart_device.dart';
 import 'sync/friends.dart';
 import 'sync/sync_controller.dart';
 import 'sync/sync_run.dart';
+import 'sync/transfers.dart';
 import 'update/updater.dart';
 
 class AppController extends ChangeNotifier implements SyncLocal {
@@ -362,10 +365,17 @@ class AppController extends ChangeNotifier implements SyncLocal {
   /// The user's best lap with the kart and on the track of the next session.
   int? get bestHere => _fastestHere(_selected, selectedKart)?.bestLapUs;
 
+  /// The friend who drove a session and has not accepted it yet. Its laps are
+  /// not the user's.
+  Person? driverOf(SessionInfo session) => sync?.transfers.driverOf(session.id);
+
+  bool isMine(SessionInfo session) => driverOf(session) == null;
+
   SessionInfo? _fastestHere(
     Track? track,
     String? kart, {
     bool simulated = false,
+    Person? driver,
   }) {
     SessionInfo? best;
     for (final s in sessions) {
@@ -373,6 +383,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
           s.track?.id != track.id ||
           !sameKart(s.kart, kart) ||
           s.simulated != simulated ||
+          driverOf(s)?.id != driver?.id ||
           s.bestLapUs == null) {
         continue;
       }
@@ -427,14 +438,19 @@ class AppController extends ChangeNotifier implements SyncLocal {
   Future<void> startSession() async {
     if (live != null) return;
     final now = DateTime.now();
-    final info = SessionInfo(
-      id: '${now.millisecondsSinceEpoch}',
-      startedAt: now,
-      deviceName: device?.name ?? '',
-      track: _selected,
-      kart: selectedKart,
-      simulated: simulated,
+    await _record(
+      SessionInfo(
+        id: '${now.millisecondsSinceEpoch}',
+        startedAt: now,
+        deviceName: device?.name ?? '',
+        track: _selected,
+        kart: selectedKart,
+        simulated: simulated,
+      ),
     );
+  }
+
+  Future<void> _record(SessionInfo info) async {
     final session = LiveSession(
       info,
       await store.record(info),
@@ -444,6 +460,196 @@ class AppController extends ChangeNotifier implements SyncLocal {
     // Not waited for: recording must start at once.
     session.prepared = _loadBestEver(session);
     notifyListeners();
+  }
+
+  /// The friend who is driving now. Null for the user.
+  Person? get liveDriver => switch (live) {
+    final session? => driverOf(session.info),
+    null => null,
+  };
+
+  /// Whether there is anyone to hand a session to.
+  bool get canTransfer => switch (sync) {
+    final sync? =>
+      sync.signedIn &&
+          !sync.transfers.serverTooOld &&
+          sync.friends.people.isNotEmpty,
+    null => false,
+  };
+
+  Future<void>? _changing;
+
+  /// Someone else gets into the kart: a friend, or the user when [to] is null.
+  /// The recording goes on as a new session, without a gap. A friend gets it
+  /// afterwards, if they accept.
+  Future<void> changeDriver(Person? to) async {
+    final session = live;
+    if (session == null || _changing != null || liveDriver?.id == to?.id) {
+      return;
+    }
+    final change = _changing = _changeDriver(session, to);
+    try {
+      await change;
+    } finally {
+      _changing = null;
+    }
+  }
+
+  Future<void> _changeDriver(LiveSession old, Person? to) async {
+    final transfers = sync!.transfers;
+    if (old.timer case final timer? when !timer.running) {
+      // No lap was begun, so the whole session is for the new driver.
+      for (final t in transfers.of(old.info.id).toList()) {
+        await transfers.remove(t.id);
+      }
+      if (to != null) await transfers.add(_transfer(old.info.id, to));
+      old.delta?.earlierBest = null;
+      old.prepared = _loadBestEver(old);
+      return notifyListeners();
+    }
+    final now = DateTime.now();
+    final info = SessionInfo(
+      id: '${now.millisecondsSinceEpoch}',
+      startedAt: now,
+      deviceName: old.info.deviceName,
+      track: old.info.track,
+      kart: old.info.kart,
+      simulated: old.info.simulated,
+    );
+    // Before recording, so that it is still known after a crash.
+    if (to != null) await transfers.add(_transfer(info.id, to));
+    // The old session goes on until the new one takes over.
+    await _record(info);
+    await _finish(old);
+  }
+
+  static Transfer _transfer(
+    String sessionId,
+    Person to, [
+    int? fromUs,
+    int? toUs,
+  ]) {
+    final random = Random.secure();
+    final mark = [
+      for (var i = 0; i < 8; i++) random.nextInt(16).toRadixString(16),
+    ].join();
+    return Transfer(
+      id: '${DateTime.now().millisecondsSinceEpoch}-$mark',
+      to: to,
+      session: Transfer.rootOf(sessionId),
+      fromUs: fromUs,
+      toUs: toUs,
+    );
+  }
+
+  /// The ends of a part of [session] as an offer needs them. Null stays null for
+  /// a complete session. What is left of one after an earlier transfer has to be
+  /// told apart from its other parts.
+  static (int?, int?) _bounds(
+    SessionInfo session,
+    List<Sample> samples,
+    int? fromUs,
+    int? toUs,
+  ) {
+    if (Transfer.rootOf(session.id) == session.id) return (fromUs, toUs);
+    final timed = samples.where((s) => s.timeValid);
+    return (fromUs ?? timed.first.timeUs, toUs ?? timed.last.timeUs);
+  }
+
+  /// An offer that has some of the same part of [session] in it.
+  Transfer? offered(
+    SessionInfo session,
+    List<Sample> samples,
+    int? fromUs,
+    int? toUs,
+  ) {
+    final (from, to) = _bounds(session, samples, fromUs, toUs);
+    return sync?.transfers
+        .of(session.id)
+        .where((t) => t.overlaps(from, to))
+        .firstOrNull;
+  }
+
+  /// Offers a session, or the part between two GPS times, to the friend who
+  /// drove it. It stays with the user until the friend accepts.
+  Future<void> offer(
+    SessionInfo session,
+    List<Sample> samples,
+    Person to, {
+    int? fromUs,
+    int? toUs,
+  }) async {
+    if (offered(session, samples, fromUs, toUs) != null) return;
+    final (from, until) = _bounds(session, samples, fromUs, toUs);
+    await sync!.transfers.add(_transfer(session.id, to, from, until));
+    sync!.changed();
+  }
+
+  @override
+  Future<({SessionInfo info, Uint8List recording})?> partFor(
+    Transfer transfer,
+  ) async {
+    for (final s in sessions) {
+      if (Transfer.rootOf(s.id) != transfer.session) continue;
+      if (!await store.dataFile(s.id).exists()) continue;
+      final (part, timer) = await store.loadPart(
+        s.id,
+        s.track,
+        transfer.fromUs,
+        transfer.toUs,
+      );
+      // Another part of the same session.
+      if (!transfer.whole && part.lengthUs < minPartUs) continue;
+      final first = part.firstUs;
+      return (
+        info: s.part(
+          transfer.id,
+          startedAt: transfer.fromUs == null || first == null
+              ? s.startedAt
+              : DateTime.fromMicrosecondsSinceEpoch(first, isUtc: true),
+          timer: timer,
+        ),
+        recording: part.bytes,
+      );
+    }
+    return null;
+  }
+
+  @override
+  Future<void> handOver(Transfer transfer) async {
+    for (final s in [...sessions]) {
+      if (Transfer.rootOf(s.id) != transfer.session) continue;
+      if (transfer.whole) {
+        if (s.id == transfer.session) await deleteSession(s);
+        continue;
+      }
+      final rest = await store.loadRest(
+        s.id,
+        s.track,
+        transfer.fromUs,
+        transfer.toUs,
+      );
+      if (rest == null) continue;
+      final parts = <SessionInfo>[];
+      for (final (part, timer) in rest) {
+        final first = part.firstUs!;
+        final info = s.part(
+          Transfer.partId(transfer.session, first, part.lastUs!),
+          startedAt: DateTime.fromMicrosecondsSinceEpoch(first, isUtc: true),
+          timer: timer,
+        );
+        await store.saveData(info.id, Stream.value(part.bytes));
+        await store.saveSession(info);
+        parts.add(info);
+      }
+      final ids = {for (final p in parts) p.id};
+      sessions = [
+        ...parts,
+        for (final other in sessions)
+          if (!ids.contains(other.id)) other,
+      ]..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+      await deleteSession(s);
+    }
   }
 
   DeltaTarget _target = DeltaTarget.session;
@@ -521,6 +727,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       track,
       session.info.kart,
       simulated: session.info.simulated,
+      driver: driverOf(session.info),
     );
     if (earlier == null) return;
     try {
@@ -533,15 +740,21 @@ class AppController extends ChangeNotifier implements SyncLocal {
   }
 
   Future<SessionInfo?> stopSession() async {
+    await _changing;
     final session = live;
     if (session == null) return null;
     live = null;
+    final info = await _finish(session);
+    sync?.changed();
+    return info;
+  }
+
+  Future<SessionInfo> _finish(LiveSession session) async {
     await session.recorder.close();
     final info = session.info;
     await store.saveSession(info);
     sessions = [info, ...sessions];
     notifyListeners();
-    sync?.changed();
     return info;
   }
 
@@ -606,7 +819,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     final updated = session.withShared(shared);
     if (!sessions.any((s) => s.id == session.id)) return updated;
     // Simulated laps are only on the server while they are shared.
-    if (session.simulated && !shared) {
+    if (session.simulated && !shared && session.from == null) {
       sync?.markDeleted('session/${session.id}');
     }
     sessions = [for (final s in sessions) s.id == updated.id ? updated : s];
@@ -657,6 +870,17 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   Future<void> deleteSession(SessionInfo session) async {
     sync?.markDeleted('session/${session.id}');
+    if (sync?.transfers case final transfers?) {
+      // Those on the server have their own copy. Other parts of the same
+      // session can still be on offer.
+      final root = Transfer.rootOf(session.id);
+      final last = !sessions.any(
+        (s) => s.id != session.id && Transfer.rootOf(s.id) == root,
+      );
+      for (final t in transfers.queued.toList()) {
+        if (last && t.session == root) await transfers.remove(t.id);
+      }
+    }
     await _removeSession(session);
     sync?.changed();
   }
@@ -671,9 +895,10 @@ class AppController extends ChangeNotifier implements SyncLocal {
   }
 
   // What the sync server gets to see. Simulated laps stay on the phone, unless
-  // they are shared.
+  // they are shared or came from a friend.
 
-  static bool _synced(SessionInfo s) => !s.simulated || s.shared;
+  static bool _synced(SessionInfo s) =>
+      !s.simulated || s.shared || s.from != null;
 
   @override
   Iterable<String> get syncKeys => [
@@ -730,7 +955,9 @@ class AppController extends ChangeNotifier implements SyncLocal {
     if (kind == 'track') {
       if (_saved(id) case final track?) await _removeTrack(track);
     } else if (_syncedSession(id) case final session?) {
-      if (!session.simulated) return _removeSession(session);
+      if (!session.simulated || session.from != null) {
+        return _removeSession(session);
+      }
       // No longer shared, or deleted on another phone. This copy can stay.
       final kept = session.withShared(false);
       sessions = [for (final s in sessions) s.id == id ? kept : s];

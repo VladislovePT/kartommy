@@ -18,6 +18,8 @@ import 'pages.dart';
 import 'theme.dart';
 import 'track_edit_screen.dart';
 import 'track_map.dart';
+import 'transfer_screen.dart';
+import 'transfer_tiles.dart';
 
 class SessionScreen extends StatefulWidget {
   const SessionScreen(this.app, this.session, {super.key, this.friend});
@@ -46,6 +48,38 @@ class _SessionScreenState extends State<SessionScreen> {
   void initState() {
     super.initState();
     _load();
+    if (widget.friend == null) widget.app.addListener(_closeWhenGone);
+  }
+
+  @override
+  void dispose() {
+    widget.app.removeListener(_closeWhenGone);
+    super.dispose();
+  }
+
+  /// The friend who drove it accepted it, or another phone deleted it.
+  void _closeWhenGone() {
+    if (widget.app.sessions.any((s) => s.id == _session.id)) return;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive || route.isFirst) return;
+    Navigator.of(context).removeRoute(route);
+  }
+
+  Future<void> _transfer() async {
+    final name = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TransferScreen(
+          widget.app,
+          _session,
+          samples: _samples!,
+          timer: _timer,
+        ),
+      ),
+    );
+    if (name != null && mounted) {
+      _say('$name can accept it under Friends once your phone has synced.');
+    }
   }
 
   Future<void> _load() async {
@@ -286,6 +320,7 @@ class _SessionScreenState extends State<SessionScreen> {
       Text(
         '${formatDate(_session.startedAt)}, '
         '${widget.friend?.name ?? _session.deviceName}'
+        '${_session.from == null ? '' : 'from ${_session.from}'}'
         '${widget.friend != null && _session.kart != null ? ', ${_session.kart}' : ''}',
         style: Kt.label,
       ),
@@ -304,6 +339,7 @@ class _SessionScreenState extends State<SessionScreen> {
         const SizedBox(height: 16),
       ],
       _sharing(),
+      _transfers(),
       if (noPositions)
         const Text('This session has no GPS positions.')
       else if (timer == null && widget.friend != null)
@@ -399,6 +435,41 @@ class _SessionScreenState extends State<SessionScreen> {
                 ),
               ),
             ),
+    );
+  }
+
+  /// For when a friend drove, and what was offered already.
+  Widget _transfers() {
+    final app = widget.app, sync = app.sync;
+    if (sync == null || widget.friend != null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: Listenable.merge([sync, sync.friends, sync.transfers]),
+      builder: (context, _) {
+        final sent = sync.transfers.of(_session.id).toList();
+        final more = app.canTransfer && !sent.any((t) => t.whole);
+        if (sent.isEmpty && !more) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (final t in sent) SentTile(app, t, key: ValueKey(t.id)),
+                if (more)
+                  ListTile(
+                    leading: const Icon(Icons.swap_horiz_rounded),
+                    title: const Text('Another driver?'),
+                    subtitle: const Text(
+                      'Give all or part of this to the friend who drove',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _transfer,
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

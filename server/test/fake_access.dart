@@ -201,7 +201,10 @@ class FakeAccess {
   Future<void> _forward(HttpRequest q, String who) async {
     final client = HttpClient();
     try {
-      final out = await client.open(q.method, '127.0.0.1', origin, q.uri.path);
+      final out = await client.openUrl(
+        q.method,
+        q.uri.replace(scheme: 'http', host: '127.0.0.1', port: origin),
+      );
       out.headers.set('cf-access-jwt-assertion', note(email: who));
       out.contentLength = q.contentLength;
       await out.addStream(q);

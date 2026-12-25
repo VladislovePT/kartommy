@@ -14,10 +14,15 @@ import 'theme.dart';
 
 /// All sessions of one person at one track with one kind of kart.
 class TrackSessions {
-  TrackSessions(this.sessions);
+  TrackSessions(this.sessions, {this.mine = _any});
 
   /// Newest first.
   final List<SessionInfo> sessions;
+
+  /// Leaves out what is waiting for the friend who drove it.
+  final bool Function(SessionInfo session) mine;
+
+  static bool _any(SessionInfo _) => true;
 
   String? get kart => sessions.first.kart;
 
@@ -25,7 +30,8 @@ class TrackSessions {
 
   /// Simulated laps only count where nobody drove.
   int? get bestUs =>
-      _best(sessions.where((s) => !s.simulated)) ?? _best(sessions);
+      _best(sessions.where((s) => !s.simulated && mine(s))) ??
+      _best(sessions.where(mine));
 
   static int? _best(Iterable<SessionInfo> sessions) => sessions
       .map((s) => s.bestLapUs)
@@ -33,12 +39,15 @@ class TrackSessions {
       .fold(null, (a, b) => a == null || b < a ? b : a);
 
   /// What was driven most recently comes first.
-  static List<TrackSessions> group(Iterable<SessionInfo> sessions) {
+  static List<TrackSessions> group(
+    Iterable<SessionInfo> sessions, {
+    bool Function(SessionInfo session) mine = _any,
+  }) {
     final tracks = <(String?, String?), List<SessionInfo>>{};
     for (final s in sessions) {
       (tracks[(s.track?.id, kartKey(s.kart))] ??= []).add(s);
     }
-    return [for (final t in tracks.values) TrackSessions(t)];
+    return [for (final t in tracks.values) TrackSessions(t, mine: mine)];
   }
 }
 
@@ -211,7 +220,12 @@ class _PersonSessionsState extends State<PersonSessions> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([app, _sync, _sync?.friends]),
+    listenable: Listenable.merge([
+      app,
+      _sync,
+      _sync?.friends,
+      _sync?.transfers,
+    ]),
     builder: (context, _) {
       final id = widget.friendId;
       final friend = id == null ? null : _sync?.friends.byId(id);
@@ -223,6 +237,7 @@ class _PersonSessionsState extends State<PersonSessions> {
             ];
       final tracks = TrackSessions.group(
         sessions.where(widget.where ?? (_) => true),
+        mine: id == null ? app.isMine : (_) => true,
       );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -300,6 +315,9 @@ class _PersonSessionsState extends State<PersonSessions> {
           count(s.lapCount, 'lap', 'laps'),
           if (s.simulated) 'simulated',
           if (friend == null && s.shared) 'shared',
+          if (friend == null && s.from != null) 'from ${s.from}',
+          if (friend == null)
+            if (app.driverOf(s) case final driver?) 'driven by ${driver.name}',
           if (friend != null && downloaded) 'downloaded',
         ].join(', '),
       ),

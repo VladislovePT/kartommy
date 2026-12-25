@@ -22,6 +22,8 @@ Bluetooth. Made for personal use.
   <img src="docs/screenshots/track_leiria.png" width="230" alt="Track page of Kartódromo de Leiria with its layout and thirteen numbered corners">
   <img src="docs/screenshots/leaderboard.png" width="230" alt="The leaderboard of the track, with your row marked">
   <img src="docs/screenshots/board_numbers.png" width="230" alt="A live dashboard with your leaderboard position">
+  <img src="docs/screenshots/transfer.png" width="230" alt="Handing the laps between two pit stops to the friend who drove them">
+  <img src="docs/screenshots/offer.png" width="230" alt="A session offered by a friend, with buttons to accept or decline">
 </p>
 
 Sideways, for a phone on the steering wheel:
@@ -90,6 +92,10 @@ The laps in these pictures are simulated.
 - Share sessions with friends on the same server. Everyone has a profile with
   their tracks and the sessions they share. Download one to look at it, or to put
   your lap against theirs. Sessions stay private until you share them.
+- Share a RaceBox and phone in an endurance race: "Change driver" in live timing
+  starts a new session for the friend who gets in, without a gap. Or cut a stint out
+  of a saved session afterwards, from one pit stop to the next. Your friend accepts or
+  declines it in their own app, and until then it stays with you.
 - A simulated kart and an example session, to try it all without a RaceBox. You can
   share at most two simulated sessions.
 

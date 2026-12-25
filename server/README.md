@@ -84,6 +84,13 @@ but copies already on a friend's phone stay there.
 Someone you no longer let in keeps their folder, so what they shared stays visible.
 Delete that folder in `/data` and restart the container to remove it.
 
+## Handing a session to the friend who drove
+
+A session, or a part of one, can be offered to someone else on the server. Only that
+person sees the offer, with your name. The recording waits in `/data/transfers`. Once it
+is accepted it belongs to them, and your phones take it out of your sessions. When it is
+declined or taken back, the copy is deleted.
+
 ## How it works
 
 - Cloudflare signs a note with the person's email address for every request. The

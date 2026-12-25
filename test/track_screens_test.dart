@@ -675,7 +675,8 @@ void main() {
     expect(app.sessions.single.shared, isTrue);
     expect(find.textContaining('can download it'), findsOneWidget);
     await shot(tester, 'share');
-    // Only the one in the same direction.
+    // Only the one in the same direction. The list builds it once it is near.
+    await bring(find.text('See all laps together'));
     expect(find.text('Ana'), findsOneWidget);
     await tester.ensureVisible(find.text('Ana'));
     await tester.pump();

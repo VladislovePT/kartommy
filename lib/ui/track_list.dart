@@ -91,7 +91,9 @@ class TrackList extends StatelessWidget {
     required VoidCallback onTap,
   }) {
     final here = app.sessions.where(where).toList();
-    final best = here.isEmpty ? null : TrackSessions(here).bestUs;
+    final best = here.isEmpty
+        ? null
+        : TrackSessions(here, mine: app.isMine).bestUs;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Card(

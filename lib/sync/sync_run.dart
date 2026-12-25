@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import '../data/store.dart';
 import 'sync_server.dart';
+import 'transfers.dart';
 
 /// The tracks and sessions on this phone, by key: track/ID and session/ID.
 abstract interface class SyncLocal {
@@ -17,6 +20,12 @@ abstract interface class SyncLocal {
 
   /// Another phone deleted this.
   Future<void> applyDeletion(String key);
+
+  /// What the friend gets, or null when it is no longer on this phone.
+  Future<({SessionInfo info, Uint8List recording})?> partFor(Transfer transfer);
+
+  /// The friend has it now, so it is taken out of the user's sessions.
+  Future<void> handOver(Transfer transfer);
 
   File dataFile(String sessionId);
   Future<void> saveData(String sessionId, Stream<List<int>> bytes);

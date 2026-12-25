@@ -231,6 +231,134 @@ void main() {
     expect((await people())['people'].single['sessions'], isEmpty);
   });
 
+  test('hands a session to a friend, who has to accept it', () async {
+    const vlad = 'vlad@example.com', ana = 'ana@example.com';
+    const eve = 'eve@example.com';
+    for (final who in [vlad, ana, eve]) {
+      await call('GET', '/api/me', as: who);
+    }
+    final people = (await call('GET', '/api/people')).$2['people'] as List;
+    final to = people.firstWhere((p) => p['name'] == 'ana')['id'];
+    Map<String, Object?> offer(String id) => {
+      'to': to,
+      'session': '1',
+      'fromUs': 5,
+      'toUs': null,
+      'info': {'id': id, 'device': 'RaceBox 123', 'shared': true, 'laps': 3},
+    };
+    Future<Map> list(String who) async =>
+        (await call('GET', '/api/transfers', as: who)).$2 as Map;
+    Future<int> send(String id, {bool data = true}) async {
+      final (status, _) = await call(
+        'PUT',
+        '/api/transfers/$id',
+        body: offer(id),
+      );
+      if (!data) return status;
+      return (await raw(
+        'PUT',
+        '/api/transfers/$id/data',
+        note: access.note(email: vlad),
+        body: [1, 2, 3],
+      )).$1;
+    }
+
+    // Not offered before the recording is there.
+    expect(await send('t1', data: false), 200);
+    expect((await list(vlad))['sent'].single['complete'], isFalse);
+    expect((await list(ana))['received'], isEmpty);
+    expect((await call('POST', '/api/transfers/t1/accept', as: ana)).$1, 404);
+    expect(await send('t1'), 200);
+    final waiting = (await list(ana))['received'].single as Map;
+    expect(waiting['from']['name'], 'vlad');
+    expect(waiting['info'], {'id': 't1', 'device': '', 'laps': 3});
+    expect(jsonEncode(waiting), isNot(contains('example.com')));
+    expect((await list(eve))['received'], isEmpty);
+
+    // Nobody else can answer, take it back or put something in its place.
+    for (final who in [vlad, eve]) {
+      for (final answer in ['accept', 'decline']) {
+        expect(
+          (await call('POST', '/api/transfers/t1/$answer', as: who)).$1,
+          404,
+        );
+      }
+    }
+    await call('DELETE', '/api/transfers/t1', as: ana);
+    expect(
+      (await call('PUT', '/api/transfers/t1', as: eve, body: offer('t1'))).$1,
+      409,
+    );
+    expect(
+      (await raw(
+        'PUT',
+        '/api/transfers/t1/data',
+        note: access.note(email: eve),
+        body: [9],
+      )).$1,
+      404,
+    );
+    // Also after a restart.
+    await http.close(force: true);
+    await start();
+    expect((await call('POST', '/api/transfers/t1/accept', as: ana)).$1, 200);
+    expect((await call('POST', '/api/transfers/t1/accept', as: ana)).$1, 200);
+    expect((await call('GET', '/api/items/session/t1', as: ana)).$2, {
+      'id': 't1',
+      'device': '',
+      'laps': 3,
+      'from': 'vlad',
+    });
+    expect(
+      (await raw('GET', '/api/data/t1', note: access.note(email: ana))).$2,
+      [1, 2, 3],
+    );
+    expect((await list(ana))['received'], isEmpty);
+    expect((await list(vlad))['sent'].single, containsPair('fromUs', 5));
+    // Too late to take back; the sender's phone has to know.
+    expect((await call('DELETE', '/api/transfers/t1')).$1, 409);
+    expect((await list(vlad))['sent'].single['state'], 'accepted');
+    expect((await call('DELETE', '/api/transfers/t1?state=accepted')).$1, 200);
+    expect((await list(vlad))['sent'], isEmpty);
+    expect((await call('GET', '/api/items/session/t1', as: ana)).$1, 200);
+
+    // Declined, and taken back in time.
+    await send('t2');
+    await send('t3');
+    expect((await call('POST', '/api/transfers/t2/decline', as: ana)).$1, 200);
+    expect((await call('POST', '/api/transfers/t2/accept', as: ana)).$1, 404);
+    expect((await call('DELETE', '/api/transfers/t3')).$1, 200);
+    expect((await call('POST', '/api/transfers/t3/accept', as: ana)).$1, 404);
+    expect((await list(vlad))['sent'].single['state'], 'declined');
+    expect((await call('GET', '/api/items/session/t2', as: ana)).$1, 404);
+    await call('DELETE', '/api/transfers/t2');
+    expect(Directory('${dir.path}/transfers').listSync(), isEmpty);
+
+    // Not to oneself, a stranger, or with nonsense in it.
+    for (final (change, status) in [
+      ({'to': 'nobody'}, 404),
+      ({'session': '../x'}, 400),
+      ({'fromUs': 'x'}, 400),
+      (
+        {
+          'info': {'id': 'other'},
+        },
+        400,
+      ),
+    ]) {
+      expect(
+        (await call(
+          'PUT',
+          '/api/transfers/t4',
+          body: {...offer('t4'), ...change},
+        )).$1,
+        status,
+        reason: '$change',
+      );
+    }
+    expect((await call('GET', '/api/people')).$2['people'], hasLength(2));
+  });
+
   test('refuses strange names, kinds, contents and sizes', () async {
     for (final path in [
       '/api/items/track/..%2F..%2Fx',

@@ -11,6 +11,7 @@ import '../device/kart_device.dart';
 import '../live_session.dart';
 import 'board_strip.dart';
 import 'close_up_map.dart';
+import 'driver_picker.dart';
 import 'glass.dart';
 import 'plain_dashboard.dart';
 import 'session_screen.dart';
@@ -27,7 +28,10 @@ class LiveScreen extends StatefulWidget {
 
 class _LiveScreenState extends State<LiveScreen> {
   /// Kept after stopping, so the screen does not go blank while it closes.
-  late final LiveSession _session = widget.app.live!;
+  late LiveSession _last = widget.app.live!;
+
+  /// Another one after a change of driver.
+  LiveSession get _session => _last = widget.app.live ?? _last;
   bool _stopping = false;
 
   /// Shows the ghost kart on the map.
@@ -114,7 +118,7 @@ class _LiveScreenState extends State<LiveScreen> {
 
   Future<void> _stop() async {
     if (_stopping) return;
-    final yes = await showDialog<bool>(
+    final end = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('End this session?'),
@@ -124,6 +128,11 @@ class _LiveScreenState extends State<LiveScreen> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Keep driving'),
           ),
+          if (widget.app.canTransfer)
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Change driver'),
+            ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
             child: const Text('End session'),
@@ -131,7 +140,8 @@ class _LiveScreenState extends State<LiveScreen> {
         ],
       ),
     );
-    if (!(yes ?? false) || !mounted) return;
+    if (end == null || !mounted) return;
+    if (!end) return chooseDriver(context, widget.app);
     _stopping = true;
     final info = await widget.app.stopSession();
     if (!mounted || info == null) return;
@@ -339,7 +349,10 @@ class _LiveScreenState extends State<LiveScreen> {
         level: LiveLevel.problem,
       ),
       _ when !app.ready => (text: 'Waiting for GPS', level: LiveLevel.waiting),
-      _ => (text: 'Recording', level: LiveLevel.good),
+      _ => (
+        text: ['Recording', ?app.liveDriver?.name].join(' '),
+        level: LiveLevel.good,
+      ),
     };
   }
 
