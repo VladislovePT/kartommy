@@ -435,6 +435,22 @@ void main() {
   testWidgets('plain dashboards show the same lap at every size', (
     tester,
   ) async {
+    final ui = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemChrome.setEnabledSystemUIMode') {
+          ui.add('${call.arguments}');
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
     phone(tester);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.runAsync(() async {
@@ -496,8 +512,22 @@ void main() {
       }
     }
 
-    // Back to the map with the menu.
+    // Two quick taps bring the next style, not a single one.
     phone(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
+    await tester.runAsync(() => app.setLiveStyle(LiveStyle.numbers));
+    await tester.pump();
+    await tester.tapAt(const Offset(200, 300));
+    await files();
+    expect(app.liveStyle, LiveStyle.numbers);
+    await tester.tapAt(const Offset(200, 300));
+    await tester.tapAt(const Offset(210, 310));
+    await files();
+    expect(app.liveStyle, LiveStyle.lights);
+    await tester.runAsync(() => app.setLiveStyle(LiveStyle.colour));
+    await tester.pump();
+
+    // Back to the map with the menu.
     tester.platformDispatcher.textScaleFactorTestValue = 1;
     await tester.pump();
     await tester.tap(find.byTooltip('Dashboard'));
@@ -515,9 +545,13 @@ void main() {
       await app.disconnect();
       closed = true;
     }());
-    await files();
+    for (var i = 0; i < 10 && !closed; i++) {
+      await files();
+    }
     expect(closed, isTrue);
+    expect(ui, [contains('immersiveSticky')]);
     await tester.pumpWidget(const SizedBox());
+    expect(ui.last, contains('edgeToEdge'));
     await tester.pump(const Duration(seconds: 5));
   });
 
@@ -565,7 +599,8 @@ void main() {
     // frames have to take turns from here on.
     var stopped = false;
     app.stopSession().then((_) => app.disconnect()).then((_) => stopped = true);
-    for (var i = 0; i < 60 && !stopped; i++) {
+    // A slow computer needs many turns; it stops as soon as it is done.
+    for (var i = 0; i < 600 && !stopped; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );

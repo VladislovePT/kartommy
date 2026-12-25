@@ -126,7 +126,7 @@ class _SyncScreenState extends State<SyncScreen> {
       const SizedBox(height: 16),
       const Text(
         'Syncs by itself after each session and each change, but never while '
-        'you record. Simulated laps are not synced. What you delete here is '
+        'you record. Simulated laps are only synced while you share them. What you delete here is '
         'also deleted on the server and on your other phones. Signing out '
         'deletes nothing.',
         style: Kt.label,

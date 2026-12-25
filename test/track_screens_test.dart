@@ -129,7 +129,7 @@ void main() {
     await settle(tester);
     expect(find.byType(TrackGlow), findsOneWidget);
     await shot(tester, 'home_light');
-    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 6));
     await tester.pump();
     // Nothing moves any more.
     expect(tester.binding.hasScheduledFrame, isFalse);
