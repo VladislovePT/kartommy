@@ -83,6 +83,7 @@ The laps in these pictures are simulated.
   and the corners you drive least consistently. Choose which laps count.
 - Updates from within the app (Android): Settings > About > Check for updates looks
   at the releases here, downloads a newer one and lets Android ask to install it.
+  The app also looks by itself each time it is opened, and asks if you want it.
 - Visual settings for the look of the map: width and opacity of the track line and the
   lap lines, and the size of the kart triangles and the magnifier.
 - Sync with your own server, if you want one: see [`server`](server/README.md).

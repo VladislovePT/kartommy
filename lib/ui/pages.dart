@@ -40,7 +40,8 @@ class TopBar extends StatelessWidget implements PreferredSizeWidget {
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         child: Row(
           children: [
-            if (Navigator.canPop(context)) ...[
+            // Not Navigator.canPop: that is also true below a dialog.
+            if (ModalRoute.of(context)?.isFirst == false) ...[
               GlassIconButton(
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                 onPressed: () => Navigator.maybePop(context),
