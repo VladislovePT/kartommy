@@ -102,6 +102,28 @@ class LiveStyleMenu extends StatelessWidget {
   );
 }
 
+/// Turns live timing between portrait and landscape.
+class TurnButton extends StatelessWidget {
+  const TurnButton({super.key, required this.onPressed, required this.color});
+
+  final VoidCallback onPressed;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: MediaQuery.orientationOf(context) == Orientation.landscape
+        ? 'Turn to portrait'
+        : 'Turn to landscape',
+    onPressed: onPressed,
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints.tightFor(width: 48, height: 44),
+    style: IconButton.styleFrom(
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    icon: Icon(Icons.screen_rotation, color: color),
+  );
+}
+
 /// Chooses the lap that the delta compares with.
 class TargetMenu extends StatelessWidget {
   const TargetMenu(this.app, {super.key, required this.child});
@@ -209,6 +231,7 @@ class PlainDashboard extends StatelessWidget {
     required this.delta,
     required this.ahead,
     required this.onEnd,
+    required this.onTurn,
   });
 
   final AppController app;
@@ -221,7 +244,7 @@ class PlainDashboard extends StatelessWidget {
 
   /// Chooses the colour of the whole screen. Null while there is no delta.
   final bool? ahead;
-  final VoidCallback onEnd;
+  final VoidCallback onEnd, onTurn;
 
   LapTimer? get _timer => session.timer;
 
@@ -428,21 +451,37 @@ class PlainDashboard extends StatelessWidget {
           const SizedBox(width: 8),
         ],
         Expanded(
-          child: Text(
-            verdict ?? status.text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: color,
-              fontSize: verdict == null ? 17 : 27,
-              fontWeight: FontWeight.w700,
-            ),
+          child: verdict == null
+              ? Text(
+                  status.text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                )
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    verdict,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 27,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+        ),
+        // A problem needs the room, and the speed is often out of date then.
+        if (status.level != LiveLevel.problem)
+          Text(
+            '${(app.latest.value?.speedKmh ?? 0).round()} km/h',
+            style: Kt.time(23, color: look.text),
           ),
-        ),
-        Text(
-          '${(app.latest.value?.speedKmh ?? 0).round()} km/h',
-          style: Kt.time(23, color: look.text),
-        ),
+        TurnButton(onPressed: onTurn, color: look.text),
         LiveStyleMenu(app, color: look.text),
       ],
     );

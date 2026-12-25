@@ -119,7 +119,13 @@ class AppController extends ChangeNotifier implements SyncLocal {
     if (settings['ghostLead'] case final num lead) {
       _ghostLeadMs = lead.clamp(0, maxGhostLeadMs).round();
     }
+    _liveUpright = settings['liveUpright'] == true;
     final id = settings['deviceId'], name = settings['deviceName'];
+    // Before 1.23 only the connected RaceBox was saved.
+    _lastRaceBoxId = switch (settings['lastRaceBox'] ?? id) {
+      final String last => last,
+      _ => null,
+    };
     if (id is String && name is String) {
       connect(RaceBoxDevice(id: id, name: name));
     }
@@ -139,6 +145,8 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'liveBoard': _liveBoard,
     'boardByServerName': _boardByServerName,
     'ghostLead': _ghostLeadMs,
+    'liveUpright': _liveUpright,
+    'lastRaceBox': _lastRaceBoxId,
     if (device case final RaceBoxDevice d) ...{
       'deviceId': d.id,
       'deviceName': d.name,
@@ -186,8 +194,19 @@ class AppController extends ChangeNotifier implements SyncLocal {
     await old?.close();
   }
 
+  String? _lastRaceBoxId;
+
+  /// The RaceBox that this phone was connected to last. It stays known after
+  /// disconnecting.
+  String? get lastRaceBoxId => _lastRaceBoxId;
+
   void _onLink() {
     if (link != LinkState.connected) receiving = false;
+    if (device case RaceBoxDevice(:final id)
+        when link == LinkState.connected && id != _lastRaceBoxId) {
+      _lastRaceBoxId = id;
+      unawaited(_saveSettings());
+    }
     _parser.reset();
     notifyListeners();
   }
@@ -287,6 +306,17 @@ class AppController extends ChangeNotifier implements SyncLocal {
       serverName: _boardByServerName ? sync?.friends.myName : null,
       others: follower.others,
     );
+  }
+
+  bool _liveUpright = false;
+
+  /// Live timing starts in portrait instead of landscape.
+  bool get liveUpright => _liveUpright;
+
+  Future<void> setLiveUpright(bool upright) async {
+    _liveUpright = upright;
+    notifyListeners();
+    await _saveSettings();
   }
 
   bool _liveBoard = false;

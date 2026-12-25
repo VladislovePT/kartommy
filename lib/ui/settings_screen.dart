@@ -30,6 +30,35 @@ class SettingsScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  const Text('Screen rotation'),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: false,
+                          icon: Icon(Icons.stay_current_landscape),
+                          label: Text('Landscape'),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          icon: Icon(Icons.stay_current_portrait),
+                          label: Text('Portrait'),
+                        ),
+                      ],
+                      selected: {app.liveUpright},
+                      onSelectionChanged: (s) => app.setLiveUpright(s.single),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'How live timing starts. The rotate button there turns it '
+                    'for that session.',
+                    style: Kt.label,
+                  ),
+                  const SizedBox(height: 18),
                   const Text('Compare with your best lap'),
                   const SizedBox(height: 10),
                   SizedBox(
