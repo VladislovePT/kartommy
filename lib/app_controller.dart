@@ -586,10 +586,25 @@ class AppController extends ChangeNotifier implements SyncLocal {
     return updated;
   }
 
+  static const maxSharedSimulated = 2;
+
+  /// Simulated laps are for trying things out, so only a few can be shared.
+  bool canShare(SessionInfo session) =>
+      !session.simulated ||
+      sessions
+              .where((s) => s.simulated && s.shared && s.id != session.id)
+              .length <
+          maxSharedSimulated;
+
   /// Lets friends on the same server see and download a session, or stops that.
   Future<SessionInfo> share(SessionInfo session, bool shared) async {
+    if (shared && !canShare(session)) return session;
     final updated = session.withShared(shared);
     if (!sessions.any((s) => s.id == session.id)) return updated;
+    // Simulated laps are only on the server while they are shared.
+    if (session.simulated && !shared) {
+      sync?.markDeleted('session/${session.id}');
+    }
     sessions = [for (final s in sessions) s.id == updated.id ? updated : s];
     notifyListeners();
     await store.saveSession(updated);
@@ -608,7 +623,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     return [
       if (owner != null)
         for (final s in sessions)
-          if (!s.simulated && fits(s)) SessionRef(s),
+          if ((!s.simulated || session.simulated) && fits(s)) SessionRef(s),
       for (final f in sync?.friends.people ?? const <Friend>[])
         if (f.id != owner?.id)
           for (final s in f.sessions)
@@ -651,13 +666,16 @@ class AppController extends ChangeNotifier implements SyncLocal {
     notifyListeners();
   }
 
-  // What the sync server gets to see. Simulated laps stay on the phone.
+  // What the sync server gets to see. Simulated laps stay on the phone, unless
+  // they are shared.
+
+  static bool _synced(SessionInfo s) => !s.simulated || s.shared;
 
   @override
   Iterable<String> get syncKeys => [
     for (final t in _tracks) 'track/${t.id}',
     for (final s in sessions)
-      if (!s.simulated) 'session/${s.id}',
+      if (_synced(s)) 'session/${s.id}',
   ];
 
   @override
@@ -670,7 +688,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
   }
 
   SessionInfo? _syncedSession(String id) =>
-      sessions.where((s) => s.id == id && !s.simulated).firstOrNull;
+      sessions.where((s) => s.id == id && _synced(s)).firstOrNull;
 
   static (String, String) _split(String key) {
     final slash = key.indexOf('/');
@@ -708,7 +726,12 @@ class AppController extends ChangeNotifier implements SyncLocal {
     if (kind == 'track') {
       if (_saved(id) case final track?) await _removeTrack(track);
     } else if (_syncedSession(id) case final session?) {
-      await _removeSession(session);
+      if (!session.simulated) return _removeSession(session);
+      // No longer shared, or deleted on another phone. This copy can stay.
+      final kept = session.withShared(false);
+      sessions = [for (final s in sessions) s.id == id ? kept : s];
+      notifyListeners();
+      await store.saveSession(kept);
     }
   }
 

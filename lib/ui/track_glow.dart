@@ -17,7 +17,7 @@ class _TrackGlowState extends State<TrackGlow>
     with SingleTickerProviderStateMixin {
   late final _lap = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 2600),
+    duration: const Duration(milliseconds: 5200),
   );
 
   @override

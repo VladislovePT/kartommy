@@ -335,6 +335,61 @@ void main() {
     expect((await signedIn('b')).sessions, [running]);
   });
 
+  test('shares at most two simulated sessions', () async {
+    final ana = await signedIn('ana');
+    final examples = <SessionInfo>[];
+    for (var i = 0; i < 3; i++) {
+      examples.add(await ana.app.addExampleSession());
+    }
+    Future<SessionInfo> share(int i, bool on) => ana.app.share(
+      ana.app.sessions.firstWhere((s) => s.id == examples[i].id),
+      on,
+    );
+    expect((await share(0, true)).shared, isTrue);
+    expect((await share(1, true)).shared, isTrue);
+    expect(ana.app.canShare(examples[2]), isFalse);
+    expect((await share(2, true)).shared, isFalse);
+    // Real sessions are not limited.
+    expect((await ana.app.share(await ana.drive(60), true)).shared, isTrue);
+    await ana.sync.syncNow();
+    final tablet = await signedIn('tablet');
+    expect(tablet.sessions, hasLength(3));
+
+    access.email = 'friend@example.com';
+    final vlad = await signedIn('vlad');
+    List<String> seen() => [
+      for (final s in vlad.sync.friends.people.single.sessions)
+        if (s.info.simulated) s.info.id,
+    ];
+    expect(seen(), unorderedEquals([examples[0].id, examples[1].id]));
+    final friend = vlad.sync.friends.people.single;
+    expect(await vlad.sync.download(friend, examples[1]), isNull);
+
+    // One place becomes free. Every phone keeps its own copy.
+    access.email = 'vlad@example.com';
+    expect((await share(0, false)).shared, isFalse);
+    expect((await share(2, true)).shared, isTrue);
+    await ana.sync.syncNow();
+    expect(ana.sessions, hasLength(4));
+    await tablet.sync.syncNow();
+    expect(tablet.sessions, hasLength(4));
+    expect(tablet.app.sessions.where((s) => s.shared), hasLength(3));
+    await vlad.sync.syncNow();
+    expect(seen(), unorderedEquals([examples[1].id, examples[2].id]));
+
+    // Shared again after it was taken off the server.
+    await share(2, false);
+    await ana.sync.syncNow();
+    expect((await share(0, true)).shared, isTrue);
+    await ana.sync.syncNow();
+    await vlad.sync.syncNow();
+    expect(seen(), unorderedEquals([examples[0].id, examples[1].id]));
+    expect(
+      await vlad.sync.download(vlad.sync.friends.people.single, examples[0]),
+      isNull,
+    );
+  });
+
   test('says what is wrong when signing in fails', () async {
     final a = await phone('a');
     await a.sync.signIn('http://kart.example.com');

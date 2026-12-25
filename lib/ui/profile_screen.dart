@@ -23,7 +23,11 @@ class TrackSessions {
 
   String get name => sessions.first.track?.name ?? 'No track';
 
-  int? get bestUs => sessions
+  /// Simulated laps only count where nobody drove.
+  int? get bestUs =>
+      _best(sessions.where((s) => !s.simulated)) ?? _best(sessions);
+
+  static int? _best(Iterable<SessionInfo> sessions) => sessions
       .map((s) => s.bestLapUs)
       .nonNulls
       .fold(null, (a, b) => a == null || b < a ? b : a);
@@ -294,6 +298,7 @@ class _PersonSessionsState extends State<PersonSessions> {
       subtitle: Text(
         [
           count(s.lapCount, 'lap', 'laps'),
+          if (s.simulated) 'simulated',
           if (friend == null && s.shared) 'shared',
           if (friend != null && downloaded) 'downloaded',
         ].join(', '),

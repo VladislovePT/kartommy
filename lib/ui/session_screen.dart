@@ -366,10 +366,10 @@ class _SessionScreenState extends State<SessionScreen> {
     ];
   }
 
-  /// Only for real sessions of someone who is signed in.
+  /// Only for someone who is signed in.
   Widget _sharing() {
     final sync = widget.app.sync;
-    if (sync == null || widget.friend != null || _session.simulated) {
+    if (sync == null || widget.friend != null) {
       return const SizedBox.shrink();
     }
     return ListenableBuilder(
@@ -383,13 +383,19 @@ class _SessionScreenState extends State<SessionScreen> {
                 child: SwitchListTile(
                   title: const Text('Share with friends'),
                   subtitle: Text(
-                    _session.shared
+                    !_session.shared && !widget.app.canShare(_session)
+                        ? 'You already share '
+                              '${AppController.maxSharedSimulated} simulated '
+                              'sessions. Stop sharing one of them first.'
+                        : _session.shared
                         ? 'Everyone on your server can download it. If you '
                               'stop sharing, copies they have stay with them.'
                         : 'Only you can see this session.',
                   ),
                   value: _session.shared,
-                  onChanged: _share,
+                  onChanged: _session.shared || widget.app.canShare(_session)
+                      ? _share
+                      : null,
                 ),
               ),
             ),
@@ -444,7 +450,11 @@ class _SessionScreenState extends State<SessionScreen> {
     return ListTile(
       title: Text(ref.who, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
-        [formatDate(ref.info.startedAt), ?ref.info.kart].join(', '),
+        [
+          formatDate(ref.info.startedAt),
+          ?ref.info.kart,
+          if (ref.info.simulated) 'simulated',
+        ].join(', '),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,

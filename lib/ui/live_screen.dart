@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -50,6 +51,8 @@ class _LiveScreenState extends State<LiveScreen> {
   void initState() {
     super.initState();
     widget.app.latest.addListener(_follow);
+    // No notification bar or buttons; a swipe from the edge shows them briefly.
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     WakelockPlus.enable().catchError((Object _) {});
   }
 
@@ -80,9 +83,33 @@ class _LiveScreenState extends State<LiveScreen> {
   @override
   void dispose() {
     widget.app.latest.removeListener(_follow);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _tick.dispose();
     WakelockPlus.disable().catchError((Object _) {});
     super.dispose();
+  }
+
+  final _sinceTap = Stopwatch();
+  Offset _tapAt = Offset.zero;
+
+  /// Two taps bring the next dashboard. Counted here and not with onDoubleTap,
+  /// which would make every button wait for a second tap. Taps on a button
+  /// never get here.
+  void _onTap(TapUpDetails tap) {
+    final second =
+        _sinceTap.isRunning &&
+        _sinceTap.elapsed < const Duration(milliseconds: 400) &&
+        (tap.globalPosition - _tapAt).distance < 80;
+    _tapAt = tap.globalPosition;
+    _sinceTap
+      ..reset()
+      ..start();
+    if (!second) return;
+    _sinceTap.stop();
+    const styles = LiveStyle.values;
+    widget.app.setLiveStyle(
+      styles[(widget.app.liveStyle.index + 1) % styles.length],
+    );
   }
 
   Future<void> _stop() async {
@@ -122,22 +149,27 @@ class _LiveScreenState extends State<LiveScreen> {
     },
     child: Scaffold(
       backgroundColor: Colors.black,
-      body: ListenableBuilder(
-        listenable: widget.app,
-        builder: (context, _) => widget.app.liveStyle == LiveStyle.map
-            ? _withMap()
-            : ListenableBuilder(
-                listenable: _tick,
-                builder: (context, _) => PlainDashboard(
-                  app: widget.app,
-                  session: _session,
-                  style: widget.app.liveStyle,
-                  status: _status,
-                  delta: _delta,
-                  ahead: _ahead,
-                  onEnd: _stop,
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTapUp: _onTap,
+        child: ListenableBuilder(
+          listenable: widget.app,
+          builder: (context, _) => widget.app.liveStyle == LiveStyle.map
+              ? _withMap()
+              : ListenableBuilder(
+                  listenable: _tick,
+                  builder: (context, _) => PlainDashboard(
+                    app: widget.app,
+                    session: _session,
+                    style: widget.app.liveStyle,
+                    status: _status,
+                    delta: _delta,
+                    ahead: _ahead,
+                    onEnd: _stop,
+                  ),
                 ),
-              ),
+        ),
       ),
     ),
   );

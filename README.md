@@ -86,7 +86,8 @@ The laps in these pictures are simulated.
 - Share sessions with friends on the same server. Everyone has a profile with
   their tracks and the sessions they share. Download one to look at it, or to put
   your lap against theirs. Sessions stay private until you share them.
-- A simulated kart and an example session, to try it all without a RaceBox.
+- A simulated kart and an example session, to try it all without a RaceBox. You can
+  share at most two simulated sessions.
 
 Next: ideal lap and export, phone-free recording on the Mini S, then video and
 heart rate.
