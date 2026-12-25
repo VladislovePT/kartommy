@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../core/map_style.dart';
 import 'glass.dart';
-import 'settings_screen.dart';
+import 'visual_screen.dart';
 import 'theme.dart';
 
 /// Chooses how laps are shown. One choice for every screen that compares laps.
@@ -50,13 +50,13 @@ class StyleMenu extends StatelessWidget {
         PopupMenuItem(
           value: () => Navigator.push<void>(
             context,
-            MaterialPageRoute(builder: (_) => SettingsScreen(app)),
+            MaterialPageRoute(builder: (_) => VisualScreen(app)),
           ),
           child: const Row(
             children: [
               Icon(Icons.tune, color: Kt.muted),
               SizedBox(width: 14),
-              Text('Settings'),
+              Text('Visual settings'),
             ],
           ),
         ),

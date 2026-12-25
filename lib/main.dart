@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app_controller.dart';
@@ -10,6 +12,7 @@ import 'ui/glass.dart';
 import 'ui/home_screen.dart';
 import 'ui/theme.dart';
 import 'ui/track_map.dart';
+import 'update/updater.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,6 +25,12 @@ Future<void> main() async {
     isRecording: () => app.live != null,
   );
   app.sync = sync;
+  final cache = await getTemporaryDirectory();
+  app.updater = Updater(
+    installed: (await PackageInfo.fromPlatform()).version,
+    folder: Directory('${cache.path}/update'),
+  );
+  unawaited(app.updater!.tidy());
   await app.load();
   await sync.load();
   // Coming back to the app is a good moment to catch up.

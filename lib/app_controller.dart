@@ -22,6 +22,7 @@ import 'device/kart_device.dart';
 import 'sync/friends.dart';
 import 'sync/sync_controller.dart';
 import 'sync/sync_run.dart';
+import 'update/updater.dart';
 
 class AppController extends ChangeNotifier implements SyncLocal {
   AppController(this.store);
@@ -30,6 +31,9 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   /// Set when the app can sync with a server.
   SyncController? sync;
+
+  /// Knows the version of the app and finds newer ones.
+  Updater? updater;
 
   List<Track> _tracks = [];
   List<SessionInfo> sessions = [];

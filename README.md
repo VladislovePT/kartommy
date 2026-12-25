@@ -15,7 +15,9 @@ Bluetooth. Made for personal use.
   <img src="docs/screenshots/all_laps.png" width="230" alt="Six laps together, with a chart of where each one lost time">
   <img src="docs/screenshots/all_laps_lights.png" width="230" alt="Six laps together as lights, glowing where they differ most">
   <img src="docs/screenshots/compare_friend.png" width="230" alt="Your lap against a friend's on the satellite photo of Batalha">
-  <img src="docs/screenshots/settings.png" width="230" alt="Settings for line width, opacity and triangle size, with a preview">
+  <img src="docs/screenshots/settings.png" width="230" alt="Settings: live timing, and the pages Visual and About">
+  <img src="docs/screenshots/visual.png" width="230" alt="Visual settings for line width, opacity and triangle size, with a preview">
+  <img src="docs/screenshots/about.png" width="230" alt="About page with the version and a button that checks for updates">
   <img src="docs/screenshots/track_page.png" width="230" alt="Track page of Euroindy Batalha with its layout and numbered corners">
   <img src="docs/screenshots/track_leiria.png" width="230" alt="Track page of Kartódromo de Leiria with its layout and thirteen numbered corners">
   <img src="docs/screenshots/leaderboard.png" width="230" alt="The leaderboard of the track, with your row marked">
@@ -77,7 +79,9 @@ The laps in these pictures are simulated.
   corner to replay only that corner.
 - All laps of a session on the map at once, with every kart replaying together,
   and the corners you drive least consistently. Choose which laps count.
-- Settings for the look of the map: width and opacity of the track line and the
+- Updates from within the app (Android): Settings > About > Check for updates looks
+  at the releases here, downloads a newer one and lets Android ask to install it.
+- Visual settings for the look of the map: width and opacity of the track line and the
   lap lines, and the size of the kart triangles and the magnifier.
 - Sync with your own server, if you want one: see [`server`](server/README.md).
   The Sync button on the first page signs in with Google. It uses Vlad's server unless
@@ -97,7 +101,7 @@ heart rate.
 **Android:** open the `.apk` file from the
 [latest release](https://github.com/VladislovePT/kartommy/releases/latest) on the
 phone and allow the install. New versions install over the old one and keep your
-sessions.
+sessions. From 1.20.0 on, get them in the app under Settings > About.
 
 **iPhone:** there is no file to download, so build it from a Mac as below.
 
@@ -131,6 +135,7 @@ the connection when you switch to another app.
 | `lib/device` | Bluetooth connection and the simulated kart |
 | `lib/data` | Files on the phone |
 | `lib/sync` | Signing in to your own server and syncing with it |
+| `lib/update` | Finding and downloading new versions |
 | `lib/ui` | Screens |
 | `shaders` | The glass: it blurs what is behind it and bends it at the edges |
 | `server` | The sync server, for Docker |
@@ -151,8 +156,11 @@ the connection when you switch to another app.
 - The live ghost fills in the movement between two GPS readings from speed and
   turning (`lib/core/motion.dart`), so it runs smoothly but is an estimate.
 - The glass (`lib/ui/glass.dart`) is a plain see-through pane. "Full glass effect" in
-  the settings also blurs and bends what is behind it, with Flutter's Impeller
+  the visual settings also blurs and bends what is behind it, with Flutter's Impeller
   renderer. That is off at first, because it made phones stutter.
+- The app offers the latest release whose tag, such as `v1.20.0`, is above its own
+  version. Attach the `.apk` that is signed with the KarTommy key, not the
+  `app-release.apk` from GitHub Actions: Android refuses an update with another key.
 - Racefacer has no published interface. `lib/leaderboard/racefacer.dart` reads what
   its web page reads, so it can stop working when they change that.
 - To add a track, add a `Venue` to `lib/core/venues.dart`: outline, corners,
