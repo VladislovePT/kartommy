@@ -57,8 +57,25 @@ class _LiveScreenState extends State<LiveScreen> {
     widget.app.latest.addListener(_follow);
     // No notification bar or buttons; a swipe from the edge shows them briefly.
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _hold(upright: widget.app.liveUpright);
     WakelockPlus.enable().catchError((Object _) {});
   }
+
+  /// Keeps the screen this way up, however the phone is held. Landscape works
+  /// both ways round.
+  void _hold({required bool upright}) => SystemChrome.setPreferredOrientations(
+    upright
+        ? const [DeviceOrientation.portraitUp]
+        : const [
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ],
+  );
+
+  /// Goes by what is on the screen, because a tablet may not allow turning.
+  void _turn() => _hold(
+    upright: MediaQuery.orientationOf(context) == Orientation.landscape,
+  );
 
   void _follow() {
     final now = widget.app.latest.value?.timeUs ?? 0;
@@ -88,6 +105,8 @@ class _LiveScreenState extends State<LiveScreen> {
   void dispose() {
     widget.app.latest.removeListener(_follow);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    // The other screens follow the phone.
+    SystemChrome.setPreferredOrientations(const []);
     _tick.dispose();
     WakelockPlus.disable().catchError((Object _) {});
     super.dispose();
@@ -177,6 +196,7 @@ class _LiveScreenState extends State<LiveScreen> {
                     delta: _delta,
                     ahead: _ahead,
                     onEnd: _stop,
+                    onTurn: _turn,
                   ),
                 ),
         ),
@@ -404,11 +424,15 @@ class _LiveScreenState extends State<LiveScreen> {
                 ),
               ),
         ),
-        const SizedBox(width: 12),
-        Text(
-          '${(app.latest.value?.speedKmh ?? 0).round()} km/h',
-          style: Kt.time(25),
-        ),
+        // A problem needs the room, and the speed is often out of date then.
+        if (level != LiveLevel.problem) ...[
+          const SizedBox(width: 12),
+          Text(
+            '${(app.latest.value?.speedKmh ?? 0).round()} km/h',
+            style: Kt.time(25),
+          ),
+        ],
+        TurnButton(onPressed: _turn, color: Kt.text),
         LiveStyleMenu(app, color: Kt.text),
       ],
     );

@@ -15,7 +15,8 @@ Bluetooth. Made for personal use.
   <img src="docs/screenshots/all_laps.png" width="230" alt="Six laps together, with a chart of where each one lost time">
   <img src="docs/screenshots/all_laps_lights.png" width="230" alt="Six laps together as lights, glowing where they differ most">
   <img src="docs/screenshots/compare_friend.png" width="230" alt="Your lap against a friend's on the satellite photo of Batalha">
-  <img src="docs/screenshots/settings.png" width="230" alt="Settings: live timing, and the pages Visual and About">
+  <img src="docs/screenshots/connect.png" width="230" alt="Three RaceBoxes nearby with signal bars, the last used one first with a helmet">
+  <img src="docs/screenshots/settings.png" width="230" alt="Settings: live timing with its screen rotation, and the pages Visual and About">
   <img src="docs/screenshots/visual.png" width="230" alt="Visual settings for line width, opacity and triangle size, with a preview">
   <img src="docs/screenshots/about.png" width="230" alt="About page with the version and a button that checks for updates">
   <img src="docs/screenshots/track_page.png" width="230" alt="Track page of Euroindy Batalha with its layout and numbered corners">
@@ -47,12 +48,15 @@ The laps in these pictures are simulated.
 
 ## What it does now
 
-- Finds the RaceBox, connects, and reconnects by itself when the link drops.
+- Finds the RaceBox, connects, and reconnects by itself when the link drops. The one
+  you used last is first in the list, with a helmet.
 - Tracks with a start/finish line and any number of sector lines, placed on a
   map, at the kart's position, or on a drive you already recorded.
 - Live screen, upright or sideways, with a large delta and predicted lap time, against the best lap of
   the session or the best ever at that track, plus lap times and speed. Beside
   them the track close by, turning with you.
+- Live timing starts in landscape, or in portrait if you choose that in the settings.
+  The rotate button at the top right turns it while you drive.
 - Ghost kart, switched on with a button on the live screen: your best lap driving
   in front. Its head start is 300 ms and can be changed in the settings.
 - Four plain dashboards without a map, chosen at the top right of the live screen:
