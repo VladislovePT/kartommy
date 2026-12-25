@@ -11,6 +11,7 @@ import 'package:kartommy/core/racebox_protocol.dart';
 import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/leaderboard/leaderboard.dart';
+import 'package:kartommy/live_session.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/sync_controller.dart';
 import 'package:kartommy/ui/delta_chart.dart';
@@ -175,14 +176,25 @@ void main() {
     await tester.pumpWidget(KarTommyApp(app));
     await tester.tap(find.byTooltip('Settings'));
     await settle(tester);
+    // Only the preview of the lines needs a map.
+    expect(find.byType(FlutterMap).hitTestable(), findsNothing);
+    await tester.tap(find.text('Ever'));
+    await tester.pump();
+    expect(app.target, DeltaTarget.ever);
+    expect(find.text('300 ms'), findsOneWidget);
+    await tester.drag(find.byType(Slider), const Offset(60, 0));
+    await settle(tester);
+    expect(app.ghostLeadMs, greaterThan(300));
+    await tester.tap(find.text('Visual'));
+    await settle(tester);
     expect(find.text('20%'), findsOneWidget);
     expect(find.text('12 px'), findsOneWidget);
     expect(find.text('2.25 px'), findsOneWidget);
     expect(find.text('65%'), findsOneWidget);
     expect(find.text('20 px'), findsOneWidget);
-    await shot(tester, 'settings');
+    await shot(tester, 'visual');
 
-    await tester.drag(find.byType(Slider).at(1), const Offset(-60, 0));
+    await tester.drag(find.byType(Slider).at(0), const Offset(-60, 0));
     await settle(tester);
     expect(app.mapStyle.trackWidth, lessThan(20));
     final line = tester.widget<PolylineLayer>(
@@ -204,6 +216,8 @@ void main() {
       100,
       scrollable: find.byType(Scrollable).last,
     );
+    await tester.ensureVisible(find.text('Back to the standard look'));
+    await settle(tester);
     await tester.tap(find.text('Back to the standard look'));
     await settle(tester);
     expect(app.mapStyle, const MapStyle());
