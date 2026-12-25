@@ -8,6 +8,7 @@ import '../core/lap_timer.dart';
 import '../core/live_style.dart';
 import '../live_session.dart';
 import 'board_strip.dart';
+import 'driver_picker.dart';
 import 'theme.dart';
 
 /// The state of the recording in a few words.
@@ -39,9 +40,11 @@ class LiveStyleMenu extends StatelessWidget {
   Widget build(BuildContext context) => PopupMenuButton<Object>(
     tooltip: 'Dashboard',
     initialValue: app.liveStyle,
-    onSelected: (choice) => choice is LiveStyle
-        ? app.setLiveStyle(choice)
-        : app.setLiveBoard(!app.liveBoard),
+    onSelected: (choice) => switch (choice) {
+      final LiveStyle style => app.setLiveStyle(style),
+      'driver' => chooseDriver(context, app),
+      _ => app.setLiveBoard(!app.liveBoard),
+    },
     padding: EdgeInsets.zero,
     itemBuilder: (_) => [
       for (final (style, icon, name) in const [
@@ -73,6 +76,19 @@ class LiveStyleMenu extends StatelessWidget {
               ),
               const SizedBox(width: 14),
               const Flexible(child: Text('Leaderboard position')),
+            ],
+          ),
+        ),
+      ],
+      if (app.canTransfer) ...[
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: 'driver',
+          child: Row(
+            children: [
+              Icon(Icons.swap_horiz_rounded, color: Kt.muted),
+              SizedBox(width: 14),
+              Flexible(child: Text('Change driver')),
             ],
           ),
         ),

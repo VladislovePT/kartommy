@@ -80,6 +80,43 @@ class SyncServer {
   Future<Stream<List<int>>> sharedData(String person, String id) =>
       _open('GET', '/api/people/$person/data/$id', item: 'session/$id');
 
+  /// What the user offers to friends, and what friends offer to the user.
+  Future<Map<String, dynamic>> transfers() async =>
+      _json(await _open('GET', '/api/transfers', item: 'transfers'));
+
+  Future<void> offer(String id, Map<String, dynamic> transfer) async {
+    final body = utf8.encode(jsonEncode(transfer));
+    await (await _open(
+      'PUT',
+      '/api/transfers/$id',
+      item: 'transfer/$id',
+      length: body.length,
+      body: () => Stream.value(body),
+    )).drain<void>();
+  }
+
+  Future<void> offerData(String id, List<int> recording) async => (await _open(
+    'PUT',
+    '/api/transfers/$id/data',
+    item: 'transfer/$id',
+    length: recording.length,
+    body: () => Stream.value(recording),
+  )).drain<void>();
+
+  Future<void> answer(String id, {required bool accept}) async => (await _open(
+    'POST',
+    '/api/transfers/$id/${accept ? 'accept' : 'decline'}',
+    item: 'transfer/$id',
+  )).drain<void>();
+
+  /// Takes an offer back, or tells that the part was [handedOver].
+  Future<void> endTransfer(String id, {bool handedOver = false}) async =>
+      (await _open(
+        'DELETE',
+        '/api/transfers/$id${handedOver ? '?state=accepted' : ''}',
+        item: 'transfer/$id',
+      )).drain<void>();
+
   /// Returns the name as the server keeps it.
   Future<String> rename(String name) async {
     final body = utf8.encode(jsonEncode({'name': name}));

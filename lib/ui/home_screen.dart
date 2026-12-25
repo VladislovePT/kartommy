@@ -7,6 +7,7 @@ import '../core/lap_timer.dart';
 import '../core/sample.dart';
 import '../core/venues.dart';
 import '../device/kart_device.dart';
+import '../sync/transfers.dart';
 import 'device_screen.dart';
 import 'glass.dart';
 import 'kart_picker.dart';
@@ -18,6 +19,7 @@ import 'sync_button.dart';
 import 'theme.dart';
 import 'track_list.dart';
 import 'tracks_screen.dart';
+import 'transfer_tiles.dart';
 
 String formatDate(DateTime utc) {
   final d = utc.toLocal();
@@ -80,7 +82,12 @@ class _HomeScreenState extends State<HomeScreen> {
       // The keyboard of a page above must not squeeze this one.
       resizeToAvoidBottomInset: false,
       body: ListenableBuilder(
-        listenable: Listenable.merge([app, app.sync, app.sync?.friends]),
+        listenable: Listenable.merge([
+          app,
+          app.sync,
+          app.sync?.friends,
+          app.sync?.transfers,
+        ]),
         builder: (context, _) => LayoutBuilder(
           builder: (context, room) {
             final safe = MediaQuery.paddingOf(context);
@@ -244,10 +251,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(
-                            t.icon,
-                            size: 24,
-                            color: t == _tab ? Kt.slow : Kt.text,
+                          Badge.count(
+                            count: _offers.length,
+                            isLabelVisible:
+                                t == _Tab.friends && _offers.isNotEmpty,
+                            child: Icon(
+                              t.icon,
+                              size: 24,
+                              color: t == _tab ? Kt.slow : Kt.text,
+                            ),
                           ),
                           Text(
                             t.label,
@@ -406,6 +418,9 @@ class _HomeScreenState extends State<HomeScreen> {
     borderRadius: BorderRadius.all(Radius.circular(28)),
   );
 
+  /// Sessions that friends recorded while the user drove.
+  List<OfferedSession> get _offers => app.sync?.transfers.received ?? const [];
+
   List<Widget> _friends() {
     final sync = app.sync;
     final friends = sync?.friends.people ?? const [];
@@ -415,10 +430,18 @@ class _HomeScreenState extends State<HomeScreen> {
         : sync.friends.serverTooOld
         ? 'Your server needs an update before you can share sessions with '
               'friends. Run its installer again.'
+        : sync.transfers.serverTooOld
+        ? 'Your server needs an update before you can hand sessions to the '
+              'friend who drove. Run its installer again.'
         : friends.isEmpty && sync.lastSync != null
         ? 'Friends appear here once they have signed in to the same server.'
         : null;
     return [
+      for (final o in _offers)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: OfferTile(app, o, key: ValueKey(o.id)),
+        ),
       for (final f in friends)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),

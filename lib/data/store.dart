@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../core/analysis.dart';
+import '../core/cut.dart';
 import '../core/kart.dart';
 import '../core/lap_timer.dart';
 import '../core/racebox_protocol.dart';
@@ -21,6 +22,7 @@ class SessionInfo {
     this.bestLapUs,
     this.simulated = false,
     this.shared = false,
+    this.from,
   });
 
   final String id;
@@ -43,6 +45,9 @@ class SessionInfo {
   /// Friends on the same server may see and download it.
   final bool shared;
 
+  /// The friend whose phone recorded it and who handed it over.
+  final String? from;
+
   SessionInfo _copy({
     required Track? track,
     required String? kart,
@@ -59,6 +64,7 @@ class SessionInfo {
     bestLapUs: bestLapUs,
     simulated: simulated,
     shared: shared,
+    from: from,
   );
 
   SessionInfo withLaps(Track? track, LapTimer? timer) => _copy(
@@ -85,6 +91,24 @@ class SessionInfo {
     shared: shared,
   );
 
+  /// A part of this session, or what remains of it, as a session of its own.
+  SessionInfo part(
+    String id, {
+    required DateTime startedAt,
+    required LapTimer? timer,
+  }) => SessionInfo(
+    id: id,
+    startedAt: startedAt,
+    deviceName: deviceName,
+    track: track,
+    kart: kart,
+    lapCount: timer?.laps.length ?? 0,
+    bestLapUs: timer?.best?.durationUs,
+    simulated: simulated,
+    shared: shared,
+    from: from,
+  );
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'startedAt': startedAt.toUtc().toIso8601String(),
@@ -97,6 +121,7 @@ class SessionInfo {
     // same and are not all sent to the server again.
     'kart': ?kart,
     if (shared) 'shared': true,
+    'from': ?from,
   };
 
   factory SessionInfo.fromJson(Map<String, dynamic> j) => SessionInfo(
@@ -117,6 +142,7 @@ class SessionInfo {
           'Example with simulated laps',
         }.contains(j['device']),
     shared: j['shared'] == true,
+    from: j['from'] as String?,
   );
 }
 
@@ -124,6 +150,7 @@ class SessionInfo {
 ///   settings.json, tracks.json
 ///   sync.json                  what the sync server last had
 ///   friends.json               friends on the server and their sessions
+///   transfers.json             sessions handed from one driver to another
 ///   friends/PERSON/ID.rbx      recordings downloaded from them
 ///   sessions/ID/session.json   summary and track
 ///   sessions/ID/data.rbx       the messages from the RaceBox, unchanged
@@ -194,6 +221,15 @@ class Store {
       : {};
 
   Future<void> saveFriends(Map<String, dynamic> f) => _write(_friends, f);
+
+  File get _transfers => File('${root.path}/transfers.json');
+
+  Future<Map<String, dynamic>> loadTransfers() async =>
+      await _transfers.exists()
+      ? jsonDecode(await _transfers.readAsString()) as Map<String, dynamic>
+      : {};
+
+  Future<void> saveTransfers(Map<String, dynamic> t) => _write(_transfers, t);
 
   File friendFile(String person, String session) =>
       File('${root.path}/friends/$person/$session.rbx');
@@ -270,15 +306,57 @@ class Store {
     });
   }
 
+  /// A part of a saved session with its laps. Runs beside the app, like
+  /// [loadBestLap].
+  Future<(RecordingPart, LapTimer?)> loadPart(
+    String id,
+    Track? track,
+    int? fromUs,
+    int? toUs,
+  ) {
+    final path = _data(id).path;
+    return Isolate.run(() async {
+      final all = await File(path).readAsBytes();
+      final part = fromUs == null && toUs == null
+          ? RecordingPart(all, null, null)
+          : cutPart(all, fromUs, toUs);
+      return (part, _time(track, part.bytes));
+    });
+  }
+
+  /// What remains of a saved session without a part. Null when that part is
+  /// not in it.
+  Future<List<(RecordingPart, LapTimer?)>?> loadRest(
+    String id,
+    Track? track,
+    int? fromUs,
+    int? toUs,
+  ) {
+    final path = _data(id).path;
+    return Isolate.run(() async {
+      final file = File(path);
+      if (!await file.exists()) return null;
+      final rest = cutOut(await file.readAsBytes(), fromUs, toUs);
+      return rest == null
+          ? null
+          : [for (final part in rest) (part, _time(track, part.bytes))];
+    });
+  }
+
+  static LapTimer? _time(Track? track, Uint8List recording) =>
+      track == null ? null : LapTimer.replay(track, _decode(recording));
+
   Future<List<Sample>> loadSamples(String id) => _read(_data(id));
 
   static Future<List<Sample>> _read(File file) async {
     if (!await file.exists()) return [];
-    return [
-      for (final m in RaceBoxParser().add(await file.readAsBytes()))
-        if (m.isLiveData) decodeLiveData(m.payload),
-    ];
+    return _decode(await file.readAsBytes());
   }
+
+  static List<Sample> _decode(Uint8List recording) => [
+    for (final m in RaceBoxParser().add(recording))
+      if (m.isLiveData) decodeLiveData(m.payload),
+  ];
 }
 
 /// Saves about once a second, so a flat phone battery costs a second of data.

@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 
 import 'access.dart';
 import 'archive.dart';
+import 'transfers.dart';
 
 class _Refusal implements Exception {
   const _Refusal(this.status, this.message);
@@ -27,9 +28,16 @@ class _Refusal implements Exception {
 ///   GET    /api/people              {name, people: [{id, name, sessions}]}
 ///   PUT    /api/name                {name}
 ///   GET    /api/people/ID/data/ID   the recording of a shared session
+///   GET    /api/transfers           {sent, received}
+///   PUT    /api/transfers/ID        offers a session to a friend: {to, session,
+///                                   fromUs, toUs, info}
+///   DELETE /api/transfers/ID        takes it back; with ?state=accepted the
+///                                   sender confirms that it was accepted
+///   PUT    /api/transfers/ID/data   its recording
+///   POST   /api/transfers/ID/accept, /api/transfers/ID/decline
 ///
 /// Everything belongs to the person who is logged in, except what others share
-/// under /api/people. A session is shared when it says so itself: "shared".
+/// under /api/people and what is offered to that person under /api/transfers. A session is shared when it says so itself: "shared".
 class KartommyServer {
   KartommyServer(this.guard, this.folder);
 
@@ -116,6 +124,11 @@ class KartommyServer {
       case ('GET', ['api', 'people', final person, 'data', final id])
           when Archive.validId(id):
         await _sharedData(person, id, response);
+      case ('GET', ['api', 'transfers']):
+        _json(response, await _transferList(email));
+      case (final method, ['api', 'transfers', final id, ...final rest])
+          when Archive.validId(id) && rest.length <= 1:
+        await _transfer(method, id, rest.firstOrNull, email, archive, request);
       default:
         throw const _Refusal(404, 'No such address');
     }
@@ -217,6 +230,79 @@ class KartommyServer {
       if (file != null) return _send(file, response);
     }
     throw const _Refusal(404, 'Not shared');
+  }
+
+  late final Future<Transfers> _transfers = Transfers.open(
+    // Never mistaken for a person's folder, because it has no @.
+    Directory('${folder.path}/transfers'),
+  );
+
+  Future<Map<String, Object>> _transferList(String email) async {
+    final all = await _transfers;
+    Future<Map<String, String>> who(String email) async => {
+      'id': _personId(email),
+      'name': _name(email, await _open(email)),
+    };
+    return {
+      'sent': [
+        for (final t in all.from(email).toList())
+          {
+            'id': t.id,
+            'to': await who(t.to),
+            'session': t.session,
+            'fromUs': t.fromUs,
+            'toUs': t.toUs,
+            'state': t.state.name,
+            // Otherwise the upload was cut off.
+            'complete': t.state != TransferState.waiting || all.hasData(t.id),
+          },
+      ],
+      'received': [
+        for (final t in all.waitingFor(email).toList())
+          {'id': t.id, 'from': await who(t.from), 'info': t.info},
+      ],
+    };
+  }
+
+  Future<void> _transfer(
+    String method,
+    String id,
+    String? what,
+    String email,
+    Archive archive,
+    HttpRequest request,
+  ) async {
+    const gone = _Refusal(404, 'No longer offered');
+    final all = await _transfers;
+    switch ((method, what)) {
+      case ('PUT', null):
+        final json = await _object(request);
+        final to = (await _emails())
+            .where((e) => e != email && _personId(e) == json['to'])
+            .firstOrNull;
+        if (to == null) throw const _Refusal(404, 'No such person');
+        final transfer = Transfer.parse(id, email, to, json);
+        if (transfer == null) throw const _Refusal(400, 'Not a transfer');
+        if (!await all.add(transfer)) throw const _Refusal(409, 'In use');
+      case ('PUT', 'data'):
+        if (all[id]?.from != email) throw gone;
+        await all.putData(id, _limited(request, maxData));
+      case ('POST', 'accept'):
+        final from = all[id]?.from;
+        if (from == null) throw gone;
+        final sender = _name(from, await _open(from));
+        if (!await all.accept(id, email, archive, sender)) throw gone;
+      case ('POST', 'decline'):
+        if (!await all.decline(id, email)) throw gone;
+      case ('DELETE', null):
+        final knows = request.uri.queryParameters['state'] == 'accepted';
+        if (!await all.remove(id, email, knows: knows)) {
+          throw const _Refusal(409, 'Already accepted');
+        }
+      default:
+        throw const _Refusal(405, 'Not possible here');
+    }
+    _json(request.response, {'ok': true});
   }
 
   static Future<void> _send(File file, HttpResponse response) async {

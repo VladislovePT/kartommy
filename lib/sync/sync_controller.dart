@@ -12,6 +12,7 @@ import 'access_login.dart';
 import 'friends.dart';
 import 'sync_run.dart';
 import 'sync_server.dart';
+import 'transfers.dart';
 
 /// Where the login is kept.
 abstract interface class LoginVault {
@@ -53,6 +54,7 @@ class SyncController extends ChangeNotifier {
   final SyncLocal local;
   final Store store;
   late final friends = FriendList(store);
+  late final transfers = TransferList(store);
   final LoginVault _vault;
   final OpenBrowser _browser;
 
@@ -92,6 +94,7 @@ class SyncController extends ChangeNotifier {
   Future<void> load() async {
     _state = SyncState.fromJson(await store.loadSync());
     await friends.load();
+    await transfers.load();
     try {
       final saved = await _vault.read();
       if (saved != null) {
@@ -156,6 +159,7 @@ class SyncController extends ChangeNotifier {
     notifyListeners();
     await _vault.write(null);
     await friends.forget();
+    await transfers.forget();
   }
 
   /// Something on this phone changed. Waits a moment for more to come.
@@ -200,18 +204,24 @@ class SyncController extends ChangeNotifier {
   Future<void> _sync() async {
     final login = _login!;
     try {
+      // First, so that what was handed over does not go up any more, and what
+      // was accepted comes down.
+      final late = await _transfer(login);
+      if (_login != login) return;
       final run = SyncRun(local, SyncServer(login, _client), _state, _save);
       await run.run();
       if (_login != login) return;
       await _updateFriends(login);
       if (_login != login) return;
       needsSignIn = false;
-      if (run.failed.isEmpty) {
+      if (run.failed.isEmpty && !late) {
         problem = null;
         lastSync = DateTime.now();
       } else {
         debugPrint('Not synced: ${run.failed}');
-        problem = run.failed.length == 1
+        problem = run.failed.isEmpty
+            ? 'A session could not be handed over yet.'
+            : run.failed.length == 1
             ? 'One item could not be synced. The rest is up to date.'
             : '${run.failed.length} items could not be synced. The rest is up '
                   'to date.';
@@ -235,6 +245,91 @@ class SyncController extends ChangeNotifier {
     } on TypeError catch (e) {
       debugPrint('No friends: $e');
     }
+  }
+
+  /// Sends offers to friends and finds out what became of earlier ones.
+  /// Returns whether something has to be tried again.
+  Future<bool> _transfer(AccessLogin login) async {
+    final server = SyncServer(login, _client);
+    var again = false;
+    try {
+      await transfers.update(await server.transfers());
+      for (final t in transfers.queued) {
+        if (_login != login) return false;
+        if (t.state == TransferState.failed) continue;
+        try {
+          await _offer(server, t);
+        } on ItemRefused catch (e) {
+          debugPrint('Not offered: $e');
+          await transfers.move(t.id, TransferState.failed);
+        } on FileSystemException catch (e) {
+          debugPrint('Not offered: $e');
+          again = true;
+        }
+      }
+      for (final t in transfers.sent) {
+        if (_login != login) return false;
+        if (t.state != TransferState.accepted) continue;
+        try {
+          await local.handOver(t);
+          await server.endTransfer(t.id, handedOver: true);
+          await transfers.remove(t.id);
+        } on FileSystemException catch (e) {
+          debugPrint('Not handed over: $e');
+          again = true;
+        }
+      }
+    } on ItemRefused catch (e) {
+      debugPrint('No transfers: $e');
+      transfers.serverTooOld = e.status == 404;
+    } on FormatException catch (e) {
+      debugPrint('No transfers: $e');
+    } on TypeError catch (e) {
+      debugPrint('No transfers: $e');
+    }
+    return again;
+  }
+
+  Future<void> _offer(SyncServer server, Transfer t) async {
+    final part = await local.partFor(t);
+    if (part == null) return transfers.remove(t.id);
+    await server.offer(t.id, {
+      'to': t.to.id,
+      'session': t.session,
+      'fromUs': t.fromUs,
+      'toUs': t.toUs,
+      'info': part.info.toJson(),
+    });
+    await server.offerData(t.id, part.recording);
+    await transfers.move(t.id, TransferState.waiting);
+  }
+
+  /// Accepts or declines what a friend offers.
+  Future<String?> answer(OfferedSession offer, {required bool accept}) async {
+    final problem = await _ask((server) async {
+      await server.answer(offer.id, accept: accept);
+      await transfers.answered(offer.id);
+    }, refused: '${offer.from.name} took this session back.');
+    if (accept || problem != null) unawaited(syncNow());
+    return problem;
+  }
+
+  /// Takes an offer back, or keeps what a friend declined.
+  Future<String?> takeBack(Transfer t) async {
+    // An upload that is under way would bring it back.
+    await _running;
+    final problem = await _ask((server) async {
+      await server.endTransfer(t.id);
+      await transfers.remove(t.id);
+    }, refused: '${t.to.name} already accepted it.');
+    if (problem == null) return null;
+    // It did not get to the server, or not completely, so nobody can accept it.
+    if (transfers.queued.any((q) => q.id == t.id)) {
+      await transfers.remove(t.id);
+      return null;
+    }
+    unawaited(syncNow());
+    return problem;
   }
 
   /// Fetches a friend's recording. Returns what went wrong, for the user.
@@ -290,6 +385,7 @@ class SyncController extends ChangeNotifier {
     _timer?.cancel();
     _client.close(force: true);
     friends.dispose();
+    transfers.dispose();
     super.dispose();
   }
 }

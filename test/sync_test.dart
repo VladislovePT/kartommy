@@ -3,10 +3,12 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/app_controller.dart';
+import 'package:kartommy/core/lap_timer.dart';
 import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/sync/access_login.dart';
 import 'package:kartommy/sync/sync_controller.dart';
+import 'package:kartommy/sync/transfers.dart';
 import 'package:kartommy_server/access.dart';
 import 'package:kartommy_server/server.dart';
 
@@ -305,6 +307,270 @@ void main() {
       again.app.store.friendFile(friend.id, info.id).existsSync(),
       isFalse,
     );
+  });
+
+  /// Ana and Rui have signed in once, so that Vlad can choose them.
+  Future<(Phone, Phone, Phone)> team() async {
+    access.email = 'ana@example.com';
+    final ana = await signedIn('ana');
+    access.email = 'rui@example.com';
+    final rui = await signedIn('rui');
+    access.email = 'vlad@example.com';
+    return (await signedIn('vlad'), ana, rui);
+  }
+
+  Person person(Phone on, String name) {
+    final f = on.sync.friends.people.firstWhere((f) => f.name == name);
+    return (id: f.id, name: f.name);
+  }
+
+  test('changing drivers while recording', () async {
+    final (vlad, ana, _) = await team();
+    final tablet = await signedIn('tablet');
+    final app = vlad.app;
+    final kart = FakeDevice();
+    await app.connect(kart);
+    await app.selectTrack(KartSimulator.track);
+    await app.startSession();
+    // Ana starts: nobody drove a lap yet, so it stays one session.
+    final first = app.live!.info.id;
+    await app.changeDriver(person(vlad, 'ana'));
+    expect(app.live!.info.id, first);
+    kart.drive(0, 110);
+    expect(app.liveDriver!.name, 'ana');
+    // The recording goes on while the driver changes.
+    final change = app.changeDriver(null);
+    kart.drive(110, 111);
+    await change;
+    expect(app.liveDriver, isNull);
+    kart.drive(111, 260);
+    await app.changeDriver(person(vlad, 'ana'));
+    // Compared with her own earlier laps, not with Vlad's.
+    await app.live!.prepared;
+    expect(app.live!.delta!.earlierBest!.lap.durationUs, closeTo(46.9e6, 2e3));
+    kart.drive(260, 370);
+    final last = (await app.stopSession())!;
+    await app.disconnect();
+    expect(vlad.sessions, hasLength(3));
+    // No sample is lost or doubled.
+    var samples = 0;
+    for (final id in vlad.sessions) {
+      samples += (await app.store.loadSamples(id)).length;
+    }
+    expect(samples, 370 * 25);
+    final mine = app.sessions[1];
+    expect(app.sessions.where(app.isMine).single.id, mine.id);
+    expect(app.bestHere, mine.bestLapUs);
+
+    // Known after a restart, before there was a connection.
+    final again = await phone('vlad', vault: vlad.vault);
+    expect(again.app.driverOf(last)!.name, 'ana');
+    await again.sync.syncNow();
+    expect(again.sync.problem, isNull);
+    expect(again.sync.transfers.queued, isEmpty);
+    // Everything stays with Vlad until Ana accepts.
+    await ana.sync.syncNow();
+    expect(ana.sessions, isEmpty);
+    expect(ana.sync.transfers.received, hasLength(2));
+    final offer = ana.sync.transfers.received.firstWhere(
+      (o) =>
+          o.info.lapCount == last.lapCount &&
+          o.info.startedAt.isAfter(mine.startedAt),
+    );
+    expect(offer.from.name, 'vlad');
+    expect(offer.info.bestLapUs, last.bestLapUs);
+    await tablet.sync.syncNow();
+    expect(tablet.sessions, hasLength(3));
+    expect(tablet.app.sessions.where(tablet.app.isMine).single.id, mine.id);
+
+    expect(await ana.sync.answer(offer, accept: true), isNull);
+    await ana.sync.syncNow();
+    final got = ana.app.sessions.single;
+    expect(got.from, 'vlad');
+    expect(got.shared, isFalse);
+    expect(got.bestLapUs, last.bestLapUs);
+    expect(
+      await ana.app.dataFile(got.id).readAsBytes(),
+      await again.app.dataFile(last.id).readAsBytes(),
+    );
+    final other = ana.sync.transfers.received.single;
+    expect(await ana.sync.answer(other, accept: false), isNull);
+
+    // Gone from all of Vlad's phones; the declined one is his to keep.
+    await again.sync.syncNow();
+    expect(again.sessions, isNot(contains(last.id)));
+    expect(again.sessions, hasLength(2));
+    await tablet.sync.syncNow();
+    expect(tablet.sessions.toSet(), again.sessions.toSet());
+    final declined = again.sync.transfers.sent.single;
+    expect(declined.state, TransferState.declined);
+    expect(await again.sync.takeBack(declined), isNull);
+    expect(again.app.sessions.every(again.app.isMine), isTrue);
+    await ana.sync.syncNow();
+    expect(ana.sessions, hasLength(1));
+  });
+
+  test('handing over two parts of a saved session', () async {
+    final (vlad, ana, rui) = await team();
+    final app = vlad.app;
+    final info = await vlad.drive(480);
+    await app.share(info, true);
+    final whole = app.sessions.single;
+    final samples = await app.store.loadSamples(info.id);
+    final laps = LapTimer.replay(info.track!, samples).laps;
+    expect(laps, hasLength(10));
+    // Vlad 1 to 3, Ana 4 to 6, Rui 7 and 8, Vlad 9 and 10.
+    await app.offer(
+      whole,
+      samples,
+      person(vlad, 'ana'),
+      fromUs: laps[3].startUs,
+      toUs: laps[5].endUs,
+    );
+    await app.offer(
+      whole,
+      samples,
+      person(vlad, 'rui'),
+      fromUs: laps[6].startUs,
+      toUs: laps[7].endUs,
+    );
+    // Not twice.
+    await app.offer(
+      whole,
+      samples,
+      person(vlad, 'rui'),
+      fromUs: laps[5].startUs,
+    );
+    expect(vlad.sync.transfers.queued, hasLength(2));
+    await vlad.sync.syncNow();
+    expect(vlad.sync.problem, isNull);
+
+    Future<List<int>> times(Phone p, SessionInfo s) async {
+      final timer = LapTimer.replay(
+        s.track!,
+        await p.app.store.loadSamples(s.id),
+      );
+      expect(s.lapCount, timer.laps.length);
+      return [for (final l in timer.laps) l.durationUs];
+    }
+
+    List<int> were(int from, int to) => [
+      for (final l in laps.sublist(from, to)) l.durationUs,
+    ];
+    await ana.sync.syncNow();
+    final offer = ana.sync.transfers.received.single;
+    expect(offer.info.lapCount, 3);
+    expect(await ana.sync.answer(offer, accept: true), isNull);
+    await ana.sync.syncNow();
+    expect(await times(ana, ana.app.sessions.single), were(3, 6));
+
+    // Rui has not answered: his part is still with Vlad.
+    await vlad.sync.syncNow();
+    expect(vlad.sessions, hasLength(2));
+    expect(vlad.sessions, isNot(contains(info.id)));
+    expect(app.dataFile(info.id).existsSync(), isFalse);
+    expect(await times(vlad, app.sessions.last), were(0, 3));
+    expect(await times(vlad, app.sessions.first), were(6, 10));
+    expect(app.sessions.every((s) => s.shared), isTrue);
+    expect(vlad.sync.transfers.sent.single.to.name, 'rui');
+
+    // What is left can be offered again, but not the part that Rui has.
+    final rest = app.sessions.first;
+    final left = await app.store.loadSamples(rest.id);
+    expect(app.offered(rest, left, null, null)!.to.name, 'rui');
+    expect(app.offered(rest, left, laps[8].startUs, null), isNull);
+    final before = app.sessions.last;
+    await app.offer(
+      before,
+      await app.store.loadSamples(before.id),
+      person(vlad, 'ana'),
+    );
+    await vlad.sync.syncNow();
+
+    await rui.sync.syncNow();
+    await rui.sync.answer(rui.sync.transfers.received.single, accept: true);
+    await rui.sync.syncNow();
+    expect(await times(rui, rui.app.sessions.single), were(6, 8));
+    await vlad.sync.syncNow();
+    expect(vlad.sessions, hasLength(2));
+    expect(await times(vlad, app.sessions.last), were(0, 3));
+    expect(await times(vlad, app.sessions.first), were(8, 10));
+
+    await ana.sync.syncNow();
+    await ana.sync.answer(ana.sync.transfers.received.single, accept: true);
+    await ana.sync.syncNow();
+    expect(await times(ana, ana.app.sessions.last), were(0, 3));
+    await vlad.sync.syncNow();
+    expect(await times(vlad, app.sessions.single), were(8, 10));
+    expect(vlad.sync.transfers.outgoing, isEmpty);
+    // The server has the same.
+    expect((await signedIn('new')).sessions, vlad.sessions);
+  });
+
+  test('taking an offer back, and offering without a connection', () async {
+    final (vlad, ana, _) = await team();
+    final info = await vlad.drive(110);
+    final samples = await vlad.app.store.loadSamples(info.id);
+    final to = person(vlad, 'ana');
+    await vlad.sync.syncNow();
+    final port = http.port;
+    await http.close(force: true);
+    await vlad.app.offer(info, samples, to);
+    await vlad.sync.syncNow();
+    expect(vlad.sync.transfers.queued, hasLength(1));
+    // Offline this is all on the phone.
+    expect(await vlad.sync.takeBack(vlad.sync.transfers.queued.single), isNull);
+    expect(vlad.app.isMine(info), isTrue);
+    await vlad.app.offer(info, samples, to);
+    await startServer(port);
+    await vlad.sync.syncNow();
+    final sent = vlad.sync.transfers.sent.single;
+    await ana.sync.syncNow();
+    final offer = ana.sync.transfers.received.single;
+    expect(await vlad.sync.takeBack(sent), isNull);
+    expect(await ana.sync.answer(offer, accept: true), contains('took'));
+    await ana.sync.syncNow();
+    expect(ana.sync.transfers.received, isEmpty);
+    expect(ana.sessions, isEmpty);
+    expect(vlad.sessions, [info.id]);
+
+    // Too late to take back.
+    await vlad.app.offer(info, samples, to);
+    await vlad.sync.syncNow();
+    await ana.sync.syncNow();
+    await ana.sync.answer(ana.sync.transfers.received.single, accept: true);
+    expect(
+      await vlad.sync.takeBack(vlad.sync.transfers.sent.single),
+      contains('already accepted'),
+    );
+    await vlad.sync.syncNow();
+    expect(vlad.sessions, isEmpty);
+    await ana.sync.syncNow();
+  });
+
+  test('a simulated session can change hands too', () async {
+    final (vlad, ana, _) = await team();
+    final info = await vlad.app.addExampleSession();
+    await vlad.app.offer(
+      info,
+      await vlad.app.store.loadSamples(info.id),
+      person(vlad, 'ana'),
+    );
+    await vlad.sync.syncNow();
+    await ana.sync.syncNow();
+    await ana.sync.answer(ana.sync.transfers.received.single, accept: true);
+    await ana.sync.syncNow();
+    expect(ana.app.sessions.single.simulated, isTrue);
+    await vlad.sync.syncNow();
+    expect(vlad.sessions, isEmpty);
+    // Hers for good, and gone everywhere once she deletes it.
+    access.email = 'ana@example.com';
+    final tablet = await signedIn('tablet');
+    expect(tablet.sessions, ana.sessions);
+    await ana.app.deleteSession(ana.app.sessions.single);
+    await ana.sync.syncNow();
+    await tablet.sync.syncNow();
+    expect(tablet.sessions, isEmpty);
   });
 
   test('sharing reaches the owner\'s other phone', () async {
