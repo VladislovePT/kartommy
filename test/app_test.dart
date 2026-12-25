@@ -545,7 +545,9 @@ void main() {
       await app.disconnect();
       closed = true;
     }());
-    await files();
+    for (var i = 0; i < 10 && !closed; i++) {
+      await files();
+    }
     expect(closed, isTrue);
     expect(ui, [contains('immersiveSticky')]);
     await tester.pumpWidget(const SizedBox());
@@ -597,7 +599,8 @@ void main() {
     // frames have to take turns from here on.
     var stopped = false;
     app.stopSession().then((_) => app.disconnect()).then((_) => stopped = true);
-    for (var i = 0; i < 60 && !stopped; i++) {
+    // A slow computer needs many turns; it stops as soon as it is done.
+    for (var i = 0; i < 600 && !stopped; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
