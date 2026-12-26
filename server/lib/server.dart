@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 
 import 'access.dart';
 import 'archive.dart';
+import 'live.dart';
 import 'transfers.dart';
 
 class _Refusal implements Exception {
@@ -35,9 +36,15 @@ class _Refusal implements Exception {
 ///                                   sender confirms that it was accepted
 ///   PUT    /api/transfers/ID/data   its recording
 ///   POST   /api/transfers/ID/accept, /api/transfers/ID/decline
+///   GET    /api/live                {streams}: who lets others watch right now
+///   POST   /api/live/ID             the phone in the kart sends news of a drive:
+///                                   {info, now, points, ended}
+///   GET    /api/live/ID             news after ?after=REV, which it waits for up
+///                                   to ?wait=SECONDS. ?by= tells viewers apart
 ///
 /// Everything belongs to the person who is logged in, except what others share
-/// under /api/people and what is offered to that person under /api/transfers. A session is shared when it says so itself: "shared".
+/// under /api/people, what is offered to that person under /api/transfers, and
+/// live drives. A session is shared when it says so itself: "shared".
 class KartommyServer {
   KartommyServer(this.guard, this.folder);
 
@@ -51,6 +58,7 @@ class KartommyServer {
   static const maxData = 100 * 1000 * 1000;
 
   final Map<String, Future<Archive>> _archives = {};
+  final _live = LiveStreams();
 
   Future<HttpServer> start(Object address, int port) async {
     final server = await HttpServer.bind(address, port);
@@ -129,6 +137,44 @@ class KartommyServer {
       case (final method, ['api', 'transfers', final id, ...final rest])
           when Archive.validId(id) && rest.length <= 1:
         await _transfer(method, id, rest.firstOrNull, email, archive, request);
+      case ('GET', ['api', 'live']):
+        _json(response, {
+          'streams': [
+            for (final s in _live.all)
+              if (!s.ended && s.info != null)
+                {
+                  'id': s.id,
+                  'name': _name(s.email, await _open(s.email)),
+                  'mine': s.email == email,
+                  'info': s.info,
+                  'now': s.now,
+                  'ageMs': s.age.inMilliseconds,
+                },
+          ],
+        });
+      case ('POST', ['api', 'live', final id]) when Archive.validId(id):
+        final json = await _object(request);
+        final stream = _live.of(email, id);
+        if (stream == null) throw const _Refusal(409, 'In use');
+        stream.add(json);
+        _json(response, {
+          'watching': stream.watching,
+          // After a restart of the server.
+          'needInfo': stream.info == null,
+        });
+      case ('GET', ['api', 'live', final id]) when Archive.validId(id):
+        final stream = _live[id];
+        if (stream == null) throw const _Refusal(404, 'Not live');
+        final ask = request.uri.queryParameters;
+        final wait = (int.tryParse(ask['wait'] ?? '') ?? 0).clamp(0, 60);
+        _json(
+          response,
+          await stream.read(
+            int.tryParse(ask['after'] ?? '') ?? 0,
+            Duration(seconds: wait),
+            '$email ${ask['by'] ?? ''}',
+          ),
+        );
       default:
         throw const _Refusal(404, 'No such address');
     }

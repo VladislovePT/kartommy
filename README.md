@@ -25,6 +25,7 @@ Bluetooth. Made for personal use.
   <img src="docs/screenshots/board_numbers.png" width="230" alt="A live dashboard with your leaderboard position">
   <img src="docs/screenshots/transfer.png" width="230" alt="Handing the laps between two pit stops to the friend who drove them">
   <img src="docs/screenshots/offer.png" width="230" alt="A session offered by a friend, with buttons to accept or decline">
+  <img src="docs/screenshots/watch.png" width="230" alt="Watching a friend's kart live on the satellite photo of Batalha, with speed, delta and laps">
 </p>
 
 Sideways, for a phone on the steering wheel:
@@ -101,6 +102,11 @@ The laps in these pictures are simulated.
   starts a new session for the friend who gets in, without a gap. Or cut a stint out
   of a saved session afterwards, from one pit stop to the next. Your friend accepts or
   declines it in their own app, and until then it stays with you.
+- Watch a friend live, as a first test: turn on "Friends can watch me live" on the
+  Friends tab of the phone in the kart, and the others see the kart on the map, speed,
+  delta and laps, about two seconds later. The phone in the kart needs internet, such
+  as another phone's hotspot. When it drops, driving and recording go on as always,
+  and the live picture catches up by itself.
 - A simulated kart and an example session, to try it all without a RaceBox. You can
   share at most two simulated sessions.
 

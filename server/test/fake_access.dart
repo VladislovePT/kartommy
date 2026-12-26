@@ -212,7 +212,7 @@ class FakeAccess {
       q.response.statusCode = back.statusCode;
       q.response.headers.contentType = back.headers.contentType;
       await q.response.addStream(back);
-    } on SocketException {
+    } on IOException {
       q.response.statusCode = 502;
     } finally {
       client.close();

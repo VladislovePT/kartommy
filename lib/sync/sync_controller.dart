@@ -73,6 +73,12 @@ class SyncController extends ChangeNotifier {
   String? get address => _login?.server.host;
   bool get signedIn => _login != null;
 
+  /// The server of whoever is signed in, over a connection of the caller's own.
+  SyncServer? serverVia(HttpClient client) => switch (_login) {
+    final login? => SyncServer(login, client, tokens: _client),
+    null => null,
+  };
+
   bool _signingIn = false;
   bool get signingIn => _signingIn;
   bool get syncing => _running != null;
