@@ -1,195 +1,196 @@
+<img src="ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png" width="96" alt="KarTommy icon: a cat behind a steering wheel">
+
 # KarTommy
 
 A kart lap timer for iPhone and Android that reads a RaceBox Mini or Mini S over
-Bluetooth. Made for personal use.
+Bluetooth. It shows how you are doing while you drive, and afterwards where on the
+track you won or lost time. Made for personal use.
 
 **[Download the latest version](https://github.com/VladislovePT/kartommy/releases/latest)**
 
-<p>
-  <img src="docs/screenshots/home.png" width="230" alt="Home screen: a glass pane with the track and the RaceBox over Batalha at night, its layout glowing red">
-  <img src="docs/screenshots/live.png" width="230" alt="Live screen: 0.45 seconds ahead of the best lap, predicted lap 46.4">
-  <img src="docs/screenshots/compare_time.png" width="230" alt="Two laps compared on the satellite photo of Batalha, coloured by time lost">
-  <img src="docs/screenshots/compare_corner.png" width="230" alt="Zoomed in on corner T6, with the reasons it cost 0.74 seconds">
-  <img src="docs/screenshots/compare_lights.png" width="230" alt="The same laps as lights on black">
-  <img src="docs/screenshots/compare_lens.png" width="230" alt="The magnifying lens on corner T6, with both karts">
-  <img src="docs/screenshots/all_laps.png" width="230" alt="Six laps together, with a chart of where each one lost time">
-  <img src="docs/screenshots/all_laps_lights.png" width="230" alt="Six laps together as lights, glowing where they differ most">
-  <img src="docs/screenshots/compare_friend.png" width="230" alt="Your lap against a friend's on the satellite photo of Batalha">
-  <img src="docs/screenshots/connect.png" width="230" alt="Three RaceBoxes nearby with signal bars, the last used one first with a helmet">
-  <img src="docs/screenshots/settings.png" width="230" alt="Settings: live timing with its screen rotation, and the pages Visual and About">
-  <img src="docs/screenshots/visual.png" width="230" alt="Visual settings for line width, opacity and triangle size, with a preview">
-  <img src="docs/screenshots/about.png" width="230" alt="About page with the version and a button that checks for updates">
-  <img src="docs/screenshots/track_page.png" width="230" alt="Track page of Euroindy Batalha with its layout and numbered corners">
-  <img src="docs/screenshots/track_leiria.png" width="230" alt="Track page of Kartódromo de Leiria with its layout and thirteen numbered corners">
-  <img src="docs/screenshots/leaderboard.png" width="230" alt="The leaderboard of the track, with your row marked">
-  <img src="docs/screenshots/board_numbers.png" width="230" alt="A live dashboard with your leaderboard position">
-  <img src="docs/screenshots/transfer.png" width="230" alt="Handing the laps between two pit stops to the friend who drove them">
-  <img src="docs/screenshots/offer.png" width="230" alt="A session offered by a friend, with buttons to accept or decline">
-</p>
+<img src="docs/screenshots/live_wide.png" width="720" alt="Live timing in landscape: 0.45 seconds ahead of the best lap, predicted lap 46.4, with the track close by">
 
-Sideways, for a phone on the steering wheel:
+## Contents
 
-<img src="docs/screenshots/live_wide.png" width="560" alt="Live screen in landscape">
+1. [Install it](#install-it)
+2. [Get ready to drive](#get-ready-to-drive)
+3. [Live timing](#live-timing)
+4. [Compare your laps](#compare-your-laps)
+5. [Tracks and karts](#tracks-and-karts)
+6. [Euroindy's leaderboard](#euroindys-leaderboard)
+7. [Friends and sync](#friends-and-sync)
+8. [Settings and updates](#settings-and-updates)
+9. [What comes next](#what-comes-next)
+10. [For developers](#for-developers)
 
-Plain dashboards without a map, two of them bright for the sun:
-
-<p>
-  <img src="docs/screenshots/plain_white.png" width="410" alt="Black figures on white: 0.45 seconds ahead, with a list of lap times">
-  <img src="docs/screenshots/plain_colour.png" width="410" alt="The whole screen in orange while 0.11 seconds behind">
-  <img src="docs/screenshots/plain_numbers.png" width="410" alt="Large figures on black">
-  <img src="docs/screenshots/plain_lights.png" width="410" alt="A row of lights that fills from the middle, and sector times">
-</p>
-
-With the ghost kart, 300 ms in front:
-
-<img src="docs/screenshots/ghost_batalha_wide.png" width="560" alt="Live screen with the track close by, turning with the kart, and the best lap driving ahead as a purple ghost">
-
-The laps in these pictures are simulated.
-
-## What it does now
-
-- Finds the RaceBox, connects, and reconnects by itself when the link drops. The one
-  you used last is first in the list, with a helmet.
-- Tracks with a start/finish line and any number of sector lines, placed on a
-  map, at the kart's position, or on a drive you already recorded.
-- Live screen, upright or sideways, with a large delta and predicted lap time, against the best lap of
-  the session or the best ever at that track, plus lap times and speed. Beside
-  them the track close by, turning with you.
-- Live timing starts in landscape, or in portrait if you choose that in the settings.
-  The rotate button at the top right turns it while you drive.
-- Ghost kart, switched on with a button on the live screen: your best lap driving
-  in front. Its head start is 300 ms and can be changed in the settings.
-- Four plain dashboards without a map, chosen at the top right of the live screen:
-  big numbers, dash lights with sectors, white for daytime, and full colour, which
-  turns the whole screen green when ahead and orange when behind.
-- Best laps per track and kart: choose the kart, such as 270 or 390 cc, before you
-  start, or set it on a saved session. The best lap ever, the ghost and the list of
-  sessions keep every kart apart.
-- Tracks page: every track with your sessions there, by kart.
-- Euroindy's own live timing (from Racefacer), opened from the track page. It looks
-  for you by your best lap, by a name you confirmed, or by your name on the server.
-  Drivers stay on the board after they finish. "Leaderboard position" in the
-  dashboard menu shows your place, the driver in front and the gap while you
-  drive.
-- Saves every session on the phone, with lap table and driven line.
-- Included tracks with details, layout and satellite view: Euroindy Batalha,
-  Kartódromo de Leiria, Kartódromo de Alcanede and Funpark Fátima, in both
-  directions where the track allows it.
-- Lap comparison on the satellite photo: time lost, speed and driven lines, plus
-  a list of the corners that cost time and what was different there.
-- Three styles for comparing laps, chosen at the top right: satellite photo,
-  street map, or lights on black. The lights have a magnifier button: the lens
-  follows the kart or enlarges a corner. Drag it away, or pinch it to resize.
-- Replay of both laps at once, from a quarter to double speed. Triangles show
-  the direction each kart is moving, with the gap in seconds and metres. Tap a
-  corner to replay only that corner.
-- All laps of a session on the map at once, with every kart replaying together,
-  and the corners you drive least consistently. Choose which laps count.
-- Updates from within the app (Android): Settings > About > Check for updates looks
-  at the releases here, downloads a newer one and lets Android ask to install it.
-  The app also looks by itself each time it is opened, and asks if you want it.
-- Visual settings for the look of the map: width and opacity of the track line and the
-  lap lines, and the size of the kart triangles and the magnifier.
-- Sync with your own server, if you want one: see [`server`](server/README.md).
-  The Sync button on the first page signs in with Google. It uses Vlad's server unless
-  you type another address in the settings.
-  Everything is saved on the phone first and works without a connection.
-- Share sessions with friends on the same server. Everyone has a profile with
-  their tracks and the sessions they share. Download one to look at it, or to put
-  your lap against theirs. Sessions stay private until you share them.
-- Share a RaceBox and phone in an endurance race: "Change driver" in live timing
-  starts a new session for the friend who gets in, without a gap. Or cut a stint out
-  of a saved session afterwards, from one pit stop to the next. Your friend accepts or
-  declines it in their own app, and until then it stays with you.
-- A simulated kart and an example session, to try it all without a RaceBox. You can
-  share at most two simulated sessions.
-
-Next: ideal lap and export, phone-free recording on the Mini S, then video and
-heart rate.
+The laps, drivers and friends in the pictures are made up.
 
 ## Install it
 
 **Android:** open the `.apk` file from the
 [latest release](https://github.com/VladislovePT/kartommy/releases/latest) on the
 phone and allow the install. New versions install over the old one and keep your
-sessions. From 1.20.0 on, get them in the app under Settings > About.
+sessions. From 1.20.0 on, you get them [in the app](#settings-and-updates).
 
-**iPhone:** there is no file to download, so build it from a Mac as below.
+**iPhone:** there is no file to download, so
+[build it from a Mac](docs/development.md#build-it).
 
-## Build it
+## Get ready to drive
 
-Install [Flutter](https://docs.flutter.dev/get-started/install), then:
+Choose a track and your kart, connect the RaceBox, and start.
 
-    flutter pub get
-    flutter test
-    flutter run --release
+| 1. Start here | 2. Connect the RaceBox |
+| :---: | :---: |
+| <img src="docs/screenshots/home.png" width="260" alt="Home screen: the layout of Batalha glowing red at night, with buttons to choose a track and connect a RaceBox"> | <img src="docs/screenshots/connect.png" width="260" alt="Three RaceBoxes nearby with signal bars, the last used one first with a helmet"> |
+| The Drive tab, where you choose the track and the RaceBox. | The one you used last comes first, with a helmet. The bars show the signal. |
 
-**iPhone:** needs a Mac with Xcode. Open `ios/Runner.xcworkspace` once, and under
-Runner > Signing & Capabilities choose your Apple ID as the team. With a free
-Apple account the app stops opening after 7 days; run the last command again.
+- **The connection** comes back by itself when the link drops.
+- **No RaceBox with you?** Try the simulated kart or open the example session.
+- **At the track,** keep the app open while you drive. The screen stays on by itself.
+  Android can cut the connection when you switch to another app.
+- **Every session is saved on the phone,** with its lap table and driven line.
 
-**Android:** turn on USB debugging and run the last command, or build a file to
-share with `flutter build apk --release`. An app you build yourself is signed with
-a different key than the release, so Android asks you to remove one before
-installing the other. That deletes its sessions.
+## Live timing
 
-## Publish a version
+The large number is your delta: how far you are ahead of your best lap (green) or
+behind it (red) at this point of the track. Next to it are the current lap, the lap time
+you are heading for, and the best lap. You choose whether that is the best of this
+session or your best ever at this track with this kart.
 
-1. Raise `version` in `pubspec.yaml` and merge it to `main`.
-2. On GitHub, open
-   [Actions > Release](https://github.com/VladislovePT/kartommy/actions/workflows/release.yml)
-   and press "Run workflow". It tests, builds, signs and publishes in about ten
-   minutes. Without notes it lists the pull requests since the last version.
+Live timing starts in landscape, for a phone on the steering wheel. You can choose
+portrait in the settings, or turn it with the rotate button while you drive.
 
-It needs two repository secrets (Settings > Secrets and variables > Actions):
-`KARTOMMY_KEY`, the signing key as Base64, and `KARTOMMY_KEY_PASSWORD`. Never commit
-the key. The `app-release.apk` that the "Android app" workflow leaves behind is not
-signed with it, so do not publish that one.
+### With the track
 
-## At the track
+| In portrait | With the ghost kart |
+| :---: | :---: |
+| <img src="docs/screenshots/live.png" width="230" alt="Live timing in portrait: 0.45 seconds ahead, with the track below"> | <img src="docs/screenshots/ghost_batalha_wide.png" width="520" alt="Live timing with a purple ghost kart just ahead of the white one in a corner"> |
+| The track close by turns with you. | The purple kart is your best lap, driving in front of you. |
 
-Keep the app open while you drive. The screen stays on by itself. Android can cut
-the connection when you switch to another app.
+The ghost button switches the ghost on and off. It starts each lap 300 ms before you,
+which you can change in the settings.
 
-## How it is built
+### Without the track
 
-| Folder | What is in it |
-| --- | --- |
-| `lib/core` | RaceBox protocol, timing, tracks, simulator. No Flutter or phone code. |
-| `lib/device` | Bluetooth connection and the simulated kart |
-| `lib/data` | Files on the phone |
-| `lib/sync` | Signing in to your own server and syncing with it |
-| `lib/update` | Finding and downloading new versions |
-| `lib/ui` | Screens |
-| `shaders` | The glass: it blurs what is behind it and bends it at the edges |
-| `server` | The sync server, for Docker |
+Four plain dashboards that are quicker to read. Choose one with the button at the top
+right, or double tap the screen for the next one.
 
-- Sessions store the RaceBox messages unchanged. Laps are worked out from them
-  each time, so moving a line re-times old sessions.
-- A crossing between two readings (25 per second) is interpolated. Laps where
-  the GPS dropped out at a line are marked ≈ and never count as best.
-- Protocol: [RaceBox documentation](https://www.racebox.pro/products/mini-micro-protocol-documentation?k=67c166d0bda80de96505efba),
-  revision 9. Its example message is a test.
-- Map pictures come from Esri and OpenStreetMap, whose terms fit light personal
-  use only. Check them before giving the app to more people.
-- Lap comparison (`lib/core/analysis.dart`) matches two laps by position, so the
-  delta is between the same places on the track. Differences below 1.5 m sideways
-  or 5 m in slowing down are left out, because GPS cannot show them reliably.
-- Consistency (`lib/core/consistency.dart`) is the standard deviation of the time
-  through each corner. Laps more than 7% off the best start switched off.
-- The live ghost fills in the movement between two GPS readings from speed and
-  turning (`lib/core/motion.dart`), so it runs smoothly but is an estimate.
-- The glass (`lib/ui/glass.dart`) is a plain see-through pane. "Full glass effect" in
-  the visual settings also blurs and bends what is behind it, with Flutter's Impeller
-  renderer. That is off at first, because it made phones stutter.
-- The app offers the latest release whose tag, such as `v1.20.0`, is above its own
-  version. Android refuses an update that is signed with another key, so always
-  publish with the workflow below.
-- Racefacer has no published interface. `lib/leaderboard/racefacer.dart` reads what
-  its web page reads, so it can stop working when they change that.
-- To add a track, add a `Venue` to `lib/core/venues.dart`: outline, corners,
-  timing lines and where the facts come from.
-- The pictures above come from the tests: `flutter test --update-goldens
-  --dart-define=SCREENSHOTS=true` writes them to `test/shots`. Add
-  `--enable-impeller` (needs Vulkan) for the real glass. The satellite photo
-  needs a folder of saved map pictures, passed as `--dart-define=TILES=folder`.
+| Big numbers | Dash lights |
+| :---: | :---: |
+| <img src="docs/screenshots/plain_numbers.png" width="380" alt="Large green and white figures on black"> | <img src="docs/screenshots/plain_lights.png" width="380" alt="A row of lights that fills from the middle, with three sector times below"> |
+| Only the times, as large as they fit. | The lights fill from the middle as the gap grows. Below them are your sector times. |
+| **White** | **Full colour** |
+| <img src="docs/screenshots/plain_white.png" width="380" alt="Black figures on white, with a list of lap times"> | <img src="docs/screenshots/plain_colour.png" width="380" alt="The whole screen in orange while 0.11 seconds behind"> |
+| For bright sun. | The whole screen turns green when you are ahead and orange when you are behind. |
+
+## Compare your laps
+
+After the session, put laps next to each other to see where the time went.
+
+### Two laps
+
+Pick any two laps of a session. The track is coloured by where the first one loses time
+(red and orange) or gains it (green), and the chart shows how the gap grows over the
+lap. You can also colour it by speed, or look only at the driven lines.
+
+| On the satellite photo | One corner | As lights | With the magnifier |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/compare_time.png" width="190" alt="Two laps on the satellite photo of Batalha, coloured by time lost"> | <img src="docs/screenshots/compare_corner.png" width="190" alt="The map zoomed in on corner T6, with both driven lines"> | <img src="docs/screenshots/compare_lights.png" width="190" alt="The same two laps as glowing lines on black"> | <img src="docs/screenshots/compare_lens.png" width="190" alt="A round lens over corner T6 with both karts, and the reasons it cost 0.740 seconds"> |
+| The whole lap, with most time lost in T6. | Tap a corner to replay only that part. Both karts enter it together. | The same laps without the photo. The glow marks where time was won or lost. | T6 up close, and why it cost 0.740 s: slower in the corner, a wider line, slower on the way out. |
+
+- **Replay** drives both laps at once, from a quarter to double speed. The triangles
+  show where each kart is heading, with the gap in seconds and metres.
+- **The corner list** names the corners that cost time and what was different there.
+- **The style button** at the top right switches between satellite photo, street map
+  and lights on black.
+- **The magnifier,** in the lights style, follows the kart or enlarges a corner. Drag it
+  away, or pinch it to resize.
+
+### All laps of a session
+
+This shows how consistent you are: which corners you drive differently every lap. All
+karts replay together, and you choose which laps count.
+
+| On the satellite photo | As lights |
+| :---: | :---: |
+| <img src="docs/screenshots/all_laps.png" width="230" alt="Six laps together on the satellite photo, with a chart of where each one lost time"> | <img src="docs/screenshots/all_laps_lights.png" width="230" alt="Six laps together as lights, glowing yellow where they differ most"> |
+| Each line in the chart is a lap. Where they spread apart, your laps differ. | The yellow glow marks the corners you drive least consistently. |
+
+## Tracks and karts
+
+These tracks are included, with details, layout, numbered corners and satellite view:
+
+| Track | Karts | Directions |
+| --- | --- | --- |
+| Euroindy Batalha | 270 and 390 cc | Both |
+| Kartódromo de Leiria | 270 cc | One |
+| Kartódromo de Alcanede | 160 and 270 cc | Both |
+| Funpark Fátima | 270 cc | Both |
+
+| Euroindy Batalha | Kartódromo de Leiria |
+| :---: | :---: |
+| <img src="docs/screenshots/track_page.png" width="230" alt="Track page of Euroindy Batalha with its layout, numbered corners and a choice of direction"> | <img src="docs/screenshots/track_leiria.png" width="230" alt="Track page of Kartódromo de Leiria with its layout and thirteen numbered corners"> |
+| Green is the start line, yellow are the sector lines. Choose the direction above "Use this track". | Further down, every track page lists your own sessions there, by kart. |
+
+- **Your own tracks:** place a start/finish line and any number of sector lines on a
+  map, at the kart's position, or on a drive you already recorded.
+- **Karts are kept apart:** choose the kart before you start, or set it on a saved
+  session. The best lap ever, the ghost and the list of sessions are for that kart only.
+
+## Euroindy's leaderboard
+
+At Batalha the app can also show Euroindy's own live timing (from Racefacer). Open it
+from the track page with "Sync with live timing".
+
+| The leaderboard | Your position while you drive |
+| :---: | :---: |
+| <img src="docs/screenshots/leaderboard.png" width="230" alt="The leaderboard of a heat, with your row in purple"> | <img src="docs/screenshots/board_numbers.png" width="230" alt="The big numbers dashboard with third place of four and the gap to the driver in front at the top"> |
+| Your row is purple. Drivers stay on the board after they finish. | At the top: your place, the driver in front, and the gap. |
+
+- **Finding you:** the app looks for your best lap, a name you confirmed, or your name
+  on the server.
+- **Your position** appears in every dashboard once you turn on "Leaderboard position"
+  in the dashboard menu.
+
+## Friends and sync
+
+All of this is optional, and everything is saved on the phone first and works without a
+connection. The Sync button on the first page signs in with Google. It uses Vlad's
+server unless you type another address in the settings. To run your own, see
+[`server`](server/README.md).
+
+| Against a friend's lap | Hand over a stint | Accept your laps |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/compare_friend.png" width="230" alt="Your lap against Ana's on the satellite photo of Batalha"> | <img src="docs/screenshots/transfer.png" width="230" alt="Choosing the friend who drove and the part between two pit stops"> | <img src="docs/screenshots/offer.png" width="230" alt="A session recorded by Ana, with buttons to accept or decline"> |
+| Your lap and Ana's, compared like two of your own. | Ana drove laps on your phone, so you offer that part to them. | What your friend sees: laps that someone else recorded for them. |
+
+- **Sharing:** everyone has a profile with their tracks and the sessions they share.
+  Download one to look at it, or to put your lap against theirs. Sessions stay private
+  until you share them. You can share at most two simulated sessions.
+- **Endurance races:** when you share a RaceBox and phone, "Change driver" in live
+  timing starts a new session for the friend who gets in, without a gap. Or cut a stint
+  out of a saved session afterwards, from one pit stop to the next. Your friend accepts
+  or declines it in their own app, and until then it stays with you.
+
+## Settings and updates
+
+| Settings | Visual | About |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/settings.png" width="230" alt="Settings for live timing, and the pages Visual and About"> | <img src="docs/screenshots/visual.png" width="230" alt="Sliders for line width, opacity, triangle size and magnifier, with a preview on the map"> | <img src="docs/screenshots/about.png" width="230" alt="About page with the version and a button that checks for updates"> |
+| How live timing starts, which best lap it compares with, and the ghost's head start. | How the map looks: track and lap lines, kart triangles and the magnifier. The map above shows each change. | Your version, and the button that looks for a newer one. |
+
+**Updates (Android):** the app looks for a new version each time you open it, and asks if
+you want it. You can also look yourself under Settings > About > Check for updates. It
+downloads the version from the releases here, and Android asks to install it.
+
+## What comes next
+
+Ideal lap and export, phone-free recording on the Mini S, then video and heart rate.
+
+## For developers
+
+[Working on KarTommy](docs/development.md) explains how to
+[build the app](docs/development.md#build-it),
+[publish a version](docs/development.md#publish-a-version) and
+[find your way in the code](docs/development.md#how-it-is-built).
+The sync server has [its own page](server/README.md).
