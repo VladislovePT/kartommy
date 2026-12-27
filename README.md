@@ -19,7 +19,7 @@ track you won or lost time. Made for personal use.
 5. [Tracks and karts](#tracks-and-karts)
 6. [Euroindy's leaderboard](#euroindys-leaderboard)
 7. [Friends and sync](#friends-and-sync)
-8. [Competition](#competition)
+8. [Sport](#sport)
 9. [Settings and updates](#settings-and-updates)
 10. [What comes next](#what-comes-next)
 11. [For developers](#for-developers)
@@ -279,7 +279,7 @@ server unless you type another address in the settings. To run your own, see
   out of a saved session afterwards, from one pit stop to the next. Your friend accepts
   or declines it in their own app, and until then it stays with you.
 
-## Competition
+## Sport
 
 Set up a team for a race. While one of you drives, the others watch live, against the
 best lap of the team. Everyone signs in to the same server, and only the team sees the

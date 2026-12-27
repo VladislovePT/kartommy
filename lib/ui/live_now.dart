@@ -22,7 +22,7 @@ class LiveNow extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Those of an event are in the Competition tab.
+          // Those of an event are in the Sport tab.
           for (final d in drives)
             if (d.event == null) ...[
               _tile(context, d),
