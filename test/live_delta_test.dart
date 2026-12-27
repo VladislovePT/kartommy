@@ -76,6 +76,38 @@ void main() {
     expect(checked, 4);
   });
 
+  test('the parts of a lap add up to what the whole lap lost', () {
+    final timer = LapTimer(track);
+    final live = LiveDelta(timer);
+    var checked = 0;
+    for (final s in drive(4)) {
+      final reference = live.reference;
+      final lap = timer.add(s);
+      live.add(s, lap);
+      if (live.reference == null) {
+        expect(live.partLosses, isEmpty);
+        expect(live.referenceSpeed, isNull);
+        continue;
+      }
+      // As many as the lap to beat had finished at this place.
+      final at = live.referenceTime!, whole = live.reference!.time.last;
+      final done = (at / whole * LiveDelta.parts).floor();
+      expect(live.partLosses, hasLength(min(done, LiveDelta.parts - 1)));
+      // The same driver at the same place, even in the mistakes.
+      expect(live.referenceSpeed, closeTo(s.speed, 7));
+      if (lap == null || reference == null) continue;
+      final losses = live.lastPartLosses;
+      expect(losses, hasLength(LiveDelta.parts));
+      expect(losses, everyElement(isNotNull));
+      expect(
+        losses.fold(0.0, (sum, loss) => sum + loss!),
+        closeTo((lap.durationUs - reference.lap.durationUs) / 1e6, 1e-6),
+      );
+      checked++;
+    }
+    expect(checked, 3);
+  });
+
   test('the ghost drives the best lap with a head start', () {
     final timer = LapTimer(track);
     final live = LiveDelta(timer);

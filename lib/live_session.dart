@@ -1,4 +1,7 @@
+import 'dart:math';
+
 import 'data/store.dart';
+import 'core/grip.dart';
 import 'core/live_delta.dart';
 import 'core/lap_timer.dart';
 import 'core/sample.dart';
@@ -22,6 +25,11 @@ class LiveSession {
   final LapTimer? timer;
   LiveDelta? delta;
 
+  final grip = Grip();
+
+  /// The highest speed so far, in metres per second.
+  double topSpeed = 0;
+
   /// Done when the best earlier lap has been looked for.
   Future<void> prepared = Future.value();
 
@@ -29,6 +37,8 @@ class LiveSession {
   Lap? add(Sample sample) {
     final lap = timer?.add(sample);
     delta?.add(sample, lap);
+    grip.add(sample);
+    if (sample.usable) topSpeed = max(topSpeed, sample.speed);
     return lap;
   }
 }

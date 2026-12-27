@@ -66,6 +66,8 @@ Press it before publishing an app that needs something new from the server. See 
   or 5 m in slowing down are left out, because GPS cannot show them reliably.
 - Consistency (`lib/core/consistency.dart`) is the standard deviation of the time
   through each corner. Laps more than 7% off the best start switched off.
+- The grip circle (`lib/core/grip.dart`) works out g from speed and direction, not from
+  the sensors, so that the way the RaceBox is mounted does not matter.
 - The live ghost fills in the movement between two GPS readings from speed and
   turning (`lib/core/motion.dart`), so it runs smoothly but is an estimate.
 - The glass (`lib/ui/glass.dart`) is a plain see-through pane. "Full glass effect" in

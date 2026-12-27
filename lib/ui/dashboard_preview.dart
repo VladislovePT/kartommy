@@ -141,6 +141,7 @@ class DashboardPreview extends StatelessWidget {
                                       ahead: delta == null ? null : delta < 0,
                                       onEnd: _nothing,
                                       onTurn: _nothing,
+                                      still: drive.readings,
                                     ),
                             ),
                           ),

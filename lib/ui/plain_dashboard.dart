@@ -6,10 +6,15 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../core/lap_timer.dart';
 import '../core/live_style.dart';
+import '../core/sample.dart';
 import '../live_session.dart';
+import 'arcade_road.dart';
 import 'board_strip.dart';
+import 'dashboard_art.dart';
 import 'driver_picker.dart';
+import 'segment_digits.dart';
 import 'theme.dart';
+import 'tommy_face.dart';
 
 /// The state of the recording in a few words.
 typedef LiveStatus = ({String text, LiveLevel level});
@@ -36,6 +41,13 @@ extension LiveStyleLabel on LiveStyle {
     LiveStyle.lights => 'Dash lights',
     LiveStyle.white => 'White, for daytime',
     LiveStyle.colour => 'Full colour, for daytime',
+    LiveStyle.dial => 'Two needles',
+    LiveStyle.painted => 'Painted track',
+    LiveStyle.arcade => 'Arcade road',
+    LiveStyle.tower => 'Timing tower',
+    LiveStyle.grip => 'Grip circle',
+    LiveStyle.tommy => 'Tommy the cat',
+    LiveStyle.lcd => 'Retro LCD, for daytime',
   };
 
   IconData get icon => switch (this) {
@@ -44,11 +56,20 @@ extension LiveStyleLabel on LiveStyle {
     LiveStyle.lights => Icons.linear_scale,
     LiveStyle.white => Icons.wb_sunny_outlined,
     LiveStyle.colour => Icons.contrast,
+    LiveStyle.dial => Icons.speed,
+    LiveStyle.painted => Icons.format_paint_outlined,
+    LiveStyle.arcade => Icons.sports_esports_outlined,
+    LiveStyle.tower => Icons.format_list_numbered,
+    LiveStyle.grip => Icons.track_changes,
+    LiveStyle.tommy => Icons.pets,
+    LiveStyle.lcd => Icons.calculate_outlined,
   };
 
   /// For the phone's own icons, where they show on the dashboard.
   SystemUiOverlayStyle get bars => switch (this) {
-    LiveStyle.white || LiveStyle.colour => SystemUiOverlayStyle.dark,
+    LiveStyle.white ||
+    LiveStyle.colour ||
+    LiveStyle.lcd => SystemUiOverlayStyle.dark,
     _ => SystemUiOverlayStyle.light,
   };
 }
@@ -240,6 +261,22 @@ class _Palette {
     outline: _ink,
   );
 
+  static const _segments = Color(0xFF161D12);
+  static const lcd = _Palette(
+    background: Color(0xFFB7C3A1),
+    text: _segments,
+    muted: Color(0xFF38422F),
+    ahead: _segments,
+    behind: _segments,
+    best: _segments,
+    waiting: _segments,
+    empty: Color(0x1F161D12),
+    button: Color(0xFFB7C3A1),
+    end: _segments,
+    endText: Color(0xFFD5DFC2),
+    outline: _segments,
+  );
+
   /// Black on one bright colour, which itself says ahead or behind.
   static _Palette on(Color background) => _Palette(
     background: background,
@@ -257,7 +294,8 @@ class _Palette {
   );
 }
 
-/// Live timing without a map or glass, which keeps the drawing work low.
+/// Live timing without satellite photos or glass, which keeps the drawing work
+/// low.
 class PlainDashboard extends StatelessWidget {
   const PlainDashboard({
     super.key,
@@ -269,6 +307,7 @@ class PlainDashboard extends StatelessWidget {
     required this.ahead,
     required this.onEnd,
     required this.onTurn,
+    this.still,
   });
 
   final AppController app;
@@ -283,10 +322,14 @@ class PlainDashboard extends StatelessWidget {
   final bool? ahead;
   final VoidCallback onEnd, onTurn;
 
+  /// For a picture that does not move, see [ArcadeRoad.still].
+  final List<Sample>? still;
+
   LapTimer? get _timer => session.timer;
 
   _Palette get _look => switch (style) {
     LiveStyle.white => _Palette.white,
+    LiveStyle.lcd => _Palette.lcd,
     LiveStyle.colour => _Palette.on(switch (ahead) {
       true => const Color(0xFF2EE56F),
       false => const Color(0xFFFF8A5C),
@@ -313,7 +356,11 @@ class PlainDashboard extends StatelessWidget {
             return switch (style) {
               LiveStyle.lights => upright ? _lightsUpright() : _lightsWide(),
               LiveStyle.white => upright ? _whiteUpright() : _whiteWide(),
-              _ => upright ? _numbersUpright() : _numbersWide(),
+              LiveStyle.lcd => upright ? _lcdUpright() : _lcdWide(),
+              LiveStyle.numbers ||
+              LiveStyle.colour ||
+              LiveStyle.map => upright ? _numbersUpright() : _numbersWide(),
+              _ => upright ? _artUpright() : _artWide(),
             };
           },
         ),
@@ -436,6 +483,125 @@ class PlainDashboard extends StatelessWidget {
     ],
   );
 
+  Widget _lcdWide() => Column(
+    children: [
+      _header(),
+      Expanded(flex: 2, child: _stairs()),
+      const SizedBox(height: 10),
+      Expanded(
+        flex: 6,
+        child: Row(
+          children: [
+            Expanded(flex: 7, child: _main()),
+            const SizedBox(width: 24),
+            Expanded(
+              flex: 5,
+              child: Column(
+                children: [
+                  Expanded(child: _lap()),
+                  const SizedBox(height: 6),
+                  Expanded(child: _predicted()),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      _footer(),
+    ],
+  );
+
+  Widget _lcdUpright() => Column(
+    children: [
+      _header(),
+      const SizedBox(height: 6),
+      Expanded(flex: 4, child: _stairs()),
+      const SizedBox(height: 14),
+      Expanded(flex: 5, child: _main()),
+      const SizedBox(height: 14),
+      Expanded(flex: 4, child: _lap()),
+      const SizedBox(height: 14),
+      Expanded(flex: 4, child: _predicted()),
+      const SizedBox(height: 14),
+      Expanded(flex: 3, child: _pair(_best(), _last())),
+      const SizedBox(height: 14),
+      _buttons(),
+    ],
+  );
+
+  Widget _stairs() => SpeedStairs(
+    kmh: app.latest.value?.speedKmh ?? 0,
+    top: speedScale(session.topSpeed),
+    color: _look.text,
+  );
+
+  /// The picture beside the figures.
+  Widget _artWide() => Column(
+    children: [
+      _header(),
+      const SizedBox(height: 4),
+      Expanded(
+        child: Row(
+          children: [
+            Expanded(flex: 6, child: _art()),
+            const SizedBox(width: 24),
+            Expanded(
+              flex: 5,
+              child: Column(
+                children: [
+                  Expanded(flex: 4, child: _main()),
+                  const SizedBox(height: 8),
+                  Expanded(flex: 3, child: _pair(_lap(), _predicted())),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      _footer(),
+    ],
+  );
+
+  Widget _artUpright() => Column(
+    children: [
+      _header(),
+      const SizedBox(height: 8),
+      Expanded(flex: 9, child: _art()),
+      const SizedBox(height: 14),
+      Expanded(flex: 4, child: _main()),
+      const SizedBox(height: 14),
+      Expanded(flex: 3, child: _pair(_lap(), _predicted())),
+      const SizedBox(height: 14),
+      _buttons(),
+    ],
+  );
+
+  Widget _art() {
+    final delta = session.delta;
+    return switch (style) {
+      LiveStyle.dial => SpeedDial(session, app.latest.value),
+      LiveStyle.painted => PaintedTrack(session, app.latest.value),
+      LiveStyle.arcade => ArcadeRoad(app, session, still: still),
+      LiveStyle.grip => GripCircle(session.grip),
+      LiveStyle.tower => TimingTower(
+        session,
+        predictedUs: _predictedUs,
+        against: delta != null && (delta.againstTeam || delta.againstEarlier)
+            ? TargetMenu.against(app, delta)
+            : null,
+      ),
+      LiveStyle.tommy => TommyFace(
+        session,
+        delta: delta?.reference == null ? null : this.delta,
+        timeUs: app.latest.value?.timeUs ?? 0,
+        awake: status.level == LiveLevel.good,
+      ),
+      _ => const SizedBox.shrink(),
+    };
+  }
+
   Widget _header() {
     final venue = app.liveBoard
         ? AppController.boardVenue(session.info.track)
@@ -508,7 +674,7 @@ class PlainDashboard extends StatelessWidget {
                 ),
         ),
         // A problem needs the room, and the speed is often out of date then.
-        if (status.level != LiveLevel.problem)
+        if (status.level != LiveLevel.problem && style != LiveStyle.dial)
           Text(
             '${(app.latest.value?.speedKmh ?? 0).round()} km/h',
             style: Kt.time(23, color: look.text),
@@ -597,16 +763,15 @@ class PlainDashboard extends StatelessWidget {
     ],
   );
 
-  static Widget _digits(
+  Widget _digits(
     String value,
     Color color, {
     Alignment alignment = Alignment.centerLeft,
   }) => FittedBox(
     alignment: alignment,
-    child: Text(
-      value,
-      style: Kt.time(100, color: color).copyWith(height: 0.86),
-    ),
+    child: style == LiveStyle.lcd
+        ? SegmentDigits(value, color: color)
+        : Text(value, style: Kt.time(100, color: color).copyWith(height: 0.86)),
   );
 
   Widget _rows() {

@@ -1,6 +1,20 @@
-/// The dashboards of live timing: the track close up, or one of the plain ones
-/// without a map. White and colour are bright, for use in the sun.
-enum LiveStyle { map, numbers, lights, white, colour }
+/// The dashboards of live timing: the track close up, the plain ones with only
+/// figures, and those with a picture beside them. White, colour and lcd are
+/// bright, for use in the sun.
+enum LiveStyle {
+  map,
+  numbers,
+  lights,
+  white,
+  colour,
+  dial,
+  painted,
+  arcade,
+  tower,
+  grip,
+  tommy,
+  lcd,
+}
 
 /// The dashboards that the user picked for live timing, in their order. There is
 /// always at least one, and each is in it once.

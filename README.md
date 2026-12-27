@@ -93,7 +93,7 @@ which you can change in the settings.
 
 ### Without the track
 
-Four plain dashboards that are quicker to read. Choose one with the button at the top
+Plain dashboards that are quicker to read. Choose one with the button at the top
 right, or double tap the screen for the next one. Both only offer
 [the ones you picked](#settings-and-updates) under Settings > Dashboards, in your order.
 
@@ -121,6 +121,57 @@ right, or double tap the screen for the next one. Both only offer
       <img src="docs/screenshots/plain_colour.png" width="380" alt="The whole screen in orange while 0.11 seconds behind"><br>
       The whole screen turns green when you are ahead and orange when you are behind.
     </td>
+  </tr>
+</table>
+
+### With a picture
+
+Seven more wait in the gallery. Add them under Settings > Dashboards > Add dashboard.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>Two needles</b><br>
+      <img src="docs/screenshots/dash_dial.png" width="380" alt="A speedometer with a white needle at 40 and a purple one at 43 km/h"><br>
+      The purple needle is the speed of your best lap at this place.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>Painted track</b><br>
+      <img src="docs/screenshots/dash_painted.png" width="380" alt="The whole track with green, red and grey parts, and the kart as a white dot"><br>
+      Green where this lap gained time, red where it lost. The faint part is the lap before.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>Arcade road</b><br>
+      <img src="docs/screenshots/dash_arcade.png" width="380" alt="A kart from behind on a neon road at sunset, with a purple ghost kart in front and a mirror"><br>
+      The real track with the line of your best lap, red where it braked. The ghost kart is in front, or in the mirror.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>Timing tower</b><br>
+      <img src="docs/screenshots/dash_tower.png" width="380" alt="The laps of the session in order, with the running lap third"><br>
+      Your laps in order. The running one moves to where it would end up.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>Grip circle</b><br>
+      <img src="docs/screenshots/dash_grip.png" width="380" alt="A yellow ball in a circle over a purple shape"><br>
+      The ball rolls where the kart throws you. The purple shape is the most you reached.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>Tommy the cat</b><br>
+      <img src="docs/screenshots/dash_tommy.png" width="380" alt="A worried cat with a drop of sweat, saying Hurry up"><br>
+      He purrs when you are ahead, hisses when you are far behind, and looks into the corners.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>Retro LCD</b><br>
+      <img src="docs/screenshots/dash_lcd.png" width="380" alt="Black segment digits on grey green, below a rising bar for speed"><br>
+      A digital dashboard of the eighties, also for bright sun.
+    </td>
+    <td width="50%"></td>
   </tr>
 </table>
 
