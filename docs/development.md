@@ -89,6 +89,9 @@ Press it before publishing an app that needs something new from the server. See 
 - The app offers the latest release whose tag, such as `v1.20.0`, is above its own
   version. Android refuses an update that is signed with another key, so always
   publish with the workflow above.
+- The app installs an update in a session of Android's `PackageInstaller`. Xiaomi phones often
+  refuse those, so there, and where a session fails, it opens the file in the normal
+  installer instead (`UpdateInstaller.kt`).
 - Racefacer has no published interface. `lib/leaderboard/racefacer.dart` reads what
   its web page reads, so it can stop working when they change that.
 - To read another timing system, add it to `TimingSystem` in `lib/core/venues.dart` and write

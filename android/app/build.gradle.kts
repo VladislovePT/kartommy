@@ -44,6 +44,11 @@ kotlin {
     }
 }
 
+dependencies {
+    // For the FileProvider that UpdateInstaller.kt uses.
+    implementation("androidx.core:core:1.13.1")
+}
+
 flutter {
     source = "../.."
 }

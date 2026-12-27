@@ -143,7 +143,12 @@ class Updater extends ChangeNotifier {
     } on PlatformException catch (e) {
       // Pressed again since: this answer is about the earlier question.
       if (attempt != _attempt) return;
-      _show(UpdateStep.available, problem: _refusals[e.code] ?? _refused);
+      final problem = _refusals[e.code] ?? _refused;
+      final reason = e.message;
+      _show(
+        UpdateStep.available,
+        problem: reason == null ? problem : '$problem\n\nReason: $reason',
+      );
     } on MissingPluginException {
       _show(UpdateStep.available, problem: _refused);
     }
@@ -153,7 +158,7 @@ class Updater extends ChangeNotifier {
 
   static const _refused = 'Android could not install the update.';
 
-  /// By the codes from MainActivity.kt.
+  /// By the codes from UpdateInstaller.kt.
   static const _refusals = {
     'cancelled': 'The update was not installed.',
     'storage': 'There is not enough space to install the update.',

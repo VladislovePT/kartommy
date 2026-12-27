@@ -56,7 +56,7 @@ void main() {
   late int status, downloads;
   late List<int> served;
   late List<Object?> installs;
-  String? refusal;
+  String? refusal, reason;
 
   Updater updater({bool canInstall = true, String installed = '1.20.0'}) =>
       Updater(
@@ -74,7 +74,7 @@ void main() {
     downloads = 0;
     served = apk;
     installs = [];
-    refusal = null;
+    refusal = reason = null;
     latest = {
       'tag_name': 'v1.21.0',
       'body':
@@ -106,7 +106,9 @@ void main() {
     });
     messenger.setMockMethodCallHandler(channel, (call) async {
       installs.add(call.arguments);
-      if (refusal case final code?) throw PlatformException(code: code);
+      if (refusal case final code?) {
+        throw PlatformException(code: code, message: reason);
+      }
       return null;
     });
   });
@@ -145,12 +147,20 @@ void main() {
     await u.update();
     expect(u.step, UpdateStep.available);
     expect(u.problem, 'The update was not installed.');
+    refusal = 'failed';
+    reason = 'INSTALL_FAILED_INTERNAL_ERROR';
+    await u.update();
+    expect(
+      u.problem,
+      'Android could not install the update.\n\n'
+      'Reason: INSTALL_FAILED_INTERNAL_ERROR',
+    );
     refusal = null;
     await u.update();
     expect(u.step, UpdateStep.installing);
     expect(u.problem, isNull);
     expect(downloads, 1);
-    expect(installs, hasLength(2));
+    expect(installs, hasLength(3));
     final file = File(installs.last! as String);
     expect(file.readAsBytesSync(), apk);
     // Kept until that version runs.
