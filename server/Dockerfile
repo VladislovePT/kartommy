@@ -11,6 +11,8 @@ COPY --from=build /runtime/ /
 COPY --from=build /app/server /server
 # Owned by the user below, so that a new volume can be written to.
 COPY --from=build --chown=1000:1000 /empty /data
+ARG VERSION=
+ENV VERSION=$VERSION
 USER 1000:1000
 VOLUME /data
 EXPOSE 8080

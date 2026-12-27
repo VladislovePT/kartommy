@@ -11,6 +11,7 @@ fail() { printf '\n\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
 
 # All in functions, so that a download cut off half-way does nothing.
 main() {
+  local pressed
   [ "$(id -u)" = 0 ] || fail 'Run this as root.'
   # shellcheck source=/dev/null
   . /etc/os-release
@@ -23,6 +24,12 @@ main() {
   docker compose version >/dev/null 2>&1 || install_docker
   check_docker
 
+  # Not while update.sh is busy.
+  exec 9>/run/kartommy.lock
+  flock 9
+  # This install includes everything the button on GitHub asked for until now.
+  pressed=$(git ls-remote "$REPO" refs/tags/server-live | cut -f1)
+
   say "Downloading KarTommy to $DIR"
   if [ -d "$DIR/.git" ]; then
     git -C "$DIR" pull --ff-only
@@ -33,8 +40,11 @@ main() {
   if [ ! -f .env ] || [ "${1:-}" = --configure ]; then configure; fi
 
   say 'Building and starting the server (the first time takes a few minutes)'
+  KARTOMMY_VERSION="$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' ../pubspec.yaml) ($(git rev-parse HEAD | cut -c 1-7))"
+  export KARTOMMY_VERSION
   docker compose up -d --build
   wait_until_up
+  bash ./update.sh --timer "$pressed"
 }
 
 # As described on https://docs.docker.com/engine/install/debian/
@@ -125,7 +135,9 @@ wait_until_up() {
    your email address.
 3. In the app: Settings > Sync with your server.
 
-To update, run this installer again. Your data is kept.
+To update, press "Run workflow" on
+https://github.com/VladislovePT/kartommy/actions/workflows/server.yml
+or run this installer again. Your data is kept.
 END
       return
     fi

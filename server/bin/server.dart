@@ -21,6 +21,7 @@ Future<void> main() async {
   final server = await KartommyServer(
     AccessGuard(team: team, audience: audience),
     Directory(env['DATA_DIR'] ?? '/data'),
+    version: env['VERSION'] ?? '',
   ).start(InternetAddress.anyIPv4, int.parse(env['PORT'] ?? '8080'));
   stdout.writeln('KarTommy server on port ${server.port}, logins from $team');
 

@@ -33,6 +33,11 @@ It needs two repository secrets (Settings > Secrets and variables > Actions):
 the key. The `app-release.apk` that the "Android app" workflow leaves behind is not
 signed with it, so do not publish that one.
 
+**The server** has its own button,
+[Actions > Update server](https://github.com/VladislovePT/kartommy/actions/workflows/server.yml).
+Press it before publishing an app that needs something new from the server. See the
+[server's readme](../server/README.md#update-it).
+
 ## How it is built
 
 | Folder | What is in it |

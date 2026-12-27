@@ -19,8 +19,8 @@ class _Refusal implements Exception {
 }
 
 /// The web service:
-///   GET    /healthz                 no login, for Docker
-///   GET    /api/me                  {email}
+///   GET    /healthz                 no login, for update.sh: {ok, version, busy}
+///   GET    /api/me                  {email, version}
 ///   GET    /api/items               {KIND/ID: {rev, deleted, data}}
 ///   GET    /api/items/KIND/ID       the item
 ///   PUT    /api/items/KIND/ID       {rev}
@@ -62,10 +62,13 @@ class _Refusal implements Exception {
 /// so itself: "shared". A live drive that belongs to an event is only for its
 /// team.
 class KartommyServer {
-  KartommyServer(this.guard, this.folder);
+  KartommyServer(this.guard, this.folder, {this.version = ''});
 
   final AccessGuard guard;
   final Directory folder;
+
+  /// Such as "1.25.0 (ea8d819)", empty when it was built by hand.
+  final String version;
 
   static const maxName = 40;
   static const maxItem = 1024 * 1024;
@@ -118,7 +121,11 @@ class KartommyServer {
     final path = request.uri.pathSegments;
     final response = request.response;
     if (path.length == 1 && path[0] == 'healthz') {
-      return _json(response, {'ok': true});
+      return _json(response, {
+        'ok': true,
+        'version': version,
+        'busy': _live.busy,
+      });
     }
     final String email;
     try {
@@ -130,7 +137,7 @@ class KartommyServer {
     final archive = await _open(email);
     switch ((request.method, path)) {
       case ('GET', ['api', 'me']):
-        _json(response, {'email': email});
+        _json(response, {'email': email, 'version': version});
       case ('GET', ['api', 'items']):
         _json(response, archive.index());
       case (final method, ['api', 'items', final kind, final id])
