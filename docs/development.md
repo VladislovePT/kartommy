@@ -47,7 +47,8 @@ Press it before publishing an app that needs something new from the server. See 
 | `lib/data` | Files on the phone |
 | `lib/sync` | Signing in to your own server and syncing with it |
 | `lib/live` | Sending a drive while it goes on, and following one |
-| `lib/competition` | Teams and their events |
+| `lib/competition` | Teams and their events, and following everyone in a race |
+| `lib/leaderboard` | The live timing of the tracks themselves |
 | `lib/update` | Finding and downloading new versions |
 | `lib/ui` | Screens |
 | `shaders` | The glass: it blurs what is behind it and bends it at the edges |
@@ -78,6 +79,9 @@ Press it before publishing an app that needs something new from the server. See 
   seconds later, so that the kart moves smoothly.
 - The viewer works out the gap to the lap to beat itself (`lib/live/lap_against.dart`),
   because the driver may compare with another lap.
+- In a normal race the viewer follows each drive separately (`lib/competition/race_watch.dart`)
+  and shows all of them at the same moment of the GPS clock, the latest that everyone has
+  readings for. Someone more than a few seconds behind does not hold up the rest.
 - Messages to the driver come with the answer to that same request, so they need no
   other connection. The server repeats one until the phone says that it was on the
   screen, and for 15 seconds at most (`lib/live/team_message.dart`, `server/lib/live.dart`).
@@ -86,6 +90,9 @@ Press it before publishing an app that needs something new from the server. See 
   publish with the workflow above.
 - Racefacer has no published interface. `lib/leaderboard/racefacer.dart` reads what
   its web page reads, so it can stop working when they change that.
+- To read another timing system, add it to `TimingSystem` in `lib/core/venues.dart` and write
+  a `BoardSource` (`lib/leaderboard/board_source.dart`) that turns it into a `Leaderboard`.
+  Everything else, such as positions in a race, then works there too.
 - To add a track, add a `Venue` to `lib/core/venues.dart`: outline, corners,
   timing lines and where the facts come from.
 - The pictures in the [readme](../README.md) come from the tests: `flutter test --update-goldens

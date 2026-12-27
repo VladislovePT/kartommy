@@ -42,6 +42,9 @@ abstract interface class SyncLocal {
   /// The sessions of the user's phone that were driven in an event.
   Iterable<EventDrive> get eventDrives;
 
+  /// The user's name on the leaderboard of [track], if they confirmed one.
+  String? boardNameAt(Track track);
+
   File dataFile(String sessionId);
   Future<void> saveData(String sessionId, Stream<List<int>> bytes);
 }

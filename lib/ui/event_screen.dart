@@ -18,6 +18,7 @@ import 'live_drives.dart';
 import 'live_screen.dart';
 import 'pages.dart';
 import 'profile_screen.dart' show count;
+import 'race_screen.dart';
 import 'theme.dart';
 
 /// One event: the team, the lap to beat, and the start of a drive in it.
@@ -142,15 +143,19 @@ class _EventScreenState extends State<EventScreen> {
               ),
             ),
             for (final role in Role.values)
-              ListTile(
-                leading: Icon(
-                  role == m.role ? Icons.check_circle : Icons.circle_outlined,
-                  color: Kt.slow,
+              // In a normal race nobody drives first.
+              if (e.kind == EventKind.endurance || role != Role.first)
+                ListTile(
+                  leading: Icon(
+                    e.labelOf(m.role) == role.label
+                        ? Icons.check_circle
+                        : Icons.circle_outlined,
+                    color: Kt.slow,
+                  ),
+                  title: Text(role.label),
+                  onTap: () =>
+                      Navigator.pop(context, () => _sync.setRole(e, m, role)),
                 ),
-                title: Text(role.label),
-                onTap: () =>
-                    Navigator.pop(context, () => _sync.setRole(e, m, role)),
-              ),
             if (e.mine && !m.me)
               ListTile(
                 leading: const Icon(Icons.person_remove_outlined),
@@ -221,7 +226,7 @@ class _EventScreenState extends State<EventScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
-                '${formatPlace(e.track, e.kart)}. '
+                '${e.kind.label} at ${formatPlace(e.track, e.kart)}. '
                 '${formatStart(e.at, short: true)}',
                 style: Kt.label,
               ),
@@ -260,7 +265,10 @@ class _EventScreenState extends State<EventScreen> {
 
   Widget _live(TeamEvent e, List<LiveDrive> all) {
     final drives = all.where((d) => d.event == e.id).toList();
-    if (drives.isEmpty) return const SizedBox.shrink();
+    final race = e.kind == EventKind.race;
+    if (drives.isEmpty && !(race && canWatchRace(e, DateTime.now()))) {
+      return const SizedBox.shrink();
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Card(
@@ -268,10 +276,20 @@ class _EventScreenState extends State<EventScreen> {
           padding: const EdgeInsets.all(18),
           child: Column(
             children: [
-              LiveLabel(
-                drives.map((d) => d.seen).reduce((a, b) => a < b ? a : b),
-              ),
-              for (final d in drives) DriveRow(app, d),
+              if (drives.isEmpty)
+                const Text(
+                  'Nobody streams yet. Positions of everyone who is linked to '
+                  'the leaderboard show already.',
+                  style: Kt.label,
+                )
+              else
+                LiveLabel(
+                  drives.map((d) => d.seen).reduce((a, b) => a < b ? a : b),
+                ),
+              if (race)
+                RaceDrives(app, e, drives)
+              else
+                for (final d in drives) DriveRow(app, d),
             ],
           ),
         ),
@@ -395,8 +413,8 @@ class _EventScreenState extends State<EventScreen> {
             title: Text(nameOf(m)),
             subtitle: Text(
               m.id == e.captain
-                  ? 'Captain, ${m.role.label.toLowerCase()}'
-                  : m.role.label,
+                  ? 'Captain, ${e.labelOf(m.role).toLowerCase()}'
+                  : e.labelOf(m.role),
             ),
             trailing: m.lap == null
                 ? null

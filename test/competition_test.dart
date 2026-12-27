@@ -140,6 +140,7 @@ void main() {
         await app.sync!.saveEvent(
           id,
           name: 'Night race',
+          kind: EventKind.endurance,
           track: KartSimulator.track,
           kart: null,
           at: DateTime.now().add(const Duration(hours: 1)),
@@ -388,6 +389,7 @@ void main() {
       final create = find.widgetWithText(FilledButton, 'Create event');
       expect(tester.widget<FilledButton>(create).onPressed, isNull);
       await tester.enterText(find.byType(TextField), 'Batalha 3 hours');
+      await tap(find.text('Endurance'));
       await tester.pump();
       await shot('new');
       await tap(create);
@@ -395,6 +397,7 @@ void main() {
       final event = vlad.sync!.events.all.single;
       expect(event.track.id, track.id);
       expect(event.kart, kart);
+      expect(event.kind, EventKind.endurance);
       expect(event.me!.shares, isTrue);
       expect(find.text(event.code), findsOneWidget);
 

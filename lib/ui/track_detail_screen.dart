@@ -102,7 +102,7 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
             const SizedBox(height: 12),
           ],
           FilledButton(onPressed: _use, child: const Text('Use this track')),
-          if (venue.racefacer != null) ...[
+          if (venue.timing != null) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: () => Navigator.push<void>(

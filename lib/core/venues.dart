@@ -1,5 +1,28 @@
 import 'track.dart';
 
+/// The companies whose timing systems the app can read. Another one also needs
+/// a `BoardSource`.
+enum TimingSystem {
+  racefacer('Racefacer');
+
+  const TimingSystem(this.label);
+
+  final String label;
+}
+
+/// Where a track shows its own live timing.
+class TrackTiming {
+  const TrackTiming(this.system, this.address, {required this.owner});
+
+  final TimingSystem system;
+
+  /// What the track is called there.
+  final String address;
+
+  /// Whose leaderboard it is, for the user.
+  final String owner;
+}
+
 class Corner {
   const Corner(this.name, this.latitude, this.longitude);
 
@@ -21,7 +44,7 @@ class Venue {
     required this.layouts,
     required this.imageryZoom,
     this.karts = const [],
-    this.racefacer,
+    this.timing,
   });
 
   final String id, name, place, description, note;
@@ -37,9 +60,9 @@ class Venue {
   /// The same tarmac in its different directions. The usual one comes first.
   final List<Track> layouts;
 
-  /// The track's name at live.racefacer.com, where its own timing system shows
-  /// the leaderboard. Null when it is not there.
-  final String? racefacer;
+  /// The track's own timing system, which has the leaderboard. Null when there
+  /// is none that the app can read.
+  final TrackTiming? timing;
 
   /// Karts for hire here.
   final List<String> karts;
@@ -140,7 +163,11 @@ final batalha = Venue(
   ],
   imageryZoom: 19,
   karts: const ['270 cc', '390 cc'],
-  racefacer: 'euroindykartodromo',
+  timing: const TrackTiming(
+    TimingSystem.racefacer,
+    'euroindykartodromo',
+    owner: 'Euroindy',
+  ),
 );
 
 const _batalhaOutline = [

@@ -11,9 +11,12 @@ import '../sync/sync_server.dart';
 /// Asks the server every few seconds who is driving, for as long as it can be
 /// seen.
 class LiveDrives extends StatefulWidget {
-  const LiveDrives(this.app, {super.key, required this.builder});
+  const LiveDrives(this.app, {super.key, required this.builder, this.onDrives});
 
   final AppController app;
+
+  /// Told after every answer of the server, outside of building.
+  final ValueChanged<List<LiveDrive>>? onDrives;
 
   /// Gets the drives that the user may watch, and what is wrong if anything.
   final Widget Function(
@@ -87,6 +90,7 @@ class _LiveDrivesState extends State<LiveDrives> {
       _drives = drives;
       _problem = problem;
     });
+    widget.onDrives?.call(drives);
   }
 
   @override
