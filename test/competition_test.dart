@@ -397,6 +397,9 @@ void main() {
         tester,
         find.text('Everyone compares with this lap, simulated'),
       );
+      // Until the message is gone.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 1));
       await shot('event');
       await waitFor(tester, find.text("Connect the RaceBox"));
       expect(find.text('Connect the RaceBox'), findsOneWidget);
@@ -440,8 +443,8 @@ void main() {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(seconds: 20)),
         );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 200));
+        // Nothing was fetched meanwhile.
+        await waitUntil(tester, () => false);
       }
       await shot('watch');
       tester.view.physicalSize = const Size(852, 393) * 2;
@@ -454,10 +457,8 @@ void main() {
       if (screenshots) {
         // The hotspot is gone.
         unawaited(vlad.sync!.signOut());
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(seconds: 8)),
-        );
-        await tester.pump(const Duration(milliseconds: 200));
+        await waitFor(tester, find.textContaining('Last seen'));
+        await waitFor(tester, find.textContaining('Last seen 7 s'));
         await shot('watch_lost');
       } else {
         // Not awaited: it began among the frames, so it ends there too.

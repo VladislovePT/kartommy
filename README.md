@@ -19,9 +19,10 @@ track you won or lost time. Made for personal use.
 5. [Tracks and karts](#tracks-and-karts)
 6. [Euroindy's leaderboard](#euroindys-leaderboard)
 7. [Friends and sync](#friends-and-sync)
-8. [Settings and updates](#settings-and-updates)
-9. [What comes next](#what-comes-next)
-10. [For developers](#for-developers)
+8. [Competition](#competition)
+9. [Settings and updates](#settings-and-updates)
+10. [What comes next](#what-comes-next)
+11. [For developers](#for-developers)
 
 The laps, drivers and friends in the pictures are made up.
 
@@ -278,6 +279,44 @@ server unless you type another address in the settings. To run your own, see
   out of a saved session afterwards, from one pit stop to the next. Your friend accepts
   or declines it in their own app, and until then it stays with you.
 
+## Competition
+
+Set up a team for a race. While one of you drives, the others watch live, against the
+best lap of the team. Everyone signs in to the same server, and only the team sees the
+event.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>The event</b><br>
+      <img src="docs/screenshots/comp_event.png" width="230" alt="An event at Batalha with its team code, Ana's lap to beat and three team members"><br>
+      Send the team code to your teammates. The lap to beat is Ana's.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>Watch live</b><br>
+      <img src="docs/screenshots/comp_watch.png" width="230" alt="Vlad's kart on the satellite photo, with their line in white over Ana's in purple, and the gap to Ana"><br>
+      Vlad's line is white, Ana's is purple. Below: the gap, and where the last lap lost time.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center" valign="top">
+      <b>What the driver sees</b><br>
+      <img src="docs/screenshots/comp_driver.png" width="560" alt="Live timing in landscape with the delta to Ana's lap"><br>
+      The usual live timing, with the delta to Ana's lap. "vs Ana" switches to your own best.
+    </td>
+  </tr>
+</table>
+
+- **Start in the event:** press "Start driving" on its page. A session started on the
+  Drive tab is not part of the event.
+- **Lap to beat:** the fastest lap that someone shares, or the one your team picks.
+  Everyone chooses whether to share their own.
+- **Internet comes and goes?** The event and the lap to beat are kept on the phone.
+  Give the phone in the kart a hotspot and the team sees you again about a second later.
+  Without one you still get your delta, and the drive is recorded as always.
+- **Outside an event** friends can also watch: turn on "Friends can watch me live" in the
+  Friends tab.
+
 ## Settings and updates
 
 <table>
@@ -306,7 +345,7 @@ downloads the version from the releases here, and Android asks to install it.
 
 ## What comes next
 
-Ideal lap and export, phone-free recording on the Mini S, then video and heart rate.
+Pit messages from the team to the driver, ideal lap and export, phone-free recording on the Mini S, then video and heart rate.
 
 ## For developers
 
