@@ -12,10 +12,13 @@ import '../core/sample.dart';
 import '../core/venues.dart';
 import '../live/lap_against.dart';
 import '../live/live_watcher.dart';
+import '../live/team_message.dart';
 import 'event_parts.dart';
 import 'event_screen.dart';
 import 'glass.dart';
 import 'live_now.dart';
+import 'message_view.dart';
+import 'messages_screen.dart';
 import 'pages.dart';
 import 'plain_dashboard.dart';
 import 'theme.dart';
@@ -342,6 +345,85 @@ class _WatchScreenState extends State<WatchScreen>
         : Duration(microseconds: now - start);
   }
 
+  bool _sending = false;
+
+  Future<void> _message() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final message = await chooseMessage(context, widget.app, to: _driver);
+    if (message == null || !mounted) return;
+    setState(() => _sending = true);
+    final problem = await _watcher.say(message);
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (problem != null) say(messenger, problem);
+  }
+
+  /// Only for the team, and only while there is someone to read it.
+  List<Widget> _messages() {
+    if (_event == null || _watcher.ended) return const [];
+    final all = _watcher.messages;
+    final problem = all == null
+        ? _watcher.seen == null
+              ? null
+              : 'Your server needs an update before you can send messages.'
+        : !_watcher.driverCanRead
+        ? 'The phone in the kart needs a newer version of KarTommy to show '
+              'messages.'
+        : null;
+    return [
+      const SizedBox(height: 14),
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: _sending || all == null || problem != null
+              ? null
+              : _message,
+          icon: const Icon(Icons.campaign_outlined),
+          label: Text(_sending ? 'Sending…' : 'Message $_driver'),
+        ),
+      ),
+      if (problem != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(problem, style: Kt.label),
+        ),
+      // The newest first.
+      for (final m in (all ?? const <SentMessage>[]).reversed.take(3)) _sent(m),
+    ];
+  }
+
+  Widget _sent(SentMessage m) {
+    final (icon, color, text) = switch (_watcher.stateOf(m)) {
+      MessageState.waiting => (Icons.schedule, Kt.muted, 'On its way'),
+      MessageState.shown => (Icons.done_all, Kt.good, 'Shown to $_driver'),
+      MessageState.missed => (
+        Icons.error_outline,
+        Kt.danger,
+        'Did not reach $_driver',
+      ),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          MessageDot(urgent: m.message.urgent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '${m.message.title}, from ${m.by}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 5),
+          Text(text, style: Kt.label.copyWith(color: color)),
+        ],
+      ),
+    );
+  }
+
   static Widget _figure(
     String label,
     String value, {
@@ -447,6 +529,7 @@ class _WatchScreenState extends State<WatchScreen>
               ? [speed, lapTime, gap]
               : [gap, lapTime, speed],
         ),
+        ..._messages(),
         const SizedBox(height: 14),
         Row(
           children: [

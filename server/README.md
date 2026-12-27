@@ -123,7 +123,8 @@ gone ten minutes after the drive, or when the container restarts. The phone in t
 kart sends once a second and viewers ask for news, both as ordinary requests, so
 Cloudflare needs no other settings.
 
-A drive that is part of an event can only be watched by the team of that event.
+A drive that is part of an event can only be watched by the team of that event. The same
+people can send its driver messages, which are only kept in memory too.
 
 ## Team events
 

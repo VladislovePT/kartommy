@@ -1,6 +1,47 @@
 import 'dart:async';
 import 'dart:math';
 
+/// Something that the team tells the driver.
+class LiveMessage {
+  LiveMessage._(this.id, this.by, this.title, this.text, this.urgent);
+
+  final String id, title, text;
+
+  /// The name of who sent it.
+  final String by;
+  final bool urgent;
+
+  /// The phone in the kart had it on the screen.
+  bool shown = false;
+
+  final _since = Stopwatch()..start();
+  Duration get age => _since.elapsed;
+
+  static const maxTitle = 20, maxText = 80;
+
+  /// What a phone sends. Null when it is not right.
+  static LiveMessage? parse(String id, String by, Map<dynamic, dynamic> j) {
+    String? clean(Object? value, int most) {
+      if (value is! String) return null;
+      final text = value.replaceAll(RegExp(r'[\x00-\x1f\x7f\s]+'), ' ').trim();
+      return text.length > most ? null : text;
+    }
+
+    final title = clean(j['title'], maxTitle);
+    final text = clean(j['text'] ?? '', maxText);
+    if (title == null || title.isEmpty || text == null) return null;
+    return LiveMessage._(id, by, title, text, j['urgent'] == true);
+  }
+
+  Map<String, Object> toJson() => {
+    'id': id,
+    'title': title,
+    'text': text,
+    'urgent': urgent,
+    'ageMs': age.inMilliseconds,
+  };
+}
+
 /// One drive that others can follow while it goes on. Only kept in memory: the
 /// phone in the kart has the complete recording and syncs it afterwards.
 class LiveStream {
@@ -26,6 +67,14 @@ class LiveStream {
   late int rev = _first;
   final List<({int rev, String points})> _parts = [];
   int _size = 0;
+
+  final List<LiveMessage> _messages = [];
+  int _messagesRev = 0;
+  static const _maxMessages = 30;
+
+  /// An old "Box" would be wrong, so a message that the phone in the kart did
+  /// not get by then never appears.
+  static const messageLife = Duration(seconds: 15);
 
   final _sinceNews = Stopwatch()..start();
   Duration get age => _sinceNews.elapsed;
@@ -60,8 +109,35 @@ class LiveStream {
         _size -= _parts.removeAt(0).points.length;
       }
     }
+    if (json['shown'] case final List ids) {
+      for (final m in _messages) {
+        if (m.shown || !ids.contains(m.id)) continue;
+        m.shown = true;
+        _messagesRev = rev;
+      }
+    }
     ended = json['ended'] == true;
     _sinceNews.reset();
+    _tell();
+  }
+
+  /// Takes a message for the driver. The same one again changes nothing, so
+  /// that a phone can repeat it when the answer got lost.
+  void say(LiveMessage message) {
+    if (_messages.any((m) => m.id == message.id)) return;
+    _messages.add(message);
+    if (_messages.length > _maxMessages) _messages.removeAt(0);
+    _messagesRev = ++rev;
+    _tell();
+  }
+
+  /// What the phone in the kart still has to show.
+  List<Object> get waiting => [
+    for (final m in _messages)
+      if (!m.shown && m.age < messageLife) m.toJson(),
+  ];
+
+  void _tell() {
     final told = _news;
     _news = Completer();
     told.complete();
@@ -90,6 +166,11 @@ class LiveStream {
       'rev': rev,
       if (fresh || _infoRev > after) 'info': info,
       'now': now,
+      if (fresh || _messagesRev > after)
+        'messages': [
+          for (final m in _messages)
+            {...m.toJson(), 'by': m.by, 'shown': m.shown},
+        ],
       'ageMs': age.inMilliseconds,
       'ended': ended,
       'points': [

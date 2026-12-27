@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../sync/access_login.dart';
 import '../sync/sync_server.dart';
 import 'live_point.dart';
+import 'team_message.dart';
 
 enum SenderState { off, connecting, live, offline, signIn, serverTooOld }
 
@@ -30,6 +31,9 @@ class LiveSender extends ChangeNotifier {
     this.patience = const Duration(seconds: 8),
     this.offlineAfter = const Duration(seconds: 5),
   });
+
+  /// What the team says to the driver.
+  final inbox = TeamInbox();
 
   /// The server to send to, over the given connection. Null when signed out.
   final SyncServer? Function(HttpClient client) server;
@@ -88,6 +92,7 @@ class LiveSender extends ChangeNotifier {
   /// its team can watch.
   void start(Map<String, dynamic> Function() info, {String? event}) {
     _stopNow();
+    inbox.open();
     _event = event;
     final random = Random.secure();
     _id = [
@@ -118,6 +123,7 @@ class LiveSender extends ChangeNotifier {
   void end() {
     if (!active) return;
     _readInfo();
+    inbox.close();
     _ending = true;
     _sinceEnd
       ..reset()
@@ -187,6 +193,7 @@ class LiveSender extends ChangeNotifier {
     final points = _waiting.sublist(from);
     if (!_ending) _readInfo();
     final info = _lastInfo!;
+    final shown = inbox.unconfirmed;
     void sent() {
       // New readings only came in behind these.
       _waiting.removeRange(from, from + points.length);
@@ -202,13 +209,18 @@ class LiveSender extends ChangeNotifier {
               'quietMs': _sinceSample.isRunning
                   ? _sinceSample.elapsedMilliseconds
                   : null,
+              // Older versions of the app cannot show any.
+              'messages': true,
             },
+            if (shown.isNotEmpty) 'shown': shown,
             if (points.isNotEmpty) 'points': LivePoint.encode(points),
             if (_ending && from == 0) 'ended': true,
           })
           .timeout(patience);
       if (run != _run) return false;
       sent();
+      inbox.confirmed(shown);
+      if (!_ending) inbox.receive(answer['messages']);
       _sentInfo = answer['needInfo'] == true ? null : info;
       if (!_ending) {
         _noteGap();
@@ -242,6 +254,7 @@ class LiveSender extends ChangeNotifier {
   @override
   void dispose() {
     _stopNow();
+    inbox.dispose();
     super.dispose();
   }
 }

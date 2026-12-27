@@ -76,6 +76,9 @@ Press it before publishing an app that needs something new from the server. See 
   seconds later, so that the kart moves smoothly.
 - The viewer works out the gap to the lap to beat itself (`lib/live/lap_against.dart`),
   because the driver may compare with another lap.
+- Messages to the driver come with the answer to that same request, so they need no
+  other connection. The server repeats one until the phone says that it was on the
+  screen, and for 15 seconds at most (`lib/live/team_message.dart`, `server/lib/live.dart`).
 - The app offers the latest release whose tag, such as `v1.20.0`, is above its own
   version. Android refuses an update that is signed with another key, so always
   publish with the workflow above.

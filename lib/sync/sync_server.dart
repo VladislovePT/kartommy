@@ -182,6 +182,17 @@ class SyncServer {
     ),
   );
 
+  /// Tells the driver of a drive something. The same [id] again changes nothing.
+  Future<void> message(
+    String drive,
+    String id,
+    Map<String, dynamic> message,
+  ) async => (await _send(
+    'PUT',
+    '/api/live/$drive/messages/$id',
+    message,
+  )).drain<void>();
+
   Future<HttpClientResponse> _send(String method, String path, Object value) {
     final body = utf8.encode(jsonEncode(value));
     return _open(

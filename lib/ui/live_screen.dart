@@ -14,6 +14,7 @@ import 'board_strip.dart';
 import 'close_up_map.dart';
 import 'driver_picker.dart';
 import 'glass.dart';
+import 'message_view.dart';
 import 'plain_dashboard.dart';
 import 'session_screen.dart';
 import 'theme.dart';
@@ -179,27 +180,30 @@ class _LiveScreenState extends State<LiveScreen> {
     },
     child: Scaffold(
       backgroundColor: Colors.black,
-      body: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTapUp: _onTap,
-        child: ListenableBuilder(
-          listenable: widget.app,
-          builder: (context, _) => widget.app.liveStyle == LiveStyle.map
-              ? _withMap()
-              : ListenableBuilder(
-                  listenable: _tick,
-                  builder: (context, _) => PlainDashboard(
-                    app: widget.app,
-                    session: _session,
-                    style: widget.app.liveStyle,
-                    status: _status,
-                    delta: _delta,
-                    ahead: _ahead,
-                    onEnd: _stop,
-                    onTurn: _turn,
+      body: DriverMessages(
+        widget.app.sender.inbox,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTapUp: _onTap,
+          child: ListenableBuilder(
+            listenable: widget.app,
+            builder: (context, _) => widget.app.liveStyle == LiveStyle.map
+                ? _withMap()
+                : ListenableBuilder(
+                    listenable: _tick,
+                    builder: (context, _) => PlainDashboard(
+                      app: widget.app,
+                      session: _session,
+                      style: widget.app.liveStyle,
+                      status: _status,
+                      delta: _delta,
+                      ahead: _ahead,
+                      onEnd: _stop,
+                      onTurn: _turn,
+                    ),
                   ),
-                ),
+          ),
         ),
       ),
     ),
