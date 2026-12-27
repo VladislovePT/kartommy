@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../core/analysis.dart';
 import '../core/motion.dart';
+import '../core/sample.dart';
 import '../core/track.dart';
 import '../core/venues.dart';
 import '../live_session.dart';
@@ -22,6 +23,7 @@ class CloseUpMap extends StatefulWidget {
     super.key,
     required this.upright,
     required this.ghost,
+    this.still,
   });
 
   final AppController app;
@@ -33,6 +35,10 @@ class CloseUpMap extends StatefulWidget {
   /// Shows the ghost kart.
   final bool ghost;
 
+  /// The last readings of a drive, for a picture of that moment that does not
+  /// move.
+  final List<Sample>? still;
+
   @override
   State<CloseUpMap> createState() => _CloseUpMapState();
 }
@@ -42,7 +48,7 @@ class _CloseUpMapState extends State<CloseUpMap>
   late final _finish = widget.session.info.track!.finish;
   late final _motion = KartMotion(_finish.latitude, _finish.longitude);
   final _clock = Stopwatch()..start();
-  late final Ticker _ticker = createTicker(_tick)..start();
+  Ticker? _ticker;
   final _scene = ValueNotifier<_Scene?>(null);
 
   /// The turn of the picture. It follows the kart a little softer than the
@@ -65,23 +71,34 @@ class _CloseUpMapState extends State<CloseUpMap>
   @override
   void initState() {
     super.initState();
+    if (widget.still case final still?) {
+      for (final s in still) {
+        _follow(s, s.timeUs);
+      }
+      _show(_motion.at(still.last.timeUs), Duration.zero);
+      return;
+    }
     _add();
     widget.app.latest.addListener(_add);
-    _ticker;
+    _ticker = createTicker(_tick)..start();
   }
 
   @override
   void dispose() {
     widget.app.latest.removeListener(_add);
-    _ticker.dispose();
+    _ticker?.dispose();
     _scene.dispose();
     super.dispose();
   }
 
   void _add() {
     final s = widget.app.latest.value;
-    if (s == null || !s.usable) return;
-    _motion.add(s, _clock.elapsedMicroseconds);
+    if (s != null) _follow(s, _clock.elapsedMicroseconds);
+  }
+
+  void _follow(Sample s, int phoneUs) {
+    if (!s.usable) return;
+    _motion.add(s, phoneUs);
     _trail.add(
       toMetres(s.latitude, s.longitude, _finish.latitude, _finish.longitude),
     );
@@ -93,7 +110,11 @@ class _CloseUpMapState extends State<CloseUpMap>
     final step = elapsed - _drawn;
     if (step.inMilliseconds < 12) return;
     _drawn = elapsed;
-    final kart = _motion.at(_clock.elapsedMicroseconds);
+    _show(_motion.at(_clock.elapsedMicroseconds), step);
+  }
+
+  /// [step] is the time since the last picture.
+  void _show(KartPlace? kart, Duration step) {
     if (kart == null) return;
     final before = _turn ?? kart.heading;
     final part = 1 - exp(-step.inMicroseconds / 1e6 / 0.18);

@@ -94,7 +94,8 @@ which you can change in the settings.
 ### Without the track
 
 Four plain dashboards that are quicker to read. Choose one with the button at the top
-right, or double tap the screen for the next one.
+right, or double tap the screen for the next one. Both only offer
+[the ones you picked](#settings-and-updates) under Settings > Dashboards, in your order.
 
 <table>
   <tr>
@@ -356,17 +357,24 @@ screen in the kart, whichever dashboard is on.
 
 <table>
   <tr>
-    <td width="33%" align="center" valign="top">
+    <td width="50%" align="center" valign="top">
       <b>Settings</b><br>
-      <img src="docs/screenshots/settings.png" width="230" alt="Settings for live timing, and the pages Team messages, Visual and About"><br>
+      <img src="docs/screenshots/settings.png" width="230" alt="Settings for live timing, and the pages Dashboards, Team messages, Visual and About"><br>
       How live timing starts, which best lap it compares with, and the ghost's head start.
     </td>
-    <td width="33%" align="center" valign="top">
+    <td width="50%" align="center" valign="top">
+      <b>Dashboards</b><br>
+      <img src="docs/screenshots/dashboards.png" width="230" alt="Three picked dashboards as small pictures, each with its place in the order, a remove button and a handle"><br>
+      Your dashboards for live timing. Drag them into your order, and add more from a gallery with a picture of each.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
       <b>Visual</b><br>
       <img src="docs/screenshots/visual.png" width="230" alt="Sliders for line width, opacity, triangle size and magnifier, with a preview on the map"><br>
       How the map looks: track and lap lines, kart triangles and the magnifier. The map above shows each change.
     </td>
-    <td width="33%" align="center" valign="top">
+    <td width="50%" align="center" valign="top">
       <b>About</b><br>
       <img src="docs/screenshots/about.png" width="230" alt="About page with the versions of the app and the server, and a button that checks for updates"><br>
       Your version, the one your server runs, and the button that looks for a newer app.

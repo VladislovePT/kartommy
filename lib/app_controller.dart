@@ -111,6 +111,10 @@ class AppController extends ChangeNotifier implements SyncLocal {
         CompareStyle.satellite;
     _liveStyle =
         LiveStyle.values.asNameMap()[settings['liveStyle']] ?? LiveStyle.map;
+    _dashboards = Dashboards.fromJson(settings['dashboards']);
+    if (!_dashboards.picked.contains(_liveStyle)) {
+      _liveStyle = _dashboards.picked.first;
+    }
     _karts.clear();
     if (settings['karts'] case final Map karts) {
       for (final MapEntry(:key, :value) in karts.entries) {
@@ -151,6 +155,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'fullGlass': _fullGlass,
     'compareStyle': _compareStyle.name,
     'liveStyle': _liveStyle.name,
+    'dashboards': _dashboards.toJson(),
     'karts': _karts,
     'boardNames': _boardNames,
     'liveBoard': _liveBoard,
@@ -786,6 +791,20 @@ class AppController extends ChangeNotifier implements SyncLocal {
   /// Remembered for next time.
   Future<void> setLiveStyle(LiveStyle style) async {
     _liveStyle = style;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  Dashboards _dashboards = const Dashboards();
+
+  /// The dashboards that live timing offers.
+  Dashboards get dashboards => _dashboards;
+
+  Future<void> setDashboards(Dashboards dashboards) async {
+    _dashboards = dashboards;
+    if (!dashboards.picked.contains(_liveStyle)) {
+      _liveStyle = dashboards.picked.first;
+    }
     notifyListeners();
     await _saveSettings();
   }

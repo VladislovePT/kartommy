@@ -522,9 +522,14 @@ void main() {
     // Back to the map with the menu.
     tester.platformDispatcher.textScaleFactorTestValue = 1;
     await tester.pump();
+    unawaited(app.setDashboards(app.dashboards.remove(LiveStyle.white)));
+    await tester.pump();
     await tester.tap(find.byTooltip('Dashboard'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Dash lights'), findsOneWidget);
+    // Only the picked ones are here.
+    expect(find.text('White, for daytime'), findsNothing);
     await shot(tester, 'plain_menu');
     await tester.tap(find.text('Track close up'));
     await files();

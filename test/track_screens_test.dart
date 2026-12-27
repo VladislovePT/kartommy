@@ -491,6 +491,8 @@ void main() {
     await shot(tester, 'home_sync');
     await tester.tap(find.byTooltip('Settings'));
     await settle(tester);
+    await tester.scrollUntilVisible(find.text('Sync with your server'), 100);
+    await settle(tester);
     await tester.tap(find.text('Sync with your server'));
     await settle(tester);
     expect(find.text('kartommy.vladislove.win'), findsOneWidget);
@@ -530,6 +532,8 @@ void main() {
       100,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Sync with your server'));
+    await settle(tester);
     await tester.tap(find.text('Sync with your server'));
     await settle(tester);
     expect(find.text('Sign in again'), findsOneWidget);

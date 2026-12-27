@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../live_session.dart';
 import 'about_screen.dart';
+import 'dashboards_screen.dart';
 import 'messages_screen.dart';
 import 'pages.dart';
 import 'setting_slider.dart';
@@ -99,6 +100,13 @@ class SettingsScreen extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+          const SizedBox(height: 10),
+          _Section(
+            icon: Icons.dashboard_outlined,
+            title: 'Dashboards',
+            subtitle: 'Which ones you use, and their order',
+            page: () => DashboardsScreen(app),
           ),
           const SizedBox(height: 24),
           Text('App', style: Theme.of(context).textTheme.titleMedium),
