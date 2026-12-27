@@ -29,6 +29,30 @@ String formatLiveDelta(double? delta) {
   return '${delta < 0 ? '−' : '+'}$digits';
 }
 
+extension LiveStyleLabel on LiveStyle {
+  String get title => switch (this) {
+    LiveStyle.map => 'Track close up',
+    LiveStyle.numbers => 'Big numbers',
+    LiveStyle.lights => 'Dash lights',
+    LiveStyle.white => 'White, for daytime',
+    LiveStyle.colour => 'Full colour, for daytime',
+  };
+
+  IconData get icon => switch (this) {
+    LiveStyle.map => Icons.route,
+    LiveStyle.numbers => Icons.pin_outlined,
+    LiveStyle.lights => Icons.linear_scale,
+    LiveStyle.white => Icons.wb_sunny_outlined,
+    LiveStyle.colour => Icons.contrast,
+  };
+
+  /// For the phone's own icons, where they show on the dashboard.
+  SystemUiOverlayStyle get bars => switch (this) {
+    LiveStyle.white || LiveStyle.colour => SystemUiOverlayStyle.dark,
+    _ => SystemUiOverlayStyle.light,
+  };
+}
+
 /// Chooses the live dashboard.
 class LiveStyleMenu extends StatelessWidget {
   const LiveStyleMenu(this.app, {super.key, required this.color});
@@ -52,20 +76,21 @@ class LiveStyleMenu extends StatelessWidget {
           value: DeltaTarget.team,
           child: Text('Lap to beat: $name'),
         ),
-      for (final (style, icon, name) in const [
-        (LiveStyle.map, Icons.route, 'Track close up'),
-        (LiveStyle.numbers, Icons.pin_outlined, 'Big numbers'),
-        (LiveStyle.lights, Icons.linear_scale, 'Dash lights'),
-        (LiveStyle.white, Icons.wb_sunny_outlined, 'White, for daytime'),
-        (LiveStyle.colour, Icons.contrast, 'Full colour, for daytime'),
+      // Those that a double tap skips come last.
+      for (final style in [
+        ...app.dashboards.on,
+        ...app.dashboards.all.where((s) => !app.dashboards.isOn(s)),
       ])
         PopupMenuItem(
           value: style,
           child: Row(
             children: [
-              Icon(icon, color: style == app.liveStyle ? Kt.slow : Kt.muted),
+              Icon(
+                style.icon,
+                color: style == app.liveStyle ? Kt.slow : Kt.muted,
+              ),
               const SizedBox(width: 14),
-              Flexible(child: Text(name)),
+              Flexible(child: Text(style.title)),
             ],
           ),
         ),
@@ -282,24 +307,19 @@ class PlainDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = _look;
-    final bright = look.background.computeLuminance() > 0.4;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: bright ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
-      child: ColoredBox(
-        color: look.background,
-        child: SafeArea(
-          minimum: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-          child: LayoutBuilder(
-            builder: (context, room) {
-              final upright = room.maxHeight > room.maxWidth;
-              return switch (style) {
-                LiveStyle.lights => upright ? _lightsUpright() : _lightsWide(),
-                LiveStyle.white => upright ? _whiteUpright() : _whiteWide(),
-                _ => upright ? _numbersUpright() : _numbersWide(),
-              };
-            },
-          ),
+    return ColoredBox(
+      color: _look.background,
+      child: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+        child: LayoutBuilder(
+          builder: (context, room) {
+            final upright = room.maxHeight > room.maxWidth;
+            return switch (style) {
+              LiveStyle.lights => upright ? _lightsUpright() : _lightsWide(),
+              LiveStyle.white => upright ? _whiteUpright() : _whiteWide(),
+              _ => upright ? _numbersUpright() : _numbersWide(),
+            };
+          },
         ),
       ),
     );

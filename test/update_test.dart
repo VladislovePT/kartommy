@@ -273,7 +273,7 @@ void main() {
 
   testWidgets('the About page', (tester) async {
     tester.view.devicePixelRatio = 2;
-    tester.view.physicalSize = const Size(393, 852) * 2;
+    tester.view.physicalSize = const Size(393, 980) * 2;
     addTearDown(tester.view.reset);
     TrackMap.testTiles = SavedTiles();
     addTearDown(() => TrackMap.testTiles = null);
@@ -303,6 +303,8 @@ void main() {
       await tester.tap(find.byTooltip('Settings'));
       await settle();
       await shot('settings');
+      await tester.scrollUntilVisible(find.text('About'), 100);
+      await settle();
       await tester.tap(find.text('About'));
       await settle();
     }
@@ -343,7 +345,7 @@ void main() {
       await settle();
     }
     tester.platformDispatcher.clearTextScaleFactorTestValue();
-    tester.view.physicalSize = const Size(393, 852) * 2;
+    tester.view.physicalSize = const Size(393, 980) * 2;
 
     // An iPhone only hears about it, and a release may come without the app.
     await open(updater(canInstall: false));
