@@ -77,10 +77,11 @@ void main() {
   setUpAll(() async => access = await FakeAccess.start());
   tearDownAll(() => access.stop());
 
-  Future<void> startServer([int port = 0]) async {
+  Future<void> startServer([int port = 0, String version = '']) async {
     http = await KartommyServer(
       AccessGuard(team: access.url, audience: FakeAccess.audience),
       Directory('${dir.path}/server'),
+      version: version,
     ).start(InternetAddress.loopbackIPv4, port);
     access.origin = http.port;
   }
@@ -114,6 +115,21 @@ void main() {
     expect(p.sync.problem, isNull);
     return p;
   }
+
+  test('the app learns which version the server runs', () async {
+    final a = await phone('a');
+    expect((await a.sync.serverVersion()).$2, contains('Sign in'));
+    await a.sync.signIn(access.url);
+    // A server that was built without a version.
+    expect(await a.sync.serverVersion(), (null, null));
+    final port = http.port;
+    await http.close(force: true);
+    final (version, problem) = await a.sync.serverVersion();
+    expect(version, isNull);
+    expect(problem, isNotNull);
+    await startServer(port, '1.25.0 (089ac77)');
+    expect(await a.sync.serverVersion(), ('1.25.0 (089ac77)', null));
+  });
 
   test('a session and a track reach the other phone unchanged', () async {
     final a = await phone('a');

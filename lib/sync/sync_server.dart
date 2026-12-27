@@ -36,8 +36,16 @@ class SyncServer {
   /// any more.
   final HttpClient _tokens;
 
-  Future<String> me() async =>
-      (await _json(await _open('GET', '/api/me')))['email'] as String;
+  /// Who is signed in, and which version the server runs. Servers from before
+  /// 1.25.0 do not tell their version.
+  Future<({String email, String? version})> me() async {
+    final json = await _json(await _open('GET', '/api/me'));
+    final version = json['version'];
+    return (
+      email: json['email'] as String,
+      version: version is String && version.isNotEmpty ? version : null,
+    );
+  }
 
   Future<Map<String, RemoteItem>> items() async => {
     for (final MapEntry(:key, :value) in (await _json(

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
+import '../sync/sync_controller.dart';
 import '../update/release.dart';
 import '../update/updater.dart';
 import 'pages.dart';
@@ -39,7 +40,7 @@ class AboutScreen extends StatelessWidget {
           ListenableBuilder(
             listenable: Listenable.merge([app, updater]),
             builder: (context, _) =>
-                _Version(updater, recording: app.live != null),
+                _Version(updater, app.sync, recording: app.live != null),
           ),
       ],
     ),
@@ -47,9 +48,10 @@ class AboutScreen extends StatelessWidget {
 }
 
 class _Version extends StatelessWidget {
-  const _Version(this.updater, {required this.recording});
+  const _Version(this.updater, this.sync, {required this.recording});
 
   final Updater updater;
+  final SyncController? sync;
 
   /// Android closes the app to update it, which would end the session.
   final bool recording;
@@ -66,6 +68,16 @@ class _Version extends StatelessWidget {
           const Text(
             'This is the latest version.',
             style: TextStyle(color: Kt.good),
+          ),
+        if (sync case final sync?)
+          ListenableBuilder(
+            listenable: sync,
+            // Asks again when another server or person signs in.
+            builder: (context, _) => _ServerVersion(
+              sync,
+              app: updater.installed,
+              key: ValueKey((sync.address, sync.email)),
+            ),
           ),
         const SizedBox(height: 14),
         if (release != null) ...[
@@ -164,4 +176,54 @@ class _Version extends StatelessWidget {
       ),
     ];
   }
+}
+
+/// Which version the user's own server runs, asked each time the page opens.
+class _ServerVersion extends StatefulWidget {
+  const _ServerVersion(this.sync, {required this.app, super.key});
+
+  final SyncController sync;
+
+  /// The version of this app.
+  final String app;
+
+  @override
+  State<_ServerVersion> createState() => _ServerVersionState();
+}
+
+class _ServerVersionState extends State<_ServerVersion> {
+  late final _answer = widget.sync.signedIn
+      ? widget.sync.serverVersion()
+      : null;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _answer,
+    builder: (context, snapshot) {
+      final (version, problem) = snapshot.data ?? (null, null);
+      final older =
+          version != null &&
+          AppRelease(version: widget.app).isNewerThan(version);
+      final note = _answer == null
+          ? 'Sign in to your server to see its version.'
+          : older
+          ? 'Your server is older than this app.'
+          : problem;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 10),
+          Text(
+            _answer == null
+                ? 'Server not connected'
+                : snapshot.connectionState != ConnectionState.done
+                ? 'Server: checking…'
+                : 'Server ${version ?? 'version unknown'}',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          if (note != null) Text(note, style: Kt.label),
+        ],
+      );
+    },
+  );
 }
