@@ -65,6 +65,9 @@ class LiveSender extends ChangeNotifier {
   String? _sentInfo;
   String? _lastInfo;
   bool _ending = false;
+
+  /// The server knows that the drive is over, and has everything.
+  bool _endSent = false;
   final _sinceSample = Stopwatch();
   final _sinceContact = Stopwatch();
   final _sinceEnd = Stopwatch();
@@ -142,7 +145,7 @@ class LiveSender extends ChangeNotifier {
     _info = null;
     _waiting.clear();
     _sentInfo = _lastInfo = null;
-    _ending = false;
+    _ending = _endSent = false;
     _sinceSample
       ..stop()
       ..reset();
@@ -164,8 +167,7 @@ class LiveSender extends ChangeNotifier {
       final ok = await _send(run);
       if (run != _run) return;
       if (_ending &&
-          (ok && _waiting.isEmpty ||
-              _sinceEnd.elapsed > const Duration(minutes: 5))) {
+          (_endSent || _sinceEnd.elapsed > const Duration(minutes: 5))) {
         return _stopNow();
       }
       final pause = ok
@@ -192,6 +194,7 @@ class LiveSender extends ChangeNotifier {
     final from = max(0, _waiting.length - most);
     final points = _waiting.sublist(from);
     if (!_ending) _readInfo();
+    final last = _ending && from == 0;
     final info = _lastInfo!;
     final shown = inbox.unconfirmed;
     void sent() {
@@ -214,11 +217,12 @@ class LiveSender extends ChangeNotifier {
             },
             if (shown.isNotEmpty) 'shown': shown,
             if (points.isNotEmpty) 'points': LivePoint.encode(points),
-            if (_ending && from == 0) 'ended': true,
+            if (last) 'ended': true,
           })
           .timeout(patience);
       if (run != _run) return false;
       sent();
+      _endSent = last;
       inbox.confirmed(shown);
       if (!_ending) inbox.receive(answer['messages']);
       _sentInfo = answer['needInfo'] == true ? null : info;
