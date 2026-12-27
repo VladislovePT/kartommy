@@ -9,6 +9,7 @@ import '../sync/access_login.dart';
 import '../sync/sync_server.dart';
 import 'live_info.dart';
 import 'live_point.dart';
+import 'team_message.dart';
 
 /// Someone who can be watched right now.
 class LiveDrive {
@@ -95,6 +96,13 @@ class LiveWatcher extends ChangeNotifier {
   /// Oldest first, for the last ten minutes.
   final List<LivePoint> points = [];
 
+  /// What the team said to the driver, oldest first. Null when the server is
+  /// from before there were messages.
+  List<SentMessage>? messages;
+
+  /// Whether the app on the phone in the kart is new enough to show them.
+  bool driverCanRead = true;
+
   final _by = '${Random().nextInt(1 << 32)}';
   HttpClient? _client;
   int _run = 0, _rev = 0;
@@ -178,6 +186,14 @@ class LiveWatcher extends ChangeNotifier {
     if (answer['info'] case final Map<String, dynamic> i) {
       info = LiveInfo.fromJson(i);
     }
+    if (answer['messages'] case final List all) {
+      final now = _clock.elapsed;
+      messages = [
+        for (final m in all)
+          SentMessage.fromJson(m as Map<String, dynamic>, now),
+      ];
+    }
+    driverCanRead = (answer['now'] as Map)['messages'] == true;
     ended = answer['ended'] == true;
     final age = Duration(milliseconds: answer['ageMs'] as int);
     final quiet = (answer['now'] as Map)['quietMs'];
@@ -203,6 +219,44 @@ class LiveWatcher extends ChangeNotifier {
     _offsetUs = now == null || (offset - now).abs() > 3000000
         ? offset
         : now + ((offset - now) * 0.15).round();
+  }
+
+  MessageState stateOf(SentMessage message) =>
+      message.stateAt(_clock.elapsed, over: ended);
+
+  /// Sends the driver a message. Returns what went wrong, for the user.
+  Future<String?> say(TeamMessage message) async {
+    final id = [
+      '${DateTime.now().millisecondsSinceEpoch}-',
+      for (var i = 0; i < 8; i++) Random().nextInt(16).toRadixString(16),
+    ].join();
+    // Not the one that waits for news, which may be closed at any moment.
+    for (var again = false; ; again = true) {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 5);
+      try {
+        final to = server(client);
+        if (to == null) return 'Sign in to your server first.';
+        await to
+            .message(this.id, id, message.toJson())
+            .timeout(const Duration(seconds: 5));
+        return null;
+      } on ItemRefused catch (e) {
+        return e.status == 404
+            ? 'Not sent. This drive is over, or you are no longer in its team.'
+            : 'Your server did not take this message.';
+      } on SignInNeeded {
+        return 'Not sent. Sign in to your server again.';
+      } on SyncProblem catch (e) {
+        return 'Not sent. ${e.message}';
+      } catch (e) {
+        debugPrint('Message not sent: $e');
+        // Once more, in case only the connection had gone stale.
+        if (again) return 'Not sent. Does this phone have internet?';
+      } finally {
+        client.close(force: true);
+      }
+    }
   }
 
   /// Parts from a gap come later than what was driven after it.

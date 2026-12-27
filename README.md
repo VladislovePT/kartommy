@@ -307,6 +307,41 @@ event.
   </tr>
 </table>
 
+### Tell the driver something
+
+"Message" below the live picture sends the driver a message with one tap. It fills the
+screen in the kart, whichever dashboard is on.
+
+<table>
+  <tr>
+    <td width="30%" align="center" valign="top" rowspan="2">
+      <b>What the team sends</b><br>
+      <img src="docs/screenshots/comp_messages.png" width="230" alt="The messages to choose from: a red Box, a yellow Box, and a button to write another one"><br>
+      The ready messages, or write one.
+    </td>
+    <td width="70%" align="center" valign="top">
+      <b>Urgent</b><br>
+      <img src="docs/screenshots/comp_driver_urgent.png" width="400" alt="Box, return to pit on your next lap, in white on a red screen"><br>
+      Flashes red for 5 seconds.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <b>Normal</b><br>
+      <img src="docs/screenshots/comp_driver_normal.png" width="400" alt="Box, return to pit on your next lap, in black on a yellow screen"><br>
+      Yellow for 3 seconds.
+    </td>
+  </tr>
+</table>
+
+- **Did it arrive?** Below the button you see whether each message was shown. The phone
+  in the kart needs internet for it. A message that cannot be shown within 15 seconds
+  never appears, so an old "Box" does not come up a lap later.
+- **Only the team** of the event can send messages.
+- **Your own ready messages** are under Settings > Team messages, a list for each kind.
+
+### Good to know
+
 - **Start in the event:** press "Start driving" on its page. A session started on the
   Drive tab is not part of the event.
 - **Lap to beat:** the fastest lap that someone shares, or the one your team picks.
@@ -323,7 +358,7 @@ event.
   <tr>
     <td width="33%" align="center" valign="top">
       <b>Settings</b><br>
-      <img src="docs/screenshots/settings.png" width="230" alt="Settings for live timing, and the pages Visual and About"><br>
+      <img src="docs/screenshots/settings.png" width="230" alt="Settings for live timing, and the pages Team messages, Visual and About"><br>
       How live timing starts, which best lap it compares with, and the ghost's head start.
     </td>
     <td width="33%" align="center" valign="top">
@@ -345,7 +380,7 @@ downloads the version from the releases here, and Android asks to install it.
 
 ## What comes next
 
-Pit messages from the team to the driver, ideal lap and export, phone-free recording on the Mini S, then video and heart rate.
+Ideal lap and export, phone-free recording on the Mini S, then video and heart rate.
 
 ## For developers
 

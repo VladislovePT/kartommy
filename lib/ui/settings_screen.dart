@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../live_session.dart';
 import 'about_screen.dart';
+import 'messages_screen.dart';
 import 'pages.dart';
 import 'setting_slider.dart';
 import 'sync_screen.dart';
@@ -106,6 +107,13 @@ class SettingsScreen extends StatelessWidget {
             SyncTile(sync),
             const SizedBox(height: 10),
           ],
+          _Section(
+            icon: Icons.campaign_outlined,
+            title: 'Team messages',
+            subtitle: 'What you can tell the driver with one tap',
+            page: () => MessagesScreen(app),
+          ),
+          const SizedBox(height: 10),
           _Section(
             icon: Icons.palette_outlined,
             title: 'Visual',

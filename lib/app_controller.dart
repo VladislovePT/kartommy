@@ -18,6 +18,7 @@ import 'leaderboard/racefacer.dart';
 import 'live/live_info.dart';
 import 'live/live_point.dart';
 import 'live/live_sender.dart';
+import 'live/team_message.dart';
 import 'live_session.dart';
 import 'core/racebox_protocol.dart';
 import 'core/sample.dart';
@@ -129,6 +130,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     }
     _liveUpright = settings['liveUpright'] == true;
     _watchable = settings['watchable'] == true;
+    _premade = TeamMessage.listFrom(settings['messages']);
     final id = settings['deviceId'], name = settings['deviceName'];
     // Before 1.23 only the connected RaceBox was saved.
     _lastRaceBoxId = switch (settings['lastRaceBox'] ?? id) {
@@ -156,6 +158,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'ghostLead': _ghostLeadMs,
     'liveUpright': _liveUpright,
     'watchable': _watchable,
+    'messages': [for (final m in _premade) m.toJson()],
     'lastRaceBox': _lastRaceBoxId,
     if (device case final RaceBoxDevice d) ...{
       'deviceId': d.id,
@@ -339,6 +342,28 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   Future<void> setWatchable(bool on) async {
     _watchable = on;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  List<TeamMessage> _premade = TeamMessage.standard;
+
+  /// Messages to send to a driver with one tap, normal and urgent ones.
+  List<TeamMessage> premade({required bool urgent}) => [
+    for (final m in _premade)
+      if (m.urgent == urgent) m,
+  ];
+
+  /// Puts [message] in the place of [old]. Without [old] it is added, and
+  /// without [message] the old one is deleted.
+  Future<void> setPremade(TeamMessage? old, TeamMessage? message) async {
+    final all = [..._premade];
+    final i = old == null ? -1 : all.indexOf(old);
+    if (i >= 0) all.removeAt(i);
+    if (message != null && !all.contains(message)) {
+      all.insert(i >= 0 ? i : all.length, message);
+    }
+    _premade = all;
     notifyListeners();
     await _saveSettings();
   }

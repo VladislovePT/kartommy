@@ -706,5 +706,89 @@ void main() {
       expect(await seenBy(ana), isEmpty);
       expect(await seenBy('vlad@example.com'), hasLength(1));
     });
+
+    test('only the team can tell its driver something', () async {
+      await make();
+      await join(ana);
+      Future<Map<dynamic, dynamic>> kart([
+        Map<String, Object> more = const {},
+      ]) async =>
+          (await call(
+                'POST',
+                '/api/live/d1',
+                body: {
+                  'event': 'e1',
+                  'info': {'kart': '390 cc'},
+                  ...more,
+                },
+              )).$2
+              as Map;
+      const box = {'title': ' Box ', 'text': 'Next lap', 'urgent': true};
+      Future<int> say(String id, String? who, [Object body = box]) async =>
+          (await call(
+            'PUT',
+            '/api/live/d1/messages/$id',
+            as: who,
+            body: body,
+          )).$1;
+
+      expect((await kart()).containsKey('messages'), isFalse);
+      final rev = (await call('GET', '/api/live/d1', as: ana)).$2['rev'];
+      expect(await say('m1', eve), 404);
+      expect(await say('m1', null), 403);
+      expect(await say('m1', ana, {'title': ' '}), 400);
+      expect(await say('m1', ana, {'title': 'x' * 21}), 400);
+      expect(await say('m1', ana, {'title': 'Box', 'text': 'x' * 81}), 400);
+      expect((await kart()).containsKey('messages'), isFalse);
+
+      expect(await say('m1', ana), 200);
+      // The answer got lost, so the phone sends it again.
+      expect(await say('m1', ana), 200);
+      // The kart gets it until it says that it was on the screen.
+      for (var i = 0; i < 2; i++) {
+        final message = ((await kart())['messages'] as List).single as Map;
+        expect(message.remove('ageMs'), lessThan(5000));
+        expect(message, {
+          'id': 'm1',
+          'title': 'Box',
+          'text': 'Next lap',
+          'urgent': true,
+        });
+      }
+      Future<Map<dynamic, dynamic>> seen(Object? after) async =>
+          (await call('GET', '/api/live/d1?after=$after', as: ana)).$2 as Map;
+      var news = await seen(rev);
+      expect((news['messages'] as List).single['shown'], isFalse);
+      expect((news['messages'] as List).single['by'], 'ana');
+      expect(
+        (await kart({
+          'shown': ['m1', 'other'],
+        })).containsKey('messages'),
+        isFalse,
+      );
+      news = await seen(news['rev']);
+      expect((news['messages'] as List).single['shown'], isTrue);
+      // Nothing new about messages.
+      await kart();
+      expect((await seen(news['rev'])).containsKey('messages'), isFalse);
+
+      await kart({'ended': true});
+      expect(await say('m2', ana), 404);
+    });
+
+    test('nobody can write to a drive outside an event', () async {
+      await call('POST', '/api/live/d1', body: {'info': <String, int>{}});
+      for (final who in ['vlad@example.com', ana]) {
+        expect(
+          (await call(
+            'PUT',
+            '/api/live/d1/messages/m1',
+            as: who,
+            body: {'title': 'Box'},
+          )).$1,
+          404,
+        );
+      }
+    });
   });
 }

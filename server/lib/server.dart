@@ -39,7 +39,10 @@ class _Refusal implements Exception {
 ///   POST   /api/transfers/ID/accept, /api/transfers/ID/decline
 ///   GET    /api/live                {streams}: who lets others watch right now
 ///   POST   /api/live/ID             the phone in the kart sends news of a drive:
-///                                   {info, event, now, points, ended}
+///                                   {info, event, now, points, shown, ended}.
+///                                   The answer has messages for the driver
+///   PUT    /api/live/ID/messages/ID the team tells the driver something:
+///                                   {title, text, urgent}
 ///   GET    /api/live/ID             news after ?after=REV, which it waits for up
 ///                                   to ?wait=SECONDS. ?by= tells viewers apart
 ///   GET    /api/events              {events}: those whose team the person is in
@@ -60,7 +63,7 @@ class _Refusal implements Exception {
 /// under /api/people, what is offered to that person under /api/transfers,
 /// live drives, and the events of their teams. A session is shared when it says
 /// so itself: "shared". A live drive that belongs to an event is only for its
-/// team.
+/// team, and only that team can send its driver messages.
 class KartommyServer {
   KartommyServer(this.guard, this.folder, {this.version = ''});
 
@@ -186,7 +189,28 @@ class KartommyServer {
           'watching': stream.watching,
           // After a restart of the server.
           'needInfo': stream.info == null,
+          if (stream.waiting case final messages when messages.isNotEmpty)
+            'messages': messages,
         });
+      case ('PUT', ['api', 'live', final id, 'messages', final message])
+          when Archive.validId(id) && Archive.validId(message):
+        final stream = _live[id];
+        // Friends may watch other drives, but only a team can say something.
+        if (stream == null ||
+            stream.ended ||
+            stream.event == null ||
+            !(await _events).isMember(stream.event!, email) ||
+            !_mayWatch(await _events, stream, email)) {
+          throw const _Refusal(404, 'Not live');
+        }
+        final said = LiveMessage.parse(
+          message,
+          _name(email, archive),
+          await _object(request),
+        );
+        if (said == null) throw const _Refusal(400, 'Not a message');
+        stream.say(said);
+        _json(response, {'ok': true});
       case ('GET', ['api', 'live', final id]) when Archive.validId(id):
         final stream = _live[id];
         if (stream == null || !_mayWatch(await _events, stream, email)) {

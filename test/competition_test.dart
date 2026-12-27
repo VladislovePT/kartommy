@@ -13,10 +13,13 @@ import 'package:kartommy/live/lap_against.dart';
 import 'package:kartommy/live/live_point.dart';
 import 'package:kartommy/live/live_sender.dart';
 import 'package:kartommy/live/live_watcher.dart';
+import 'package:kartommy/live/team_message.dart';
 import 'package:kartommy/live_session.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/ui/join_screen.dart';
 import 'package:kartommy/ui/live_screen.dart';
+import 'package:kartommy/ui/message_view.dart';
+import 'package:kartommy/ui/theme.dart';
 import 'package:kartommy/ui/track_map.dart';
 import 'package:kartommy/ui/watch_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -260,6 +263,49 @@ void main() {
       expect(vlad.sync!.events['e1']!.beat, isNull);
     });
 
+    test('a message reaches the driver, or the team hears that not', () async {
+      final ana = await phones.phone('ana', as: 'ana@example.com');
+      final vlad = await phones.phone('vlad');
+      await ana.sync!.joinEvent('e1', await make(vlad), shares: false);
+      await vlad.connect(FakeDevice());
+      await vlad.startSession(event: vlad.sync!.events['e1']);
+      final inbox = vlad.sender.inbox..visible = true;
+      await until(() => vlad.sender.state == SenderState.live, 'the sender');
+      final streams =
+          (await ana.sync!.serverVia(HttpClient())!.liveStreams())['streams']
+              as List;
+      final watcher = LiveWatcher(
+        (c) => ana.sync!.serverVia(c),
+        LiveDrive.fromServer(streams.single)!.id,
+      );
+      phones.cleanUp.add(() async => watcher.dispose());
+      await until(() => watcher.messages != null, 'the viewer');
+      expect(watcher.driverCanRead, isTrue);
+
+      const box = TeamMessage('Box', 'Next lap', urgent: true);
+      expect(await watcher.say(box), isNull);
+      await until(() => inbox.current != null, 'the message');
+      expect(inbox.current, box);
+      await until(
+        () =>
+            watcher.messages!.isNotEmpty &&
+            watcher.stateOf(watcher.messages!.single) == MessageState.shown,
+        'the team to hear of it',
+      );
+      expect(watcher.messages!.single.by, 'ana');
+
+      // Live timing is not on the screen when the drive ends.
+      inbox.visible = false;
+      expect(await watcher.say(const TeamMessage('Push', '')), isNull);
+      await until(() => watcher.messages!.length == 2, 'the second one');
+      expect(watcher.stateOf(watcher.messages!.last), MessageState.waiting);
+      await vlad.stopSession();
+      expect(inbox.current, isNull);
+      await until(() => watcher.ended, 'the end');
+      expect(watcher.stateOf(watcher.messages!.last), MessageState.missed);
+      expect(await watcher.say(box), contains('over'));
+    });
+
     test('leaving, and an event that is deleted', () async {
       final ana = await phones.phone('ana', as: 'ana@example.com');
       final vlad = await phones.phone('vlad');
@@ -453,6 +499,42 @@ void main() {
       await shot('watch_wide');
       tester.view.physicalSize = upright * 2;
       await tester.pump(const Duration(milliseconds: 200));
+
+      // Tiago tells Vlad to come in.
+      for (final (urgent, title) in [(true, 'BOX'), (false, 'BOX')]) {
+        await tap(find.text('Message Vlad'));
+        expect(find.text(title), findsNWidgets(2));
+        await shot('messages');
+        await tap(urgent ? find.text(title).first : find.text(title).last);
+        await waitFor(tester, find.text('On its way'));
+        await tester.pumpWidget(const SizedBox());
+        if (screenshots) tester.view.physicalSize = const Size(852, 393) * 2;
+        await tester.pumpWidget(
+          MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: karTommyTheme(),
+            home: LiveScreen(vlad),
+          ),
+        );
+        await waitFor(tester, find.byType(MessageView));
+        expect(vlad.sender.inbox.current, TeamMessage.standard[urgent ? 1 : 0]);
+        expect(find.text('Return to Pit on your next lap'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 100));
+        await shot(urgent ? 'driver_urgent' : 'driver_normal');
+        // Not a moment longer than it should.
+        await waitUntil(tester, () => vlad.sender.inbox.current == null);
+        await tester.pump();
+        expect(find.byType(MessageView), findsNothing);
+        await waitUntil(tester, () => vlad.sender.inbox.unconfirmed.isEmpty);
+        await tester.pumpWidget(const SizedBox());
+        tester.view.physicalSize = upright * 2;
+        await tester.pumpWidget(KarTommyApp(tiago));
+        await tap(find.text('Sport'));
+        await tap(find.text('Watch live'));
+        await waitFor(tester, find.text('Shown to Vlad'));
+      }
+      await waitFor(tester, find.byType(KartArrow));
+      await shot('watch_told');
 
       if (screenshots) {
         // The hotspot is gone.
