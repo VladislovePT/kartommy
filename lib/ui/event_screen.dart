@@ -9,7 +9,7 @@ import '../core/lap_timer.dart';
 import '../live/live_watcher.dart';
 import '../sync/sync_controller.dart';
 import 'beat_screen.dart';
-import 'competition_tab.dart';
+import 'sport_tab.dart';
 import 'device_screen.dart';
 import 'event_edit_screen.dart';
 import 'event_parts.dart';
@@ -76,7 +76,7 @@ class _EventScreenState extends State<EventScreen> {
     ShareParams(
       text:
           'Join my team for ${e.name} (${formatStart(e.at)}) in KarTommy: '
-          'Competition, then Join.\nTeam code: ${e.code}',
+          'Sport, then Join.\nTeam code: ${e.code}',
       // Where a tablet shows the list of apps.
       sharePositionOrigin: const Rect.fromLTWH(20, 80, 200, 80),
     ),

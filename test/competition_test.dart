@@ -335,7 +335,7 @@ void main() {
 
       // Vlad makes the event.
       await tester.pumpWidget(KarTommyApp(vlad));
-      await tap(find.text('Competition'));
+      await tap(find.text('Sport'));
       await waitFor(tester, find.text('New event'));
       await shot('empty');
       await tap(find.text('New event'));
@@ -360,7 +360,7 @@ void main() {
       // Ana joins with the code.
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(KarTommyApp(ana));
-      await tap(find.text('Competition'));
+      await tap(find.text('Sport'));
       await tap(find.text('Join'));
       await tester.enterText(find.byType(TextField), event.code.toLowerCase());
       await waitFor(tester, find.text('Batalha 3 hours'));
@@ -376,7 +376,7 @@ void main() {
       // Vlad chooses Ana's lap.
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(KarTommyApp(vlad));
-      await tap(find.text('Competition'));
+      await tap(find.text('Sport'));
       await waitUntil(
         tester,
         () => vlad.sync!.events[event.id]!.beat?.name == 'Ana',
@@ -429,7 +429,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       tester.view.physicalSize = upright * 2;
       await tester.pumpWidget(KarTommyApp(tiago));
-      await tap(find.text('Competition'));
+      await tap(find.text('Sport'));
       await waitFor(tester, find.text('Vlad is driving'));
       await shot('tab_live');
       await tap(find.text('Watch live'));

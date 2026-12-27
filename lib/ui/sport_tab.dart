@@ -15,16 +15,16 @@ import 'theme.dart';
 import 'watch_screen.dart';
 
 /// The events of the user's teams, those with someone on track first.
-class CompetitionTab extends StatefulWidget {
-  const CompetitionTab(this.app, {super.key});
+class SportTab extends StatefulWidget {
+  const SportTab(this.app, {super.key});
 
   final AppController app;
 
   @override
-  State<CompetitionTab> createState() => _CompetitionTabState();
+  State<SportTab> createState() => _SportTabState();
 }
 
-class _CompetitionTabState extends State<CompetitionTab> {
+class _SportTabState extends State<SportTab> {
   AppController get app => widget.app;
 
   @override

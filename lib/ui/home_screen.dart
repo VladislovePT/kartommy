@@ -10,7 +10,7 @@ import '../core/venues.dart';
 import '../device/kart_device.dart';
 import '../sync/transfers.dart';
 import 'about_screen.dart';
-import 'competition_tab.dart';
+import 'sport_tab.dart';
 import 'device_screen.dart';
 import 'glass.dart';
 import 'kart_picker.dart';
@@ -34,7 +34,7 @@ String formatDate(DateTime utc) {
 enum _Tab {
   drive('Drive', Icons.sports_motorsports_outlined),
   tracks('Tracks', Icons.route_outlined),
-  competition('Competition', Icons.emoji_events_outlined),
+  sport('Sport', Icons.emoji_events_outlined),
   friends('Friends', Icons.people_outline_rounded);
 
   const _Tab(this.label, this.icon);
@@ -196,8 +196,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             app,
                             onChosen: () => setState(() => _tab = _Tab.drive),
                           )
-                        else if (tab == _Tab.competition)
-                          CompetitionTab(app)
+                        else if (tab == _Tab.sport)
+                          SportTab(app)
                         else
                           ..._friends(),
                       ],
@@ -482,7 +482,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// What waits for the user on a tab.
   int _waiting(_Tab tab) => switch (tab) {
     _Tab.friends => _offers.length,
-    _Tab.competition => app.sync?.events.asking.length ?? 0,
+    _Tab.sport => app.sync?.events.asking.length ?? 0,
     _ => 0,
   };
 
