@@ -260,7 +260,9 @@ class AccessLogin {
       request.write(Uri(queryParameters: form).query);
     }
     final response = await request.close().timeout(const Duration(seconds: 30));
-    final text = await utf8.decodeStream(response);
+    final text = await utf8
+        .decodeStream(response)
+        .timeout(const Duration(seconds: 30));
     try {
       return (response.statusCode, jsonDecode(text) as Map<String, dynamic>);
     } catch (_) {

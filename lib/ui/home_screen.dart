@@ -13,6 +13,7 @@ import 'about_screen.dart';
 import 'device_screen.dart';
 import 'glass.dart';
 import 'kart_picker.dart';
+import 'live_now.dart';
 import 'live_screen.dart';
 import 'pages.dart';
 import 'profile_screen.dart';
@@ -492,6 +493,7 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.only(bottom: 10),
           child: OfferTile(app, o, key: ValueKey(o.id)),
         ),
+      if (sync != null && sync.signedIn) LiveNow(app),
       for (final f in friends)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),

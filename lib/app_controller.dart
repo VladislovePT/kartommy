@@ -13,6 +13,9 @@ import 'core/map_style.dart';
 import 'leaderboard/board_follower.dart';
 import 'leaderboard/leaderboard.dart';
 import 'leaderboard/racefacer.dart';
+import 'live/live_info.dart';
+import 'live/live_point.dart';
+import 'live/live_sender.dart';
 import 'live_session.dart';
 import 'core/racebox_protocol.dart';
 import 'core/sample.dart';
@@ -37,6 +40,9 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   /// Knows the version of the app and finds newer ones.
   Updater? updater;
+
+  /// Lets others watch a drive while it goes on.
+  late final sender = LiveSender((client) => sync?.serverVia(client));
 
   List<Track> _tracks = [];
   List<SessionInfo> sessions = [];
@@ -120,6 +126,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       _ghostLeadMs = lead.clamp(0, maxGhostLeadMs).round();
     }
     _liveUpright = settings['liveUpright'] == true;
+    _watchable = settings['watchable'] == true;
     final id = settings['deviceId'], name = settings['deviceName'];
     // Before 1.23 only the connected RaceBox was saved.
     _lastRaceBoxId = switch (settings['lastRaceBox'] ?? id) {
@@ -146,6 +153,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'boardByServerName': _boardByServerName,
     'ghostLead': _ghostLeadMs,
     'liveUpright': _liveUpright,
+    'watchable': _watchable,
     'lastRaceBox': _lastRaceBoxId,
     if (device case final RaceBoxDevice d) ...{
       'deviceId': d.id,
@@ -223,6 +231,9 @@ class AppController extends ChangeNotifier implements SyncLocal {
         session.recorder.add(message.toFrame());
         final wasRunning = session.timer?.running ?? false;
         final lap = session.add(sample);
+        if (sample.usable) {
+          sender.add(LivePoint.of(sample, session.delta?.seconds));
+        }
         if (lap != null) {
           session.info = session.info.withLaps(
             session.info.track,
@@ -315,6 +326,17 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   Future<void> setLiveUpright(bool upright) async {
     _liveUpright = upright;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  bool _watchable = false;
+
+  /// Everyone on the same server may watch while this phone records.
+  bool get watchable => _watchable;
+
+  Future<void> setWatchable(bool on) async {
+    _watchable = on;
     notifyListeners();
     await _saveSettings();
   }
@@ -478,7 +500,12 @@ class AppController extends ChangeNotifier implements SyncLocal {
         simulated: simulated,
       ),
     );
+    if (_watchable && (sync?.signedIn ?? false)) sender.start(_liveInfo);
   }
+
+  /// Goes on across a change of driver.
+  Map<String, dynamic> _liveInfo() =>
+      LiveInfo.of(live!, driver: liveDriver?.name).toJson();
 
   Future<void> _record(SessionInfo info) async {
     final session = LiveSession(
@@ -773,6 +800,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     await _changing;
     final session = live;
     if (session == null) return null;
+    sender.end();
     live = null;
     final info = await _finish(session);
     sync?.changed();

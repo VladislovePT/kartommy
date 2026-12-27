@@ -8,6 +8,7 @@ import '../app_controller.dart';
 import '../core/lap_timer.dart';
 import '../core/live_style.dart';
 import '../device/kart_device.dart';
+import '../live/live_sender.dart';
 import '../live_session.dart';
 import 'board_strip.dart';
 import 'close_up_map.dart';
@@ -370,9 +371,27 @@ class _LiveScreenState extends State<LiveScreen> {
       ),
       _ when !app.ready => (text: 'Waiting for GPS', level: LiveLevel.waiting),
       _ => (
-        text: ['Recording', ?app.liveDriver?.name].join(' '),
+        text: [
+          ['Recording', ?app.liveDriver?.name].join(' '),
+          ?_watchers,
+        ].join(', '),
         level: LiveLevel.good,
       ),
+    };
+  }
+
+  /// Whether others can see the drive now. Never a problem for the driver:
+  /// timing and recording do not need it.
+  String? get _watchers {
+    final sender = widget.app.sender;
+    return switch (sender.state) {
+      SenderState.off => null,
+      SenderState.connecting || SenderState.offline => 'offline',
+      SenderState.live when sender.watching > 0 =>
+        '${sender.watching} watching',
+      SenderState.live => 'live',
+      SenderState.signIn => 'not live: sign in again',
+      SenderState.serverTooOld => 'not live: update the server',
     };
   }
 

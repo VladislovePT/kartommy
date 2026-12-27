@@ -25,10 +25,16 @@ class ItemRefused implements Exception {
 
 /// Talks to the server. The addresses are listed in server/lib/server.dart.
 class SyncServer {
-  SyncServer(this.login, this.client);
+  SyncServer(this.login, this.client, {HttpClient? tokens})
+    : _tokens = tokens ?? client;
 
   final AccessLogin login;
   final HttpClient client;
+
+  /// Renews the login. Its own when [client] may be closed at any moment: an
+  /// answer with new tokens must not get lost, because the old ones may not work
+  /// any more.
+  final HttpClient _tokens;
 
   Future<String> me() async =>
       (await _json(await _open('GET', '/api/me')))['email'] as String;
@@ -132,6 +138,42 @@ class SyncServer {
         as String;
   }
 
+  /// Who can be watched right now.
+  Future<Map<String, dynamic>> liveStreams() async =>
+      _json(await _open('GET', '/api/live', item: 'live'));
+
+  /// Sends news of a drive to those who watch.
+  Future<Map<String, dynamic>> sendLive(
+    String id,
+    Map<String, dynamic> news,
+  ) async {
+    final body = utf8.encode(jsonEncode(news));
+    return _json(
+      await _open(
+        'POST',
+        '/api/live/$id',
+        item: 'live/$id',
+        length: body.length,
+        body: () => Stream.value(body),
+      ),
+    );
+  }
+
+  /// News of a drive after revision [after]. The server waits for it for up to
+  /// [wait].
+  Future<Map<String, dynamic>> watchLive(
+    String id, {
+    required int after,
+    required Duration wait,
+    required String by,
+  }) async => _json(
+    await _open(
+      'GET',
+      '/api/live/$id?after=$after&wait=${wait.inSeconds}&by=$by',
+      item: 'live/$id',
+    ),
+  );
+
   /// Cloudflare answers with a page of its own, the server says why.
   static String _refusal(String text) {
     try {
@@ -154,7 +196,7 @@ class SyncServer {
     Stream<List<int>> Function()? body,
   }) async {
     for (var renew = false; ; renew = true) {
-      final token = await login.token(client, renew: renew);
+      final token = await login.token(_tokens, renew: renew);
       final request = await client.openUrl(method, login.server.resolve(path));
       request
         ..followRedirects = false

@@ -91,6 +91,14 @@ person sees the offer, with your name. The recording waits in `/data/transfers`.
 is accepted it belongs to them, and your phones take it out of your sessions. When it is
 declined or taken back, the copy is deleted.
 
+## Watching live
+
+Someone who turns on "Friends can watch me live" sends each drive to the server while
+it goes on, and everyone you let in can watch it. This is only kept in memory: it is
+gone ten minutes after the drive, or when the container restarts. The phone in the
+kart sends once a second and viewers ask for news, both as ordinary requests, so
+Cloudflare needs no other settings.
+
 ## How it works
 
 - Cloudflare signs a note with the person's email address for every request. The

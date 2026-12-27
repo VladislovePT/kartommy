@@ -379,4 +379,83 @@ void main() {
     );
     expect(Archive.validId('batalha-reverse'), isTrue);
   });
+
+  group('live', () {
+    const ana = 'ana@example.com';
+
+    test('passes on what the kart sends, in the order it came', () async {
+      expect((await call('GET', '/api/live')).$2, {'streams': isEmpty});
+      expect((await call('GET', '/api/live/d1')).$1, 404);
+      // As after a restart of the server: the kart has told it already.
+      expect((await call('POST', '/api/live/d1', body: {'points': 'AA'})).$2, {
+        'watching': 0,
+        'needInfo': true,
+      });
+      expect((await call('GET', '/api/live')).$2, {'streams': isEmpty});
+      await call(
+        'POST',
+        '/api/live/d1',
+        body: {
+          'info': {'kart': '390 cc'},
+          'now': {'quietMs': 20},
+          'points': 'BB',
+        },
+      );
+      final list = (await call('GET', '/api/live', as: ana)).$2['streams'];
+      expect(list, hasLength(1));
+      expect(list[0], containsPair('name', 'vlad'));
+      expect(list[0], containsPair('mine', false));
+
+      final (_, first) = await call('GET', '/api/live/d1?by=x', as: ana);
+      expect(first['points'], ['AA', 'BB']);
+      expect(first['info'], {'kart': '390 cc'});
+      expect(first['ended'], isFalse);
+
+      // Waits until there is news, and only gets the news.
+      final waiting = call(
+        'GET',
+        '/api/live/d1?after=${first['rev']}&wait=30&by=x',
+        as: ana,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final (_, sent) = await call(
+        'POST',
+        '/api/live/d1',
+        body: {'points': 'CC', 'ended': true},
+      );
+      expect(sent, {'watching': 1, 'needInfo': false});
+      final (_, next) = await waiting;
+      expect(next['points'], ['CC']);
+      expect(next.containsKey('info'), isFalse);
+      expect(next['ended'], isTrue);
+      // Over, so there is nothing to choose any more.
+      expect((await call('GET', '/api/live')).$2, {'streams': isEmpty});
+    });
+
+    test('answers without news after the wait', () async {
+      await call('POST', '/api/live/d1', body: {'info': <String, int>{}});
+      final rev = (await call('GET', '/api/live/d1')).$2['rev'];
+      final watch = Stopwatch()..start();
+      final (_, answer) = await call('GET', '/api/live/d1?after=$rev&wait=1');
+      expect(watch.elapsedMilliseconds, greaterThan(900));
+      expect(answer['points'], isEmpty);
+      expect(answer['ageMs'], greaterThan(900));
+    });
+
+    test('nobody can send for someone else, or without a login', () async {
+      await call('POST', '/api/live/d1', body: {'info': <String, int>{}});
+      expect(
+        (await call('POST', '/api/live/d1', as: ana, body: {'ended': true})).$1,
+        409,
+      );
+      for (final (method, path) in [
+        ('GET', '/api/live'),
+        ('GET', '/api/live/d1'),
+        ('POST', '/api/live/d1'),
+      ]) {
+        expect((await call(method, path, as: null)).$1, 403);
+      }
+      expect((await call('GET', '/api/live')).$2['streams'], hasLength(1));
+    });
+  });
 }
