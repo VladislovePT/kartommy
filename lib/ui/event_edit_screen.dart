@@ -8,6 +8,7 @@ import '../core/lap_timer.dart';
 import '../core/track.dart';
 import 'event_parts.dart';
 import 'event_screen.dart';
+import 'glass.dart';
 import 'kart_picker.dart';
 import 'pages.dart';
 import 'theme.dart';
@@ -31,6 +32,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
   late String? _kart = widget.event == null
       ? app.selectedKart
       : widget.event!.kart;
+  late EventKind _kind = widget.event?.kind ?? EventKind.race;
   late DateTime _at = widget.event?.at ?? _nextSaturday();
   bool _share = true, _busy = false;
 
@@ -140,6 +142,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
     var problem = await sync.saveEvent(
       _id,
       name: _name.text,
+      kind: _kind,
       track: _track!,
       kart: _kart,
       at: _at,
@@ -151,6 +154,13 @@ class _EventEditScreenState extends State<EventEditScreen> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (problem != null) return say(messenger, problem);
+    if (event != null && event.kind != _kind) {
+      say(
+        messenger,
+        'Saved as a ${event.kind.label.toLowerCase()}. Your server needs an '
+        'update for ${_kind.label.toLowerCase()} events.',
+      );
+    }
     if (widget.event != null) return Navigator.pop(context);
     await Navigator.pushReplacement<void, void>(
       context,
@@ -192,6 +202,28 @@ class _EventEditScreenState extends State<EventEditScreen> {
                   hintText: 'For example Leiria night race',
                   counterText: '',
                 ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Column(
+                children: [
+                  SizedBox(
+                    height: 52,
+                    child: Tabs(
+                      {for (final k in EventKind.values) k: k.label},
+                      _kind,
+                      (k) => setState(() => _kind = k),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                    child: Text(_kind.explanation, style: Kt.label),
+                  ),
+                ],
               ),
             ),
           ),

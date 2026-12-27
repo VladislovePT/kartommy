@@ -627,6 +627,58 @@ void main() {
       expect(moved['members'][0]['shares'], isTrue);
     });
 
+    test(
+      'keeps the kind of event, also when an older app changes it',
+      () async {
+        expect((await make())['kind'], isNull);
+        Future<(int, dynamic)> put(Map<String, Object?> more) =>
+            call('PUT', '/api/events/e1', body: {...details, ...more});
+        expect((await put({'kind': 'endurance'})).$2['kind'], 'endurance');
+        expect((await put({'name': 'Day race'})).$2['kind'], 'endurance');
+        expect((await put({'kind': 'race'})).$2['kind'], 'race');
+        expect((await put({'kind': 'rally'})).$1, 400);
+      },
+    );
+
+    test('says who someone is on the leaderboard', () async {
+      await make();
+      final (_, e) = await join(ana);
+      final id = idOf(e, 'ana');
+      final path = '/api/events/e1/members/$id/board';
+      Future<dynamic> board() async =>
+          ((await call('GET', '/api/events/e1')).$2['members'] as List)
+              .firstWhere((m) => m['id'] == id)['board'];
+      const link = {'name': 'ANA S.', 'row': '12'};
+      // Anyone in the team can, because Ana may be driving already.
+      expect((await call('PUT', path, body: link)).$1, 200);
+      expect(await board(), link);
+      expect((await call('PUT', path, as: eve, body: link)).$1, 404);
+      expect((await call('PUT', path, body: {'name': 5})).$1, 400);
+      expect(
+        (await call('PUT', path, body: {'name': 'x' * 81, 'row': ''})).$1,
+        400,
+      );
+
+      await http.close(force: true);
+      await start();
+      expect(await board(), link);
+      // Another kart is still the same leaderboard, another track is not.
+      await call('PUT', '/api/events/e1', body: {...details, 'kart': null});
+      expect(await board(), link);
+      await call('PUT', path, body: {'name': null});
+      expect(await board(), isNull);
+      await call('PUT', path, body: link);
+      await call(
+        'PUT',
+        '/api/events/e1',
+        body: {
+          ...details,
+          'track': {'id': 'batalha'},
+        },
+      );
+      expect(await board(), isNull);
+    });
+
     test('roles, leaving and the end', () async {
       await make();
       final (_, e) = await join(ana);

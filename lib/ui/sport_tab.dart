@@ -11,6 +11,7 @@ import 'join_screen.dart';
 import 'live_drives.dart';
 import 'live_now.dart';
 import 'profile_screen.dart' show count;
+import 'race_screen.dart';
 import 'theme.dart';
 import 'watch_screen.dart';
 
@@ -78,6 +79,7 @@ class _SportTabState extends State<SportTab> {
             for (final e in next)
               _tile(e, Icons.calendar_today_outlined, [
                 formatStart(e.at, short: true),
+                if (e.kind == EventKind.endurance) e.kind.label,
                 '${e.members.length} in the team',
               ]),
             if (over.isNotEmpty) const SectionTitle('Finished'),
@@ -91,8 +93,8 @@ class _SportTabState extends State<SportTab> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(4, 0, 4, 18),
                 child: Text(
-                  'Set up a team for a race. Everyone in it can watch who is '
-                  'driving, against the best lap of the team.',
+                  'Set up a normal race or an endurance. Everyone in it can '
+                  'watch who is driving, against the best lap of the team.',
                   style: Kt.label,
                 ),
               ),
@@ -164,7 +166,10 @@ class _SportTabState extends State<SportTab> {
             const SizedBox(height: 6),
             Text(e.name, style: Theme.of(context).textTheme.titleLarge),
             Text(formatPlace(e.track, e.kart), style: Kt.label),
-            for (final d in drives) DriveRow(app, d),
+            if (e.kind == EventKind.race)
+              RaceDrives(app, e, drives)
+            else
+              for (final d in drives) DriveRow(app, d),
           ],
         ),
       ),
@@ -201,6 +206,35 @@ class LiveLabel extends StatelessWidget {
   }
 }
 
+/// Everyone who is driving in a normal race, with one button to watch them all.
+class RaceDrives extends StatelessWidget {
+  const RaceDrives(this.app, this.event, this.drives, {super.key});
+
+  final AppController app;
+  final TeamEvent event;
+  final List<LiveDrive> drives;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final d in drives) ...[const SizedBox(height: 14), _DriveFacts(d)],
+      const SizedBox(height: 14),
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: () => Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => RaceScreen(app, event.id, drives: drives),
+            ),
+          ),
+          child: const Text('Watch the race'),
+        ),
+      ),
+    ],
+  );
+}
+
 /// Who is driving, with the button to watch.
 class DriveRow extends StatelessWidget {
   const DriveRow(this.app, this.drive, {super.key});
@@ -210,40 +244,10 @@ class DriveRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final best = LapTimer.bestOf(drive.info.laps)?.durationUs;
     return Column(
       children: [
         const SizedBox(height: 14),
-        Row(
-          children: [
-            Avatar(drive.driver, id: drive.driver),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    drive.mine && drive.info.driver == null
-                        ? 'You are driving'
-                        : '${drive.driver} is driving',
-                    style: Theme.of(context).textTheme.bodyLarge,
-                  ),
-                  Text(
-                    [
-                      if (drive.info.lapStartUs != null)
-                        'Lap ${drive.info.laps.length + 1}'
-                      else
-                        'Not on a lap yet',
-                      if (best != null) 'best ${formatLap(best)}',
-                      if (drive.info.simulated) 'simulated',
-                    ].join(', '),
-                    style: Kt.label,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+        _DriveFacts(drive),
         const SizedBox(height: 14),
         SizedBox(
           width: double.infinity,
@@ -253,6 +257,47 @@ class DriveRow extends StatelessWidget {
               MaterialPageRoute(builder: (_) => WatchScreen(app, drive)),
             ),
             child: const Text('Watch live'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DriveFacts extends StatelessWidget {
+  const _DriveFacts(this.drive);
+
+  final LiveDrive drive;
+
+  @override
+  Widget build(BuildContext context) {
+    final best = LapTimer.bestOf(drive.info.laps)?.durationUs;
+    return Row(
+      children: [
+        Avatar(drive.driver, id: drive.driver),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                drive.mine && drive.info.driver == null
+                    ? 'You are driving'
+                    : '${drive.driver} is driving',
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+              Text(
+                [
+                  if (drive.info.lapStartUs != null)
+                    'Lap ${drive.info.laps.length + 1}'
+                  else
+                    'Not on a lap yet',
+                  if (best != null) 'best ${formatLap(best)}',
+                  if (drive.info.simulated) 'simulated',
+                ].join(', '),
+                style: Kt.label,
+              ),
+            ],
           ),
         ),
       ],

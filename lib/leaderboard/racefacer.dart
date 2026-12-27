@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'board_source.dart';
 import 'leaderboard.dart';
 
 /// Reads the public live timing at live.racefacer.com. There is no published
 /// description of it; this is what its own web page uses. So anything may be
 /// missing or change.
-class Racefacer {
+class Racefacer implements BoardSource {
   Racefacer(this.track, {Future<String> Function(Uri)? get})
     : _get = get ?? _download;
 
@@ -14,6 +15,7 @@ class Racefacer {
   final String track;
   final Future<String> Function(Uri) _get;
 
+  @override
   Future<Leaderboard> fetch() async => parse(
     await _get(
       Uri.https('live.racefacer.com', '/ajax/live-data', {'slug': track}),

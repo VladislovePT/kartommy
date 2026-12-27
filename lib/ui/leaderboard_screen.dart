@@ -8,6 +8,17 @@ import 'pages.dart';
 import 'profile_screen.dart' show count;
 import 'theme.dart';
 
+/// "Heat 12, 4:05 left".
+String formatHeat(Leaderboard board) => [
+  if (board.title.isNotEmpty) board.title,
+  if (board.over) 'finished',
+  if (board.secondsLeft case final s? when s > 0)
+    '${s ~/ 60}:${'${s % 60}'.padLeft(2, '0')} left',
+].join(', ');
+
+/// A driver on the leaderboard, who may only have a kart number.
+String nameOfRow(BoardRow r) => r.name.isEmpty ? 'kart ${r.kart}' : r.name;
+
 /// The leaderboard of the track's own timing system, with the user's row.
 class LeaderboardScreen extends StatelessWidget {
   const LeaderboardScreen(this.app, this.venue, {super.key});
@@ -21,7 +32,7 @@ class LeaderboardScreen extends StatelessWidget {
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Are you ${_name(row)}?'),
+        title: Text('Are you ${nameOfRow(row)}?'),
         content: Text(
           personal
               ? 'The app remembers this name for ${venue.name}. You can remove '
@@ -53,11 +64,6 @@ class LeaderboardScreen extends StatelessWidget {
     }
   }
 
-  static String _name(BoardRow r) => r.name.isEmpty ? 'kart ${r.kart}' : r.name;
-
-  static String _left(int seconds) =>
-      '${seconds ~/ 60}:${'${seconds % 60}'.padLeft(2, '0')} left';
-
   @override
   Widget build(BuildContext context) {
     final follower = app.boardAt(venue);
@@ -86,11 +92,7 @@ class LeaderboardScreen extends StatelessWidget {
       Text(venue.name, style: Theme.of(context).textTheme.titleMedium),
       if (board != null && rows.isNotEmpty)
         Text(
-          [
-            if (board.title.isNotEmpty) board.title,
-            if (board.over) 'finished',
-            if (board.secondsLeft case final s? when s > 0) _left(s),
-          ].join(', '),
+          formatHeat(board),
           style: Kt.label.copyWith(fontFeatures: Kt.digits),
         ),
       const SizedBox(height: 12),
@@ -187,7 +189,7 @@ class LeaderboardScreen extends StatelessWidget {
       color: mine ? Kt.best.withValues(alpha: 0.28) : null,
       child: ListTile(
         leading: Text('${r.position ?? '–'}', style: Kt.time(28)),
-        title: Text(_name(r), maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(nameOfRow(r), maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
           [
             if (r.kart.isNotEmpty) 'kart ${r.kart}',

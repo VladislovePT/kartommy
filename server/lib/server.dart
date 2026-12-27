@@ -46,7 +46,7 @@ class _Refusal implements Exception {
 ///   GET    /api/live/ID             news after ?after=REV, which it waits for up
 ///                                   to ?wait=SECONDS. ?by= tells viewers apart
 ///   GET    /api/events              {events}: those whose team the person is in
-///   PUT    /api/events/ID           makes or changes one: {name, track, kart, at}
+///   PUT    /api/events/ID           makes or changes one: {name, kind, track, kart, at}
 ///   DELETE /api/events/ID           for its captain
 ///   GET    /api/events/code/CODE    what someone sees before joining
 ///   POST   /api/events/ID/join      {code, shares}
@@ -56,6 +56,8 @@ class _Refusal implements Exception {
 ///   GET    /api/events/ID/laps/PERSON     its recording
 ///   POST   /api/events/ID/ask/PERSON      asks for a best lap
 ///   PUT    /api/events/ID/members/PERSON  {role}
+///   PUT    /api/events/ID/members/PERSON/board  who that is on the track's own
+///                                   leaderboard: {name, row}, or name null
 ///   DELETE /api/events/ID/members/PERSON  leaves, or takes someone out
 ///   PUT    /api/events/ID/results/ID      a drive: {driver, laps, bestUs, at}
 ///
@@ -173,6 +175,7 @@ class KartommyServer {
                   'id': s.id,
                   'name': _name(s.email, await _open(s.email)),
                   'mine': s.email == email,
+                  'person': _personId(s.email),
                   'event': s.event,
                   'info': s.info,
                   'now': s.now,
@@ -245,7 +248,7 @@ class KartommyServer {
           'joined': event.members.containsKey(email),
         });
       case (final method, ['api', 'events', final id, ...final rest])
-          when Events.validId(id) && rest.length <= 2:
+          when Events.validId(id) && rest.length <= 3:
         await _event(method, id, rest, email, request);
       default:
         throw const _Refusal(404, 'No such address');
@@ -284,6 +287,7 @@ class KartommyServer {
             'role': m.role.name,
             'shares': m.shares,
             'lap': m.lap?.toJson(),
+            'board': m.board,
             // Nobody else's business.
             'asked': who == email && m.asked != null
                 ? await name(m.asked!)
@@ -412,6 +416,13 @@ class KartommyServer {
         final role = Role.values.asNameMap()[(await _object(request))['role']];
         if (role == null) throw const _Refusal(400, 'No such role');
         done = await events.setRole(id, member(person), role);
+      case ('PUT', ['members', final person, 'board']):
+        final json = await _object(request);
+        final board = Member.parseBoard(json);
+        if (board == null && json['name'] != null) {
+          throw const _Refusal(400, 'Not on a leaderboard');
+        }
+        done = await events.setBoard(id, member(person), board);
       case ('DELETE', ['members', final person]):
         final who = member(person);
         // Only the captain can take out someone else.

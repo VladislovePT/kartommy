@@ -3,6 +3,21 @@ import 'package:flutter/foundation.dart';
 import '../core/kart.dart';
 import '../core/track.dart';
 import '../data/store.dart';
+import '../leaderboard/leaderboard.dart';
+
+/// How the people of an event drive.
+enum EventKind {
+  race('Normal race', 'Everyone drives at the same time, each in a kart.'),
+  endurance('Endurance', 'The team takes turns in one kart.');
+
+  const EventKind(this.label, this.explanation);
+
+  final String label, explanation;
+
+  /// Events from before there were kinds are normal races.
+  static EventKind parse(Object? name) =>
+      values.asNameMap()[name] ?? EventKind.race;
+}
 
 /// What a member does in the race.
 enum Role {
@@ -13,6 +28,37 @@ enum Role {
   const Role(this.label);
 
   final String label;
+}
+
+/// Who a member is on the track's own leaderboard. Somebody in the team said so.
+class BoardLink {
+  const BoardLink(this.name, this.row);
+
+  /// The link to [row].
+  BoardLink.to(BoardRow row) : this(row.name, row.id);
+
+  final String name;
+
+  /// The row in the heat in which it was linked. A name like "Kart 12" is
+  /// somebody else in the next one.
+  final String row;
+
+  /// The row of the member in this heat, if it can only be theirs.
+  BoardRow? find(List<BoardRow> rows) => findMe(
+    rows,
+    chosenId: row.isEmpty ? null : row,
+    name: isPersonal(name) ? name : null,
+  )?.$1;
+
+  Map<String, dynamic> toJson() => {'name': name, 'row': row};
+
+  static BoardLink? parse(Object? json) => switch (json) {
+    {'name': final String name, 'row': final String row} => BoardLink(
+      name,
+      row,
+    ),
+    _ => null,
+  };
 }
 
 /// The best lap that a member shares with the team.
@@ -50,6 +96,7 @@ class TeamMember {
     this.shares = false,
     this.lap,
     this.asked,
+    this.board,
   });
 
   final String id, name;
@@ -63,6 +110,9 @@ class TeamMember {
   /// Who asked the user for a best lap.
   final String? asked;
 
+  /// Null while nobody linked this member to the leaderboard.
+  final BoardLink? board;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
@@ -71,6 +121,7 @@ class TeamMember {
     'shares': shares,
     'lap': lap?.toJson(),
     'asked': asked,
+    'board': board?.toJson(),
   };
 
   factory TeamMember.fromJson(Map<String, dynamic> j) => TeamMember(
@@ -83,6 +134,7 @@ class TeamMember {
         ? null
         : SharedLap.fromJson(j['lap'] as Map<String, dynamic>),
     asked: j['asked'] as String?,
+    board: BoardLink.parse(j['board']),
   );
 }
 
@@ -128,12 +180,14 @@ class TeamEvent {
     required this.at,
     required this.captain,
     required this.members,
+    this.kind = EventKind.race,
     this.kart,
     this.beatId,
     this.results = const [],
   });
 
   final String id, code, name;
+  final EventKind kind;
   final Track track;
   final String? kart;
 
@@ -155,6 +209,11 @@ class TeamEvent {
 
   TeamMember? get me => members.where((m) => m.me).firstOrNull;
   bool get mine => me?.id == captain;
+
+  /// What [role] is called here: in a normal race nobody drives first.
+  String labelOf(Role role) => kind == EventKind.race && role == Role.first
+      ? Role.drives.label
+      : role.label;
 
   TeamMember? member(String id) => members.where((m) => m.id == id).firstOrNull;
 
@@ -188,6 +247,7 @@ class TeamEvent {
     'id': id,
     'code': code,
     'name': name,
+    'kind': kind.name,
     'track': track.toJson(),
     'kart': kart,
     'at': at.toUtc().toIso8601String(),
@@ -206,6 +266,7 @@ class TeamEvent {
         id: j['id'] as String,
         code: j['code'] as String,
         name: j['name'] as String,
+        kind: EventKind.parse(j['kind']),
         track: Track.fromJson(j['track'] as Map<String, dynamic>),
         kart: tidyKart(j['kart']),
         at: DateTime.parse(j['at'] as String).toLocal(),
@@ -235,6 +296,7 @@ class EventPreview {
   const EventPreview({
     required this.id,
     required this.name,
+    required this.kind,
     required this.track,
     required this.kart,
     required this.at,
@@ -246,6 +308,7 @@ class EventPreview {
   factory EventPreview.fromJson(Map<String, dynamic> j) => EventPreview(
     id: j['id'] as String,
     name: j['name'] as String,
+    kind: EventKind.parse(j['kind']),
     track: Track.fromJson(j['track'] as Map<String, dynamic>),
     kart: tidyKart(j['kart']),
     at: DateTime.parse(j['at'] as String).toLocal(),
@@ -255,6 +318,7 @@ class EventPreview {
   );
 
   final String id, name, captain;
+  final EventKind kind;
   final Track track;
   final String? kart;
   final DateTime at;

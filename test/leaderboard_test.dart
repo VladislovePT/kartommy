@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/leaderboard/leaderboard.dart';
+import 'package:kartommy/core/venues.dart';
+import 'package:kartommy/leaderboard/board_source.dart';
 import 'package:kartommy/leaderboard/racefacer.dart';
 
 /// Made up from the fields that Racefacer's own page reads.
@@ -26,6 +28,15 @@ Map<String, Object?> run(
 };
 
 void main() {
+  test('a track gets the source of its timing system', () {
+    final timing = batalha.timing!;
+    expect(timing.system, TimingSystem.racefacer);
+    expect(
+      BoardSource.of(timing),
+      isA<Racefacer>().having((s) => s.track, 'track', 'euroindykartodromo'),
+    );
+  });
+
   Leaderboard parse(List<Object?> runs) => Racefacer.parse(
     jsonEncode({
       'data': {

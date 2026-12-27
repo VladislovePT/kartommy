@@ -19,6 +19,7 @@ class LiveDrive {
     this.info,
     this.seen, {
     this.mine = false,
+    this.person,
     this.event,
   });
 
@@ -30,6 +31,9 @@ class LiveDrive {
 
   /// From another phone with the same login.
   final bool mine;
+
+  /// Whose phone it is, as in the team. Null from an older server.
+  final String? person;
 
   /// The team event that it belongs to.
   final String? event;
@@ -45,6 +49,7 @@ class LiveDrive {
         LiveInfo.fromJson(j['info'] as Map<String, dynamic>),
         Duration(milliseconds: j['ageMs'] as int),
         mine: j['mine'] == true,
+        person: j['person'] as String?,
         event: j['event'] as String?,
       );
     } catch (e) {
@@ -112,10 +117,15 @@ class LiveWatcher extends ChangeNotifier {
   Duration? _contactAge;
   final _sinceAnswer = Stopwatch();
 
-  final _clock = Stopwatch()..start();
+  /// The same for everyone who is watched, so that their moments compare.
+  static final _clock = Stopwatch()..start();
 
   /// GPS time minus [_clock], for the moment that is played back.
   int? _offsetUs;
+  int? get offsetUs => _offsetUs;
+
+  /// Plays back an earlier moment, the one that others are shown at.
+  int? heldOffsetUs;
 
   /// How long ago the kart was where it is shown at the most. Null before the
   /// first answer.
@@ -131,11 +141,16 @@ class LiveWatcher extends ChangeNotifier {
       _contactAge != null &&
       _contactAge! + _sinceAnswer.elapsed < staleAfter;
 
-  /// Starts over with a new connection, after the phone was asleep.
-  void refresh() {
+  /// Asks for nothing until [refresh].
+  void pause() {
     _run++;
     _client?.close(force: true);
     _client = null;
+  }
+
+  /// Starts over with a new connection, after the phone was asleep.
+  void refresh() {
+    pause();
     unawaited(_loop(_run));
   }
 
@@ -279,8 +294,9 @@ class LiveWatcher extends ChangeNotifier {
   /// The moment that is played back, on the GPS clock. Stops at the newest
   /// reading.
   int? get playedUs {
-    final offset = _offsetUs;
-    if (offset == null || points.isEmpty) return null;
+    final own = _offsetUs;
+    if (own == null || points.isEmpty) return null;
+    final offset = min(own, heldOffsetUs ?? own);
     return min(offset + _clock.elapsedMicroseconds, points.last.timeUs);
   }
 

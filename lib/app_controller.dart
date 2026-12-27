@@ -14,7 +14,7 @@ import 'core/live_style.dart';
 import 'core/map_style.dart';
 import 'leaderboard/board_follower.dart';
 import 'leaderboard/leaderboard.dart';
-import 'leaderboard/racefacer.dart';
+import 'leaderboard/board_source.dart';
 import 'live/live_info.dart';
 import 'live/live_point.dart';
 import 'live/live_sender.dart';
@@ -293,6 +293,12 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   String? boardName(Venue venue) => _boardNames[venue.id];
 
+  @override
+  String? boardNameAt(Track track) => switch (boardVenue(track)) {
+    final venue? => boardName(venue),
+    null => null,
+  };
+
   Future<void> setBoardName(Venue venue, String? name) async {
     name == null ? _boardNames.remove(venue.id) : _boardNames[venue.id] = name;
     notifyListeners();
@@ -303,7 +309,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   /// Replaced in tests.
   Future<Leaderboard> Function(Venue venue) fetchBoard = (venue) =>
-      Racefacer(venue.racefacer!).fetch();
+      BoardSource.of(venue.timing!).fetch();
 
   /// The leaderboard of [venue], which has to have one.
   BoardFollower boardAt(Venue venue) =>
@@ -313,7 +319,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
   static Venue? boardVenue(Track? track) {
     if (track == null) return null;
     final venue = venueAt(track.finish.latitude, track.finish.longitude);
-    return venue?.racefacer == null ? null : venue;
+    return venue?.timing == null ? null : venue;
   }
 
   /// The user's row on the leaderboard of [venue].

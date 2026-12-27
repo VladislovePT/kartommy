@@ -7,6 +7,9 @@ import 'archive.dart';
 /// What a member does in the race. Only one person drives first.
 enum Role { first, drives, watches }
 
+/// How the people of an event drive: all at once, or in turns in one kart.
+enum EventKind { race, endurance }
+
 /// The best lap of a member at the track of the event.
 class SharedLap {
   const SharedLap({
@@ -46,7 +49,13 @@ class SharedLap {
 }
 
 class Member {
-  Member({this.role = Role.drives, this.shares = false, this.lap, this.asked});
+  Member({
+    this.role = Role.drives,
+    this.shares = false,
+    this.lap,
+    this.asked,
+    this.board,
+  });
 
   Role role;
 
@@ -57,12 +66,25 @@ class Member {
   /// Email address of who asked for that lap.
   String? asked;
 
+  /// Who they are on the track's own leaderboard: {name, row}.
+  Map<String, String>? board;
+
   Map<String, Object?> toJson() => {
     'role': role.name,
     'shares': shares,
     'lap': lap?.toJson(),
     'asked': asked,
+    'board': board,
   };
+
+  /// What a phone sends. Null when it is not right.
+  static Map<String, String>? parseBoard(Object? json) {
+    if (json is! Map) return null;
+    final name = json['name'], row = json['row'];
+    if (name is! String || name.length > 80) return null;
+    if (row is! String || row.length > 80) return null;
+    return name.isEmpty && row.isEmpty ? null : {'name': name, 'row': row};
+  }
 
   static Member fromJson(Map<dynamic, dynamic> j) => Member(
     role: Role.values.byName(j['role'] as String),
@@ -72,6 +94,7 @@ class Member {
       _ => null,
     },
     asked: j['asked'] as String?,
+    board: parseBoard(j['board']),
   );
 }
 
@@ -92,7 +115,7 @@ class TeamEvent {
   /// Email address of who made it.
   final String captain;
 
-  /// Name, track, kart and time.
+  /// Name, kind, track, kart and time.
   Map<String, Object?> details;
 
   /// By email address, in the order in which they joined.
@@ -147,8 +170,14 @@ class TeamEvent {
     if (kart != null && _text(kart, 30) == null) return null;
     final time = at.length > 40 ? null : DateTime.tryParse(at);
     if (time == null) return null;
+    final kind = j['kind'];
+    if (kind != null && !EventKind.values.any((k) => k.name == kind)) {
+      return null;
+    }
     return {
       'name': name,
+      // Older versions of the app do not say.
+      'kind': ?kind,
       'track': track,
       'kart': _text(kart, 30),
       'at': time.toUtc().toIso8601String(),
@@ -254,15 +283,22 @@ class Events {
         final old = _all[id];
         if (old != null) {
           if (old.captain != email) return false;
+          final before = old.details['track'];
           // Laps from another track or kart say nothing about this one.
           final moved =
               jsonEncode([old.details['track'], old.details['kart']]) !=
               jsonEncode([details['track'], details['kart']]);
-          old.details = details;
+          // An older app would otherwise turn it into another kind.
+          old.details = {'kind': ?old.details['kind'], ...details};
           if (moved) {
             old.beat = null;
             for (final m in old.members.values) {
               m.lap = null;
+            }
+          }
+          if (jsonEncode(before) != jsonEncode(details['track'])) {
+            for (final m in old.members.values) {
+              m.board = null;
             }
           }
           await _save(old);
@@ -330,6 +366,14 @@ class Events {
           }
         }
         m.role = role;
+        return true;
+      });
+
+  Future<bool> setBoard(String id, String email, Map<String, String>? board) =>
+      change(id, (e) async {
+        final m = e.members[email];
+        if (m == null) return false;
+        m.board = board;
         return true;
       });
 

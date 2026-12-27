@@ -125,6 +125,7 @@ class _JoinScreenState extends State<JoinScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
+                      '${event.kind.label}\n'
                       '${formatPlace(event.track, event.kart)}\n'
                       '${formatStart(event.at)}',
                       style: Kt.label,

@@ -279,6 +279,12 @@ class SyncController extends ChangeNotifier {
       for (final event in [...events.all]) {
         if (_login != login) return;
         try {
+          await _shareBoardName(server, event);
+        } on ItemRefused catch (e) {
+          // The server is from before there were links.
+          debugPrint('Not linked: $e');
+        }
+        try {
           await _shareLap(server, event);
           await _fetchLap(server, events[event.id] ?? event);
         } on ItemRefused catch (e) {
@@ -296,6 +302,21 @@ class SyncController extends ChangeNotifier {
     } on TypeError catch (e) {
       debugPrint('No events: $e');
     }
+  }
+
+  /// Tells the team the name that the user confirmed on this track's
+  /// leaderboard before, so that nobody has to link it again.
+  Future<void> _shareBoardName(SyncServer server, TeamEvent event) async {
+    final me = event.me, name = local.boardNameAt(event.track);
+    if (me == null || me.board != null || name == null) return;
+    if (event.kind != EventKind.race || event.isOver(DateTime.now())) return;
+    await events.put(
+      await server.changeEvent(
+        'PUT',
+        '${event.id}/members/${me.id}/board',
+        BoardLink(name, '').toJson(),
+      ),
+    );
   }
 
   Future<void> _shareLap(SyncServer server, TeamEvent event) async {
@@ -373,6 +394,7 @@ class SyncController extends ChangeNotifier {
   Future<String?> saveEvent(
     String id, {
     required String name,
+    required EventKind kind,
     required Track track,
     required String? kart,
     required DateTime at,
@@ -381,6 +403,7 @@ class SyncController extends ChangeNotifier {
     id,
     value: {
       'name': name,
+      'kind': kind.name,
       'track': track.toJson(),
       'kart': kart,
       'at': at.toUtc().toIso8601String(),
@@ -425,6 +448,20 @@ class SyncController extends ChangeNotifier {
         '${event.id}/members/${member.id}',
         value: {'role': role.name},
       );
+
+  /// Says who [member] is on the track's leaderboard. Null for nobody.
+  Future<String?> linkBoard(
+    TeamEvent event,
+    TeamMember member,
+    BoardLink? link,
+  ) => _changeEvent(
+    'PUT',
+    '${event.id}/members/${member.id}/board',
+    value: link?.toJson() ?? const {'name': null},
+    refused:
+        'Not changed. Your server needs an update, or someone changed the team '
+        'just now.',
+  );
 
   Future<String?> removeMember(TeamEvent event, TeamMember member) => member.me
       ? _endEvent(event, '${event.id}/members/${member.id}')

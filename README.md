@@ -333,9 +333,38 @@ server unless you type another address in the settings. To run your own, see
 
 ## Sport
 
-Set up a team for a race. While one of you drives, the others watch live, against the
-best lap of the team. Everyone signs in to the same server, and only the team sees the
-event.
+Set up a team for a race and watch each other live. Everyone signs in to the same server,
+and only the team sees the event. When you make one, choose its kind:
+
+- **Normal race:** everyone drives at the same time. You watch all of them on one map.
+- **Endurance:** the team takes turns in one kart. You watch whoever is driving.
+
+### Watch a normal race
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>Everyone on one map</b><br>
+      <img src="docs/screenshots/race_watch.png" width="230" alt="Three karts with names on the satellite photo of Batalha, and below them the list with positions, last laps and best laps"><br>
+      Every driver who streams has a colour. Tap one for the full view, or the eye to hide them.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>Who is who</b><br>
+      <img src="docs/screenshots/race_link.png" width="230" alt="Choosing which name on the leaderboard is Tiago, with the most likely one at the top"><br>
+      Link each friend to their name on the track's leaderboard, and their position shows.
+    </td>
+  </tr>
+</table>
+
+- **Without a RaceBox** a friend still shows in the list with position and lap times, once
+  linked. Only the kart on the map is missing.
+- **Nobody is linked by a guess.** The app suggests a name, and someone in the team
+  confirms it. A name like "Kart 12" counts for one heat only.
+- **Positions** come from the track's own live timing, so for now only at Batalha. It
+  changes every 10 to 15 seconds, so positions trail the map a little.
+- **At other tracks** the list goes by best lap.
+
+### One driver against the best lap
 
 <table>
   <tr>
@@ -345,7 +374,7 @@ event.
       Send the team code to your teammates. The lap to beat is Ana's.
     </td>
     <td width="50%" align="center" valign="top">
-      <b>Watch live</b><br>
+      <b>Watch one driver</b><br>
       <img src="docs/screenshots/comp_watch.png" width="230" alt="Vlad's kart on the satellite photo, with their line in white over Ana's in purple, and the gap to Ana"><br>
       Vlad's line is white, Ana's is purple. Below: the gap, and where the last lap lost time.
     </td>
