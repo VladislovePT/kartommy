@@ -28,10 +28,11 @@ installing the other. That deletes its sessions.
    and press "Run workflow". It tests, builds, signs and publishes in about ten
    minutes. Without notes it lists the pull requests since the last version.
 
-It needs two repository secrets (Settings > Secrets and variables > Actions):
-`KARTOMMY_KEY`, the signing key as Base64, and `KARTOMMY_KEY_PASSWORD`. Never commit
-the key. The `app-release.apk` that the "Android app" workflow leaves behind is not
-signed with it, so do not publish that one.
+It needs two secrets in the environment `release` (Settings > Environments), which
+only the branch `main` may use: `KARTOMMY_KEY`, the signing key as Base64, and
+`KARTOMMY_KEY_PASSWORD`. Never commit the key. The `app-release.apk` that the
+"Android app" workflow leaves behind is not signed with it, so do not publish that
+one.
 
 **The server** has its own button,
 [Actions > Update server](https://github.com/VladislovePT/kartommy/actions/workflows/server.yml).
