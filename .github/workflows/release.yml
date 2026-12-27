@@ -21,6 +21,8 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # Holds the signing key, and only opens for the branch main.
+    environment: release
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -87,6 +89,7 @@ jobs:
   publish:
     needs: [check, build]
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 10
     permissions:
       contents: write
