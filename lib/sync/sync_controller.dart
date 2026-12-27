@@ -7,6 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
+import '../competition/event_list.dart';
+import '../competition/team_event.dart';
+import '../core/track.dart';
 import '../data/store.dart';
 import 'access_login.dart';
 import 'friends.dart';
@@ -55,6 +58,7 @@ class SyncController extends ChangeNotifier {
   final Store store;
   late final friends = FriendList(store);
   late final transfers = TransferList(store);
+  late final events = EventList(store);
   final LoginVault _vault;
   final OpenBrowser _browser;
 
@@ -101,6 +105,7 @@ class SyncController extends ChangeNotifier {
     _state = SyncState.fromJson(await store.loadSync());
     await friends.load();
     await transfers.load();
+    await events.load();
     try {
       final saved = await _vault.read();
       if (saved != null) {
@@ -166,6 +171,7 @@ class SyncController extends ChangeNotifier {
     await _vault.write(null);
     await friends.forget();
     await transfers.forget();
+    await events.forget();
   }
 
   /// Something on this phone changed. Waits a moment for more to come.
@@ -210,7 +216,10 @@ class SyncController extends ChangeNotifier {
   Future<void> _sync() async {
     final login = _login!;
     try {
-      // First, so that what was handed over does not go up any more, and what
+      // Before sessions change hands, so that the event gets the whole ones.
+      await _updateEvents(login);
+      if (_login != login) return;
+      // Then, so that what was handed over does not go up any more, and what
       // was accepted comes down.
       final late = await _transfer(login);
       if (_login != login) return;
@@ -238,6 +247,201 @@ class SyncController extends ChangeNotifier {
       problem = _explain(e);
     }
   }
+
+  Future<void>? _updatingEvents;
+
+  /// Brings the events up to date, and what each side lacks: the user's best
+  /// lap and drives there, the lap to beat here.
+  Future<void> _updateEvents(AccessLogin login) =>
+      _updatingEvents ??= _eventsNow(login)
+          .whenComplete(() => _updatingEvents = null);
+
+  /// For the pages about events, which cannot wait for the next sync. Returns
+  /// what went wrong, for the user.
+  Future<String?> refreshEvents() async {
+    final login = _login;
+    if (login == null || isRecording()) return null;
+    try {
+      await _updateEvents(login);
+      return null;
+    } catch (e) {
+      return _explain(e);
+    }
+  }
+
+  Future<void> _eventsNow(AccessLogin login) async {
+    final server = SyncServer(login, _client);
+    try {
+      final answer = await server.events();
+      if (_login != login) return;
+      await events.update(answer);
+      await _reportDrives(server);
+      for (final event in [...events.all]) {
+        if (_login != login) return;
+        try {
+          await _shareLap(server, event);
+          await _fetchLap(server, events[event.id] ?? event);
+        } on ItemRefused catch (e) {
+          // Someone else changed it just now.
+          debugPrint('No lap: $e');
+        } on FileSystemException catch (e) {
+          debugPrint('No lap: $e');
+        }
+      }
+    } on ItemRefused catch (e) {
+      debugPrint('No events: $e');
+      events.serverTooOld = e.status == 404;
+    } on FormatException catch (e) {
+      debugPrint('No events: $e');
+    } on TypeError catch (e) {
+      debugPrint('No events: $e');
+    }
+  }
+
+  Future<void> _shareLap(SyncServer server, TeamEvent event) async {
+    final me = event.me;
+    if (me == null || !me.shares) return;
+    final lap = await local.bestLapFor(
+      event.track,
+      event.kart,
+      has: me.lap,
+      sent: me.lap == null ? null : events.sent[event.id],
+    );
+    if (lap == null) return;
+    final answer = await server.changeEvent('PUT', '${event.id}/lap', {
+      'us': lap.us,
+      'at': lap.at.toUtc().toIso8601String(),
+      'simulated': lap.simulated,
+      'data': base64Encode(lap.recording),
+    });
+    events.sent[event.id] = lap.session;
+    await events.put(answer);
+  }
+
+  /// Fetches the lap to beat, so that it is there without internet too.
+  Future<void> _fetchLap(SyncServer server, TeamEvent event) async {
+    final beat = event.beat;
+    if (beat == null || events.hasLap(event, beat)) return;
+    await events.keepLap(event, beat, await server.eventLap(event.id, beat.id));
+  }
+
+  Future<void> _reportDrives(SyncServer server) async {
+    for (final (:session, :driver) in local.eventDrives.toList()) {
+      final event = events[session.event];
+      final key = '${session.event}/${session.id}';
+      final state = '${session.lapCount} ${session.bestLapUs} ${driver ?? ''}';
+      if (event == null || events.reported[key] == state) continue;
+      // Also when it is refused: the same again would not help.
+      events.reported[key] = state;
+      try {
+        await events.put(
+          await server.changeEvent('PUT', '${event.id}/results/${session.id}', {
+            'driver': driver,
+            'laps': session.lapCount,
+            'bestUs': session.bestLapUs,
+            'at': session.startedAt.toUtc().toIso8601String(),
+          }),
+        );
+      } on ItemRefused catch (e) {
+        debugPrint('No result: $e');
+      } catch (_) {
+        events.reported.remove(key);
+        rethrow;
+      }
+    }
+  }
+
+  static const _eventChanged = 'Someone else changed this event just now.';
+
+  /// Changes an event on the server. Returns what went wrong, for the user.
+  Future<String?> _changeEvent(
+    String method,
+    String path, {
+    Object value = const <String, Object>{},
+    String refused = _eventChanged,
+  }) async {
+    final problem = await _ask(
+      (server) async =>
+          events.put(await server.changeEvent(method, path, value)),
+      refused: refused,
+    );
+    if (problem == null || problem == refused) unawaited(refreshEvents());
+    return problem;
+  }
+
+  /// Makes an event, or changes the one with this [id].
+  Future<String?> saveEvent(
+    String id, {
+    required String name,
+    required Track track,
+    required String? kart,
+    required DateTime at,
+  }) => _changeEvent(
+    'PUT',
+    id,
+    value: {
+      'name': name,
+      'track': track.toJson(),
+      'kart': kart,
+      'at': at.toUtc().toIso8601String(),
+    },
+    refused: 'The server did not accept this event.',
+  );
+
+  /// Looks up a team code. The other half of the result is what went wrong.
+  Future<(EventPreview?, String?)> findEvent(String code) async {
+    EventPreview? found;
+    final problem = await _ask(
+      (server) async =>
+          found = EventPreview.fromJson(await server.eventByCode(code)),
+      refused: events.serverTooOld
+          ? 'Your server needs an update before you can join a team.'
+          : 'No event has this code. Check it with your teammate.',
+    );
+    return (found, problem);
+  }
+
+  Future<String?> joinEvent(String id, String code, {required bool shares}) =>
+      _changeEvent(
+        'POST',
+        '$id/join',
+        value: {'code': code, 'shares': shares},
+        refused: 'You cannot join this event any more.',
+      );
+
+  /// Compares the whole team with the lap of [person], or with the fastest one.
+  Future<String?> setBeat(TeamEvent event, String? person) =>
+      _changeEvent('PUT', '${event.id}/beat', value: {'person': person});
+
+  Future<String?> setSharesLap(TeamEvent event, bool on) =>
+      _changeEvent('PUT', '${event.id}/shares', value: {'on': on});
+
+  Future<String?> askForLap(TeamEvent event, TeamMember member) =>
+      _changeEvent('POST', '${event.id}/ask/${member.id}');
+
+  Future<String?> setRole(TeamEvent event, TeamMember member, Role role) =>
+      _changeEvent(
+        'PUT',
+        '${event.id}/members/${member.id}',
+        value: {'role': role.name},
+      );
+
+  Future<String?> removeMember(TeamEvent event, TeamMember member) => member.me
+      ? _endEvent(event, '${event.id}/members/${member.id}')
+      : _changeEvent('DELETE', '${event.id}/members/${member.id}');
+
+  Future<String?> deleteEvent(TeamEvent event) => _endEvent(event, event.id);
+
+  Future<String?> _endEvent(TeamEvent event, String path) =>
+      _ask((server) async {
+        try {
+          await server.changeEvent('DELETE', path);
+        } on ItemRefused catch (e) {
+          // Somebody else was first.
+          if (e.status != 404) rethrow;
+        }
+        await events.remove(event.id);
+      }, refused: _eventChanged);
 
   Future<void> _updateFriends(AccessLogin login) async {
     try {
@@ -392,6 +596,7 @@ class SyncController extends ChangeNotifier {
     _client.close(force: true);
     friends.dispose();
     transfers.dispose();
+    events.dispose();
     super.dispose();
   }
 }

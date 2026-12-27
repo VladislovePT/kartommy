@@ -23,6 +23,7 @@ class SessionInfo {
     this.simulated = false,
     this.shared = false,
     this.from,
+    this.event,
   });
 
   final String id;
@@ -48,6 +49,9 @@ class SessionInfo {
   /// The friend whose phone recorded it and who handed it over.
   final String? from;
 
+  /// The team event that it was driven in.
+  final String? event;
+
   SessionInfo _copy({
     required Track? track,
     required String? kart,
@@ -65,6 +69,7 @@ class SessionInfo {
     simulated: simulated,
     shared: shared,
     from: from,
+    event: event,
   );
 
   SessionInfo withLaps(Track? track, LapTimer? timer) => _copy(
@@ -92,6 +97,7 @@ class SessionInfo {
   );
 
   /// A part of this session, or what remains of it, as a session of its own.
+  /// The event has the whole one already.
   SessionInfo part(
     String id, {
     required DateTime startedAt,
@@ -122,6 +128,7 @@ class SessionInfo {
     'kart': ?kart,
     if (shared) 'shared': true,
     'from': ?from,
+    'event': ?event,
   };
 
   factory SessionInfo.fromJson(Map<String, dynamic> j) => SessionInfo(
@@ -143,6 +150,7 @@ class SessionInfo {
         }.contains(j['device']),
     shared: j['shared'] == true,
     from: j['from'] as String?,
+    event: j['event'] as String?,
   );
 }
 
@@ -151,6 +159,8 @@ class SessionInfo {
 ///   sync.json                  what the sync server last had
 ///   friends.json               friends on the server and their sessions
 ///   transfers.json             sessions handed from one driver to another
+///   events.json                events of the user's teams
+///   events/EVENT/PERSON.rbx    the best laps of teammates
 ///   friends/PERSON/ID.rbx      recordings downloaded from them
 ///   sessions/ID/session.json   summary and track
 ///   sessions/ID/data.rbx       the messages from the RaceBox, unchanged
@@ -231,6 +241,33 @@ class Store {
 
   Future<void> saveTransfers(Map<String, dynamic> t) => _write(_transfers, t);
 
+  File get _events => File('${root.path}/events.json');
+
+  Future<Map<String, dynamic>> loadEvents() async => await _events.exists()
+      ? jsonDecode(await _events.readAsString()) as Map<String, dynamic>
+      : {};
+
+  Future<void> saveEvents(Map<String, dynamic> e) => _write(_events, e);
+
+  Directory _eventLaps(String event) => Directory('${root.path}/events/$event');
+  File _eventLap(String event, String person) =>
+      File('${_eventLaps(event).path}/$person.rbx');
+
+  Future<void> saveEventLap(
+    String event,
+    String person,
+    Stream<List<int>> bytes,
+  ) => _receive(_eventLap(event, person), bytes);
+
+  Future<void> deleteEventLaps(String event) async {
+    final folder = _eventLaps(event);
+    if (await folder.exists()) await folder.delete(recursive: true);
+  }
+
+  /// The lap of a teammate, or null when it is not on this phone.
+  Future<LapTrace?> loadEventLap(String event, String person, Track track) =>
+      _bestLap(_eventLap(event, person).path, track);
+
   File friendFile(String person, String session) =>
       File('${root.path}/friends/$person/$session.rbx');
 
@@ -297,12 +334,28 @@ class Store {
 
   /// The best lap of a saved session, worked out with [track]. Runs beside the
   /// app, because reading a long session takes a moment.
-  Future<LapTrace?> loadBestLap(String id, Track track) {
-    final path = _data(id).path;
-    return Isolate.run(() async {
+  Future<LapTrace?> loadBestLap(String id, Track track) =>
+      _bestLap(_data(id).path, track);
+
+  static Future<LapTrace?> _bestLap(String path, Track track) => Isolate.run(
+    () async {
       final samples = await _read(File(path));
       final best = LapTimer.replay(track, samples).best;
       return best == null ? null : LapTrace.build(samples, best, track.finish);
+    },
+  );
+
+  /// Only the recording of the best lap of a session, with its time.
+  Future<({Uint8List recording, Lap lap})?> cutBestLap(String id, Track track) {
+    final path = _data(id).path;
+    return Isolate.run(() async {
+      final file = File(path);
+      if (!await file.exists()) return null;
+      final all = await file.readAsBytes();
+      final best = LapTimer.replay(track, _decode(all)).best;
+      if (best == null) return null;
+      final part = cutPart(all, best.startUs, best.endUs).bytes;
+      return (recording: part, lap: best);
     });
   }
 

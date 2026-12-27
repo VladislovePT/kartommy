@@ -47,6 +47,11 @@ class LiveStyleMenu extends StatelessWidget {
     },
     padding: EdgeInsets.zero,
     itemBuilder: (_) => [
+      if (app.teamLapOf case final name?)
+        PopupMenuItem(
+          value: DeltaTarget.team,
+          child: Text('Lap to beat: $name'),
+        ),
       for (final (style, icon, name) in const [
         (LiveStyle.map, Icons.route, 'Track close up'),
         (LiveStyle.numbers, Icons.pin_outlined, 'Big numbers'),
@@ -131,8 +136,19 @@ class TargetMenu extends StatelessWidget {
   final AppController app;
   final Widget child;
 
-  static String label(AppController app) =>
-      app.target == DeltaTarget.session ? 'vs session' : 'vs best ever';
+  static String label(AppController app) => switch (app.target) {
+    DeltaTarget.session => 'vs session',
+    DeltaTarget.team when app.teamLapOf != null => 'vs ${app.teamLapOf}',
+    // While the team has no lap, it is as without an event.
+    _ => 'vs best ever',
+  };
+
+  /// What the delta that is shown compares with.
+  static String against(AppController app, LiveDelta delta) => delta.againstTeam
+      ? app.teamLapOf ?? 'the team'
+      : delta.againstEarlier
+      ? 'best ever'
+      : 'best';
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<DeltaTarget>(
@@ -497,7 +513,7 @@ class PlainDashboard extends StatelessWidget {
     if (reference == null) {
       return _figure('Your delta starts next lap', '–', _look.text);
     }
-    final best = session.delta!.againstEarlier ? 'best ever' : 'best';
+    final best = TargetMenu.against(app, session.delta!);
     final d = delta ?? 0;
     final words = d <= -0.005
         ? 'Ahead of $best'

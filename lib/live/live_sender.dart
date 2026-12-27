@@ -52,6 +52,7 @@ class LiveSender extends ChangeNotifier {
   HttpClient? _client;
   int _run = 0;
   String? _id;
+  String? _event;
   Map<String, dynamic> Function()? _info;
 
   /// Readings that the server does not have yet, oldest first. The newest are
@@ -83,9 +84,11 @@ class LiveSender extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Begins a drive. [info] is asked for again and again.
-  void start(Map<String, dynamic> Function() info) {
+  /// Begins a drive. [info] is asked for again and again. With an [event] only
+  /// its team can watch.
+  void start(Map<String, dynamic> Function() info, {String? event}) {
     _stopNow();
+    _event = event;
     final random = Random.secure();
     _id = [
       '${DateTime.now().millisecondsSinceEpoch}-',
@@ -193,6 +196,7 @@ class LiveSender extends ChangeNotifier {
       final answer = await to
           .sendLive(_id!, {
             if (info != _sentInfo) 'info': jsonDecode(info),
+            'event': ?_event,
             'now': {
               // Null before the first reading.
               'quietMs': _sinceSample.isRunning

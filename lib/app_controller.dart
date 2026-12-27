@@ -5,6 +5,8 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'competition/team_event.dart';
+import 'core/analysis.dart';
 import 'core/cut.dart';
 import 'core/lap_timer.dart';
 import 'core/kart.dart';
@@ -487,21 +489,34 @@ class AppController extends ChangeNotifier implements SyncLocal {
     await _saveSettings();
   }
 
-  Future<void> startSession() async {
+  /// With an [event] its track and kart count, and its team can watch.
+  Future<void> startSession({TeamEvent? event}) async {
     if (live != null) return;
     final now = DateTime.now();
+    if (event?.id != _lastEvent) _eventTarget = DeltaTarget.team;
+    _lastEvent = event?.id;
     await _record(
       SessionInfo(
         id: '${now.millisecondsSinceEpoch}',
         startedAt: now,
         deviceName: device?.name ?? '',
-        track: _selected,
-        kart: selectedKart,
+        track: event?.track ?? _selected,
+        kart: event == null ? selectedKart : event.kart,
         simulated: simulated,
+        event: event?.id,
       ),
     );
-    if (_watchable && (sync?.signedIn ?? false)) sender.start(_liveInfo);
+    if ((_watchable || event != null) && (sync?.signedIn ?? false)) {
+      sender.start(_liveInfo, event: event?.id);
+    }
   }
+
+  /// The event that is being driven.
+  TeamEvent? get liveEvent => sync?.events[live?.info.event];
+
+  /// Whose lap the live delta compares with in an event. The event can change
+  /// meanwhile, the lap that was read cannot.
+  String? teamLapOf;
 
   /// Goes on across a change of driver.
   Map<String, dynamic> _liveInfo() =>
@@ -511,7 +526,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     final session = LiveSession(
       info,
       await store.record(info),
-      target: _target,
+      target: info.event == null ? _target : _eventTarget,
     );
     live = session;
     // Not waited for: recording must start at once.
@@ -572,6 +587,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       track: old.info.track,
       kart: old.info.kart,
       simulated: old.info.simulated,
+      event: old.info.event,
     );
     // Before recording, so that it is still known after a crash.
     if (to != null) await transfers.add(_transfer(info.id, to));
@@ -710,12 +726,21 @@ class AppController extends ChangeNotifier implements SyncLocal {
   }
 
   DeltaTarget _target = DeltaTarget.session;
-  DeltaTarget get target => _target;
+  DeltaTarget get target => live?.info.event == null ? _target : _eventTarget;
+
+  /// In an event the lap of the team comes first, until the driver chooses
+  /// something else for that event.
+  DeltaTarget _eventTarget = DeltaTarget.team;
+  String? _lastEvent;
 
   /// Which lap the live delta compares with. Remembered for next time.
   Future<void> setTarget(DeltaTarget target) async {
-    _target = target;
     live?.delta?.target = target;
+    if (live?.info.event != null) {
+      _eventTarget = target;
+      return notifyListeners();
+    }
+    _target = target;
     notifyListeners();
     await _saveSettings();
   }
@@ -780,6 +805,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
   Future<void> _loadBestEver(LiveSession session) async {
     final track = session.info.track;
     if (track == null) return;
+    await _loadTeamLap(session, track);
     final earlier = _fastestHere(
       track,
       session.info.kart,
@@ -795,6 +821,83 @@ class AppController extends ChangeNotifier implements SyncLocal {
       debugPrint('Could not read the best earlier lap: $e');
     }
   }
+
+  Future<void> _loadTeamLap(LiveSession session, Track track) async {
+    final event = sync?.events[session.info.event], beat = event?.beat;
+    teamLapOf = null;
+    if (event == null || beat == null) return;
+    try {
+      final lap = await loadEventLap(event, beat, track);
+      if (lap == null) return;
+      teamLapOf = beat.me ? 'your best' : beat.name;
+      session.delta!.teamLap = lap;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Could not read the lap to beat: $e');
+    }
+  }
+
+  Future<LapTrace?> loadEventLap(
+    TeamEvent event,
+    TeamMember member,
+    Track track,
+  ) => store.loadEventLap(event.id, member.id, track);
+
+  /// The user's fastest session for an event, the simulated ones last.
+  SessionInfo? _bestSessionFor(Track track, String? kart) {
+    int rank(SessionInfo a, SessionInfo b) => a.simulated != b.simulated
+        ? (a.simulated ? 1 : -1)
+        : a.bestLapUs!.compareTo(b.bestLapUs!);
+    SessionInfo? best;
+    for (final s in sessions) {
+      if (s.track == null ||
+          s.bestLapUs == null ||
+          !_samePlace(track, s.track!) ||
+          !sameKart(s.kart, kart) ||
+          !isMine(s)) {
+        continue;
+      }
+      if (best == null || rank(s, best) < 0) best = s;
+    }
+    return best;
+  }
+
+  /// The time that the team would get to see.
+  int? bestFor(Track track, String? kart) =>
+      _bestSessionFor(track, kart)?.bestLapUs;
+
+  @override
+  Future<OwnLap?> bestLapFor(
+    Track track,
+    String? kart, {
+    SharedLap? has,
+    String? sent,
+  }) async {
+    final session = _bestSessionFor(track, kart);
+    if (session == null || session.id == sent) return null;
+    if (has != null) {
+      if (session.simulated && !has.simulated) return null;
+      if (session.simulated == has.simulated && session.bestLapUs! >= has.us) {
+        return null;
+      }
+    }
+    final best = await store.cutBestLap(session.id, track);
+    if (best == null) return null;
+    return OwnLap(
+      session: session.id,
+      us: best.lap.durationUs,
+      at: session.startedAt,
+      simulated: session.simulated,
+      recording: best.recording,
+    );
+  }
+
+  @override
+  Iterable<EventDrive> get eventDrives => [
+    for (final s in sessions)
+      if (s.event != null && s.from == null && s.lapCount > 0)
+        (session: s, driver: driverOf(s)?.name),
+  ];
 
   Future<SessionInfo?> stopSession() async {
     await _changing;

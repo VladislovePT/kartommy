@@ -13,96 +13,25 @@ import 'package:kartommy/live/live_sender.dart';
 import 'package:kartommy/live/live_watcher.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/access_login.dart';
-import 'package:kartommy/sync/sync_controller.dart';
 import 'package:kartommy/sync/sync_server.dart';
 import 'package:kartommy/ui/track_map.dart';
-import 'package:kartommy_server/access.dart';
-import 'package:kartommy_server/server.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../server/test/fake_access.dart';
 import 'support/bad_line.dart';
 import 'support/fake_device.dart';
 import 'support/fonts.dart';
 import 'support/kart_simulator.dart';
+import 'support/phones.dart';
 import 'support/saved_tiles.dart';
 import 'support/wait.dart';
 
 const screenshots = bool.fromEnvironment('SCREENSHOTS');
 
-class _Vault implements LoginVault {
-  String? value;
-
-  @override
-  Future<String?> read() async => value;
-
-  @override
-  Future<void> write(String? v) async => value = v;
-}
-
 /// A drive on one phone, watched on another, through the login, the gate and
 /// the real server.
 void main() {
-  late FakeAccess access;
-  late Directory dir;
-  late HttpServer http;
-  final cleanUp = <Future<void> Function()>[];
-
-  Future<void> startServer([int port = 0]) async {
-    http = await KartommyServer(
-      AccessGuard(team: access.url, audience: FakeAccess.audience),
-      Directory('${dir.path}/server'),
-    ).start(InternetAddress.loopbackIPv4, port);
-    access.origin = http.port;
-  }
-
+  final phones = Phones();
   setUpAll(loadFonts);
-
-  /// Flutter's tests otherwise answer every request themselves.
-  Future<void> begin() async {
-    HttpOverrides.global = null;
-    dir = await Directory.systemTemp.createTemp('kartommy_live');
-    access = await FakeAccess.start();
-    await startServer();
-  }
-
-  Future<void> finish() async {
-    for (final f in cleanUp.reversed) {
-      await f();
-    }
-    cleanUp.clear();
-    await http.close(force: true);
-    await access.stop();
-    await dir.delete(recursive: true);
-  }
-
-  Future<AppController> phone(String name, {String? as}) async {
-    final app = AppController(Store(Directory('${dir.path}/$name')));
-    final sync = app.sync = SyncController(
-      app,
-      app.store,
-      vault: _Vault(),
-      browser: (url) => access.approve(url),
-      isRecording: () => app.live != null,
-    );
-    cleanUp.add(() async {
-      app.sender.dispose();
-      sync.dispose();
-    });
-    await app.load();
-    await sync.load();
-    access.email = as ?? 'vlad@example.com';
-    await sync.signIn(access.url);
-    expect(sync.problem, isNull);
-    return app;
-  }
-
-  Future<void> until(bool Function() done, [String what = 'it']) async {
-    for (var i = 0; !done(); i++) {
-      if (i > 1000) fail('Waited too long for $what');
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-  }
 
   final sim = KartSimulator(startUs: 1766000000000000);
   LivePoint point(int i) => LivePoint.of(sim.sampleAt(i / 25), i / 100);
@@ -140,14 +69,14 @@ void main() {
     late LiveWatcher watcher;
 
     setUp(() async {
-      await begin();
+      await phones.begin();
       login = await AccessLogin.signIn(
-        Uri.parse(access.url),
+        Uri.parse(phones.access.url),
         HttpClient(),
-        access.approve,
+        phones.access.approve,
       );
-      line = await BadLine.start(Uri.parse(access.url).port);
-      cleanUp.add(line.stop);
+      line = await BadLine.start(Uri.parse(phones.access.url).port);
+      phones.cleanUp.add(line.stop);
       final tokens = HttpClient();
       final viaLine = AccessLogin.fromJson({
         ...login.toJson(),
@@ -160,7 +89,7 @@ void main() {
         patience: const Duration(milliseconds: 400),
         offlineAfter: const Duration(milliseconds: 300),
       );
-      cleanUp.add(() async => sender.dispose());
+      phones.cleanUp.add(() async => sender.dispose());
       sender.start(() => const LiveInfo(kart: '390 cc').toJson());
       await until(() => sender.state == SenderState.live, 'the first answer');
       final list = await SyncServer(login, tokens).liveStreams();
@@ -169,9 +98,9 @@ void main() {
         LiveDrive.fromServer((list['streams'] as List).single)!.id,
         retry: const Duration(milliseconds: 60),
       );
-      cleanUp.add(() async => watcher.dispose());
+      phones.cleanUp.add(() async => watcher.dispose());
     });
-    tearDown(finish);
+    tearDown(phones.finish);
 
     test('the kart is live again first, then the gap fills', () async {
       for (var i = 0; i < 50; i++) {
@@ -211,11 +140,11 @@ void main() {
     test('goes on after a restart of the server', () async {
       sender.add(point(0));
       await until(() => watcher.points.length == 1, 'the first point');
-      final port = http.port;
-      await http.close(force: true);
+      final port = phones.http.port;
+      await phones.http.close(force: true);
       await until(() => sender.state == SenderState.offline, 'offline');
       sender.add(point(1));
-      await startServer(port);
+      await phones.startServer(port);
       await until(() => watcher.points.length == 2, 'the second point');
       final list = await SyncServer(login, HttpClient()).liveStreams();
       final drive = LiveDrive.fromServer((list['streams'] as List).single)!;
@@ -225,11 +154,11 @@ void main() {
   });
 
   group('app to app', () {
-    setUp(begin);
-    tearDown(finish);
+    setUp(phones.begin);
+    tearDown(phones.finish);
 
     test('nobody can watch unless the driver allows it', () async {
-      final a = await phone('a');
+      final a = await phones.phone('a');
       final kart = FakeDevice();
       await a.connect(kart);
       await a.selectTrack(KartSimulator.track);
@@ -242,8 +171,8 @@ void main() {
     });
 
     test('a friend sees the same laps, and the end', () async {
-      final b = await phone('b', as: 'ana@example.com');
-      final a = await phone('a');
+      final b = await phones.phone('b', as: 'ana@example.com');
+      final a = await phones.phone('a');
       await a.setWatchable(true);
       final kart = FakeDevice();
       await a.connect(kart);
@@ -257,7 +186,7 @@ void main() {
       expect(drive.mine, isFalse);
 
       final watcher = LiveWatcher((c) => b.sync!.serverVia(c), drive.id);
-      cleanUp.add(() async => watcher.dispose());
+      phones.cleanUp.add(() async => watcher.dispose());
       await until(() => watcher.live, 'the viewer');
       await until(() => watcher.info.laps.length == 2, 'the laps');
       expect(
@@ -285,7 +214,7 @@ void main() {
       addTearDown(() => TrackMap.testTiles = null);
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('plugins.flutter.io/path_provider'),
-        (_) async => dir.path,
+        (_) async => phones.dir.path,
       );
       Future<void> shot(String name) async {
         if (!screenshots) return;
@@ -302,8 +231,8 @@ void main() {
       late AppController a, b;
       final kart = SimulatedDevice();
       await tester.runAsync(() async {
-        b = await phone('b', as: 'ana@example.com');
-        a = await phone('a');
+        b = await phones.phone('b', as: 'ana@example.com');
+        a = await phones.phone('a');
         await a.setWatchable(true);
         await a.connect(kart);
         await a.selectTrack(batalha.layouts.first);
@@ -335,7 +264,7 @@ void main() {
   });
 
   test('settings remember the choice', () async {
-    dir = await Directory.systemTemp.createTemp('kartommy_live');
+    final dir = await Directory.systemTemp.createTemp('kartommy_live');
     final app = AppController(Store(dir));
     await app.load();
     expect(app.watchable, isFalse);

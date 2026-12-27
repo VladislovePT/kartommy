@@ -99,6 +99,16 @@ gone ten minutes after the drive, or when the container restarts. The phone in t
 kart sends once a second and viewers ask for news, both as ordinary requests, so
 Cloudflare needs no other settings.
 
+A drive that is part of an event can only be watched by the team of that event.
+
+## Team events
+
+Whoever has the six-character code can join the team of an event, once you let them in
+through Cloudflare Access. Only the team sees the event, its drives and the best laps
+that members share for it. Events are kept in `/data/events`: one file each, and a
+recording of one lap for everyone who shares theirs. Deleting an event in the app
+deletes both.
+
 ## How it works
 
 - Cloudflare signs a note with the person's email address for every request. The

@@ -4,7 +4,7 @@ import 'sample.dart';
 import 'track.dart';
 
 /// The lap that the live delta compares with.
-enum DeltaTarget { session, ever }
+enum DeltaTarget { session, ever, team }
 
 /// How far ahead of or behind a reference lap the kart is, at the same place on
 /// the track, while the lap is being driven.
@@ -20,6 +20,9 @@ class LiveDelta {
   /// The best lap of earlier sessions here, once it has been read.
   LapTrace? earlierBest;
   LapTrace? _sessionBest;
+
+  /// The lap that a team compares with, once it has been read.
+  LapTrace? teamLap;
 
   LapTrace? _reference;
   LapMatcher? _matcher;
@@ -38,6 +41,7 @@ class LiveDelta {
   LapTrace? get reference => _reference;
   bool get againstEarlier =>
       _reference != null && identical(_reference, earlierBest);
+  bool get againstTeam => _reference != null && identical(_reference, teamLap);
 
   /// The lap time if the rest is driven like the reference.
   int? get predictedUs {
@@ -55,6 +59,8 @@ class LiveDelta {
   }
 
   LapTrace? _choose() {
+    // Whoever is faster by now: this is the lap that was chosen.
+    if (target == DeltaTarget.team && teamLap != null) return teamLap;
     final session = _sessionBest, earlier = earlierBest;
     if (session == null || earlier == null) return session ?? earlier;
     if (target == DeltaTarget.session) return session;
@@ -84,9 +90,9 @@ class LiveDelta {
       }
       _reference = _choose();
       _matcher = _reference == null ? null : LapMatcher(_reference!);
-    } else if (_reference == null && earlierBest != null) {
-      // The earlier best was read after this lap began. Catch up.
-      _reference = _choose();
+    } else if (_reference == null && (earlierBest ?? teamLap) != null) {
+      // The lap to compare with was read after this lap began. Catch up.
+      _reference = _choose() ?? teamLap;
       _matcher = LapMatcher(_reference!);
       _samples.skip(1).forEach(_update);
       return;

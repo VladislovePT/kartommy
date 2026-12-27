@@ -41,6 +41,8 @@ signed with it, so do not publish that one.
 | `lib/device` | Bluetooth connection and the simulated kart |
 | `lib/data` | Files on the phone |
 | `lib/sync` | Signing in to your own server and syncing with it |
+| `lib/live` | Sending a drive while it goes on, and following one |
+| `lib/competition` | Teams and their events |
 | `lib/update` | Finding and downloading new versions |
 | `lib/ui` | Screens |
 | `shaders` | The glass: it blurs what is behind it and bends it at the edges |
@@ -64,6 +66,11 @@ signed with it, so do not publish that one.
 - The glass (`lib/ui/glass.dart`) is a plain see-through pane. "Full glass effect" in
   the visual settings also blurs and bends what is behind it, with Flutter's Impeller
   renderer. That is off at first, because it made phones stutter.
+- A drive is sent live once a second as an ordinary request, 22 bytes per reading. After
+  a gap the newest readings go first and the rest follows. The viewer plays it back 1.4
+  seconds later, so that the kart moves smoothly.
+- The viewer works out the gap to the lap to beat itself (`lib/live/lap_against.dart`),
+  because the driver may compare with another lap.
 - The app offers the latest release whose tag, such as `v1.20.0`, is above its own
   version. Android refuses an update that is signed with another key, so always
   publish with the workflow above.

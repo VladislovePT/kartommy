@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 
 import 'access.dart';
 import 'archive.dart';
+import 'events.dart';
 import 'live.dart';
 import 'transfers.dart';
 
@@ -38,13 +39,28 @@ class _Refusal implements Exception {
 ///   POST   /api/transfers/ID/accept, /api/transfers/ID/decline
 ///   GET    /api/live                {streams}: who lets others watch right now
 ///   POST   /api/live/ID             the phone in the kart sends news of a drive:
-///                                   {info, now, points, ended}
+///                                   {info, event, now, points, ended}
 ///   GET    /api/live/ID             news after ?after=REV, which it waits for up
 ///                                   to ?wait=SECONDS. ?by= tells viewers apart
+///   GET    /api/events              {events}: those whose team the person is in
+///   PUT    /api/events/ID           makes or changes one: {name, track, kart, at}
+///   DELETE /api/events/ID           for its captain
+///   GET    /api/events/code/CODE    what someone sees before joining
+///   POST   /api/events/ID/join      {code, shares}
+///   PUT    /api/events/ID/beat      whose lap to compare with: {person}
+///   PUT    /api/events/ID/shares    whether the team gets the best lap: {on}
+///   PUT    /api/events/ID/lap       that lap: {us, at, simulated, data}
+///   GET    /api/events/ID/laps/PERSON     its recording
+///   POST   /api/events/ID/ask/PERSON      asks for a best lap
+///   PUT    /api/events/ID/members/PERSON  {role}
+///   DELETE /api/events/ID/members/PERSON  leaves, or takes someone out
+///   PUT    /api/events/ID/results/ID      a drive: {driver, laps, bestUs, at}
 ///
 /// Everything belongs to the person who is logged in, except what others share
-/// under /api/people, what is offered to that person under /api/transfers, and
-/// live drives. A session is shared when it says so itself: "shared".
+/// under /api/people, what is offered to that person under /api/transfers,
+/// live drives, and the events of their teams. A session is shared when it says
+/// so itself: "shared". A live drive that belongs to an event is only for its
+/// team.
 class KartommyServer {
   KartommyServer(this.guard, this.folder);
 
@@ -138,14 +154,16 @@ class KartommyServer {
           when Archive.validId(id) && rest.length <= 1:
         await _transfer(method, id, rest.firstOrNull, email, archive, request);
       case ('GET', ['api', 'live']):
+        final events = await _events;
         _json(response, {
           'streams': [
             for (final s in _live.all)
-              if (!s.ended && s.info != null)
+              if (!s.ended && s.info != null && _mayWatch(events, s, email))
                 {
                   'id': s.id,
                   'name': _name(s.email, await _open(s.email)),
                   'mine': s.email == email,
+                  'event': s.event,
                   'info': s.info,
                   'now': s.now,
                   'ageMs': s.age.inMilliseconds,
@@ -164,7 +182,9 @@ class KartommyServer {
         });
       case ('GET', ['api', 'live', final id]) when Archive.validId(id):
         final stream = _live[id];
-        if (stream == null) throw const _Refusal(404, 'Not live');
+        if (stream == null || !_mayWatch(await _events, stream, email)) {
+          throw const _Refusal(404, 'Not live');
+        }
         final ask = request.uri.queryParameters;
         final wait = (int.tryParse(ask['wait'] ?? '') ?? 0).clamp(0, 60);
         _json(
@@ -175,9 +195,215 @@ class KartommyServer {
             '$email ${ask['by'] ?? ''}',
           ),
         );
+      case ('GET', ['api', 'events']):
+        final events = await _events;
+        _json(response, {
+          'events': [
+            for (final e in events.of(email).toList())
+              await _eventFor(e, email),
+          ],
+        });
+      case ('GET', ['api', 'events', 'code', final code]):
+        final event = (await _events).byCode(code.toUpperCase());
+        if (event == null) throw const _Refusal(404, 'No such code');
+        _json(response, {
+          'id': event.id,
+          ...event.details,
+          'captain': _name(event.captain, await _open(event.captain)),
+          'people': event.members.length,
+          'joined': event.members.containsKey(email),
+        });
+      case (final method, ['api', 'events', final id, ...final rest])
+          when Events.validId(id) && rest.length <= 2:
+        await _event(method, id, rest, email, request);
       default:
         throw const _Refusal(404, 'No such address');
     }
+  }
+
+  late final Future<Events> _events = Events.open(
+    // Never mistaken for a person's folder, because it has no @.
+    Directory('${folder.path}/events'),
+    _personId,
+  );
+
+  static bool _mayWatch(Events events, LiveStream s, String email) =>
+      s.email == email ||
+      switch (s.event) {
+        // Nobody from outside can show a team something either.
+        final event? =>
+          events.isMember(event, email) && events.isMember(event, s.email),
+        null => true,
+      };
+
+  Future<Map<String, Object?>> _eventFor(TeamEvent e, String email) async {
+    Future<String> name(String who) async => _name(who, await _open(who));
+    return {
+      'id': e.id,
+      'code': e.code,
+      ...e.details,
+      'captain': _personId(e.captain),
+      'beat': e.beat == null ? null : _personId(e.beat!),
+      'members': [
+        for (final MapEntry(key: who, value: m) in e.members.entries.toList())
+          {
+            'id': _personId(who),
+            'name': await name(who),
+            'me': who == email,
+            'role': m.role.name,
+            'shares': m.shares,
+            'lap': m.lap?.toJson(),
+            // Nobody else's business.
+            'asked': who == email && m.asked != null
+                ? await name(m.asked!)
+                : null,
+          },
+      ],
+      'results': [
+        for (final MapEntry(:key, :value) in e.results.entries.toList())
+          {
+            'id': key,
+            'driver': value['driver'] ?? await name(value['by'] as String),
+            'laps': value['laps'],
+            'bestUs': value['bestUs'],
+            'at': value['at'],
+          },
+      ],
+    };
+  }
+
+  Future<void> _event(
+    String method,
+    String id,
+    List<String> rest,
+    String email,
+    HttpRequest request,
+  ) async {
+    const gone = _Refusal(404, 'No such event');
+    final events = await _events;
+    var event = events[id];
+    switch ((method, rest)) {
+      case ('PUT', []):
+        final details = TeamEvent.parseDetails(await _object(request));
+        if (details == null) throw const _Refusal(400, 'Not an event');
+        if (!await events.put(id, email, details)) {
+          throw const _Refusal(409, 'Not yours to change');
+        }
+      case ('DELETE', []):
+        if (!await events.delete(id, email)) throw gone;
+        return _json(request.response, {'ok': true});
+      case ('POST', ['join']):
+        final json = await _object(request);
+        if (event == null || json['code'] != event.code) throw gone;
+        if (!await events.join(id, email)) {
+          throw const _Refusal(409, 'The team is full');
+        }
+        await events.setShares(id, email, json['shares'] == true);
+      default:
+        // Someone outside the team cannot tell whether the event exists.
+        if (event == null || !event.members.containsKey(email)) throw gone;
+        if (await _inEvent(method, rest, event, email, events, request)) return;
+    }
+    event = events[id];
+    if (event == null) throw gone;
+    _json(
+      request.response,
+      event.members.containsKey(email)
+          ? await _eventFor(event, email)
+          : {'ok': true},
+    );
+  }
+
+  /// What members do. Returns whether the answer was already given.
+  Future<bool> _inEvent(
+    String method,
+    List<String> rest,
+    TeamEvent event,
+    String email,
+    Events events,
+    HttpRequest request,
+  ) async {
+    final id = event.id;
+    String member(Object? person) =>
+        event.members.keys.where((e) => _personId(e) == person).firstOrNull ??
+        (throw const _Refusal(404, 'Not in the team'));
+    final bool done;
+    switch ((method, rest)) {
+      case ('GET', []):
+        done = true;
+      case ('PUT', ['beat']):
+        final person = (await _object(request))['person'];
+        final who = person == null ? null : member(person);
+        done = await events.change(id, (e) async {
+          if (who != null && e.members[who]?.lap == null) return false;
+          e.beat = who;
+          return true;
+        });
+      case ('PUT', ['shares']):
+        final on = (await _object(request))['on'] == true;
+        done = await events.setShares(id, email, on);
+      case ('PUT', ['lap']):
+        final json = await _object(request);
+        final lap = SharedLap.parse(
+          json,
+          DateTime.now().millisecondsSinceEpoch,
+        );
+        final List<int> recording;
+        try {
+          recording = base64Decode(json['data'] as String);
+        } catch (_) {
+          throw const _Refusal(400, 'No recording');
+        }
+        if (lap == null || recording.isEmpty) {
+          throw const _Refusal(400, 'Not a lap');
+        }
+        if (recording.length > Events.maxLapBytes) {
+          throw const _Refusal(413, 'Too large');
+        }
+        done = await events.setLap(id, email, lap, recording);
+      case ('GET', ['laps', final person]):
+        final who = member(person);
+        final file = events.lapFile(id, who);
+        if (event.members[who]?.lap == null || !await file.exists()) {
+          throw const _Refusal(404, 'Not shared');
+        }
+        await _send(file, request.response);
+        return true;
+      case ('POST', ['ask', final person]):
+        final who = member(person);
+        done = await events.change(id, (e) async {
+          final m = e.members[who];
+          if (m == null) return false;
+          if (!m.shares) m.asked = email;
+          return true;
+        });
+      case ('PUT', ['members', final person]):
+        final role = Role.values.asNameMap()[(await _object(request))['role']];
+        if (role == null) throw const _Refusal(400, 'No such role');
+        done = await events.setRole(id, member(person), role);
+      case ('DELETE', ['members', final person]):
+        final who = member(person);
+        // Only the captain can take out someone else.
+        done =
+            (who == email || email == event.captain) &&
+            await events.removeMember(id, who);
+      case ('PUT', ['results', final session]) when Archive.validId(session):
+        final result = TeamEvent.parseResult(email, await _object(request));
+        if (result == null) throw const _Refusal(400, 'Not a result');
+        done = await events.change(id, (e) async {
+          final old = e.results[session];
+          if (old == null && e.results.length >= Events.maxResults ||
+              old != null && old['by'] != email) {
+            return false;
+          }
+          e.results[session] = result;
+          return true;
+        });
+      default:
+        throw const _Refusal(404, 'No such address');
+    }
+    if (!done) throw const _Refusal(409, 'Not possible');
+    return false;
   }
 
   Future<void> _item(

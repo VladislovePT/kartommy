@@ -18,6 +18,7 @@ class LiveDrive {
     this.info,
     this.seen, {
     this.mine = false,
+    this.event,
   });
 
   final String id, name;
@@ -28,6 +29,9 @@ class LiveDrive {
 
   /// From another phone with the same login.
   final bool mine;
+
+  /// The team event that it belongs to.
+  final String? event;
 
   String get driver => info.driver ?? name;
 
@@ -40,6 +44,7 @@ class LiveDrive {
         LiveInfo.fromJson(j['info'] as Map<String, dynamic>),
         Duration(milliseconds: j['ageMs'] as int),
         mine: j['mine'] == true,
+        event: j['event'] as String?,
       );
     } catch (e) {
       // From a newer version of the app, perhaps.

@@ -1,0 +1,94 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kartommy/app_controller.dart';
+import 'package:kartommy/data/store.dart';
+import 'package:kartommy/sync/sync_controller.dart';
+import 'package:kartommy_server/access.dart';
+import 'package:kartommy_server/server.dart';
+
+import '../../server/test/fake_access.dart';
+
+class MemoryVault implements LoginVault {
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String? v) async => value = v;
+}
+
+/// Several phones that sign in to one real server, through a stand-in for
+/// Cloudflare.
+class Phones {
+  late FakeAccess access;
+  late Directory dir;
+  late HttpServer http;
+  final cleanUp = <Future<void> Function()>[];
+  final _vaults = <String, MemoryVault>{};
+
+  Future<void> startServer([int port = 0]) async {
+    http = await KartommyServer(
+      AccessGuard(team: access.url, audience: FakeAccess.audience),
+      Directory('${dir.path}/server'),
+    ).start(InternetAddress.loopbackIPv4, port);
+    access.origin = http.port;
+  }
+
+  Future<void> begin() async {
+    // Flutter's tests otherwise answer every request themselves.
+    HttpOverrides.global = null;
+    dir = await Directory.systemTemp.createTemp('kartommy_phones');
+    access = await FakeAccess.start();
+    await startServer();
+  }
+
+  /// Closes the app on every phone.
+  Future<void> closeApps() async {
+    for (final f in cleanUp.reversed) {
+      await f();
+    }
+    cleanUp.clear();
+  }
+
+  Future<void> finish() async {
+    await closeApps();
+    _vaults.clear();
+    await http.close(force: true);
+    await access.stop();
+    await dir.delete(recursive: true);
+  }
+
+  /// Opens the app on the phone called [name]. The same name again is the same
+  /// phone after the app was closed, still signed in.
+  Future<AppController> phone(String name, {String? as}) async {
+    final app = AppController(Store(Directory('${dir.path}/$name')));
+    final again = _vaults.containsKey(name);
+    final sync = app.sync = SyncController(
+      app,
+      app.store,
+      vault: _vaults[name] ??= MemoryVault(),
+      browser: (url) => access.approve(url),
+      isRecording: () => app.live != null,
+    );
+    cleanUp.add(() async {
+      app.sender.dispose();
+      sync.dispose();
+    });
+    await app.load();
+    await sync.load();
+    if (again) return app;
+    access.email = as ?? 'vlad@example.com';
+    await sync.signIn(access.url);
+    expect(sync.problem, isNull);
+    return app;
+  }
+}
+
+Future<void> until(bool Function() done, [String what = 'it']) async {
+  for (var i = 0; !done(); i++) {
+    if (i > 1000) fail('Waited too long for $what');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}

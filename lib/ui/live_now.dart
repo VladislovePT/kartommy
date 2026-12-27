@@ -1,125 +1,61 @@
-import 'dart:async';
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../core/lap_timer.dart';
 import '../live/live_sender.dart';
 import '../live/live_watcher.dart';
-import '../sync/access_login.dart';
-import '../sync/sync_server.dart';
+import 'live_drives.dart';
 import 'theme.dart';
 import 'watch_screen.dart';
 
 /// Who can be watched right now, and the switch for being watched.
-class LiveNow extends StatefulWidget {
+class LiveNow extends StatelessWidget {
   const LiveNow(this.app, {super.key});
 
   final AppController app;
 
   @override
-  State<LiveNow> createState() => _LiveNowState();
-}
-
-class _LiveNowState extends State<LiveNow> {
-  final _client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-  Timer? _timer;
-  bool _asking = false;
-  List<LiveDrive> _drives = const [];
-  String? _problem;
-
-  AppController get app => widget.app;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _ask());
-    unawaited(_ask());
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _client.close(force: true);
-    super.dispose();
-  }
-
-  Future<void> _ask() async {
-    final state = WidgetsBinding.instance.lifecycleState;
-    if (_asking ||
-        state != null && state != AppLifecycleState.resumed ||
-        _timer!.tick > 0 && ModalRoute.of(context)?.isCurrent == false) {
-      return;
-    }
-    final server = app.sync?.serverVia(_client);
-    if (server == null) return;
-    _asking = true;
-    var drives = _drives;
-    String? problem;
-    try {
-      final answer = await server.liveStreams().timeout(
-        const Duration(seconds: 12),
-      );
-      drives = [
-        for (final s in answer['streams'] as List) ?LiveDrive.fromServer(s),
-      ];
-    } on ItemRefused catch (e) {
-      drives = const [];
-      if (e.status == 404) {
-        problem =
-            'Your server needs an update before you can watch each other '
-            'live. Run its installer again.';
-      }
-    } on SyncProblem catch (e) {
-      problem = e.message;
-    } catch (e) {
-      debugPrint('Who is live is not known: $e');
-      drives = const [];
-    } finally {
-      _asking = false;
-    }
-    if (!mounted) return;
-    setState(() {
-      _drives = drives;
-      _problem = problem;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final d in _drives) ...[_tile(d), const SizedBox(height: 10)],
-        ListenableBuilder(
-          listenable: Listenable.merge([app, app.sender]),
-          builder: (context, _) => Card(
-            clipBehavior: Clip.antiAlias,
-            child: SwitchListTile(
-              value: app.watchable,
-              onChanged: app.setWatchable,
-              title: const Text('Friends can watch me live'),
-              subtitle: Text(
-                [
-                  'While this phone records and has internet.',
-                  ?_report(app.sender),
-                ].join('\n'),
+  Widget build(BuildContext context) => LiveDrives(
+    app,
+    builder: (context, drives, problem) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Those of an event are in the Competition tab.
+          for (final d in drives)
+            if (d.event == null) ...[
+              _tile(context, d),
+              const SizedBox(height: 10),
+            ],
+          ListenableBuilder(
+            listenable: Listenable.merge([app, app.sender]),
+            builder: (context, _) => Card(
+              clipBehavior: Clip.antiAlias,
+              child: SwitchListTile(
+                value: app.watchable,
+                onChanged: app.setWatchable,
+                title: const Text('Friends can watch me live'),
+                subtitle: Text(
+                  [
+                    'While this phone records and has internet.',
+                    ?_report(app.sender),
+                  ].join('\n'),
+                ),
               ),
             ),
           ),
-        ),
-        if (_problem case final problem?)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-            child: Text(problem, style: Kt.label),
-          ),
-      ],
+          if (problem != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+              child: Text(problem, style: Kt.label),
+            ),
+        ],
+      ),
     ),
   );
 
-  Widget _tile(LiveDrive d) => Card(
+  Widget _tile(BuildContext context, LiveDrive d) => Card(
     clipBehavior: Clip.antiAlias,
     child: ListTile(
       leading: Icon(
