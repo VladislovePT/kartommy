@@ -1,0 +1,78 @@
+# Working on KarTommy
+
+How to build the app, publish a version, and find your way in the code. What the app
+does is in the [readme](../README.md).
+
+## Build it
+
+Install [Flutter](https://docs.flutter.dev/get-started/install), then:
+
+    flutter pub get
+    flutter test
+    flutter run --release
+
+**iPhone:** needs a Mac with Xcode. Open `ios/Runner.xcworkspace` once, and under
+Runner > Signing & Capabilities choose your Apple ID as the team. With a free
+Apple account the app stops opening after 7 days; run the last command again.
+
+**Android:** turn on USB debugging and run the last command, or build a file to
+share with `flutter build apk --release`. An app you build yourself is signed with
+a different key than the release, so Android asks you to remove one before
+installing the other. That deletes its sessions.
+
+## Publish a version
+
+1. Raise `version` in `pubspec.yaml` and merge it to `main`.
+2. On GitHub, open
+   [Actions > Release](https://github.com/VladislovePT/kartommy/actions/workflows/release.yml)
+   and press "Run workflow". It tests, builds, signs and publishes in about ten
+   minutes. Without notes it lists the pull requests since the last version.
+
+It needs two repository secrets (Settings > Secrets and variables > Actions):
+`KARTOMMY_KEY`, the signing key as Base64, and `KARTOMMY_KEY_PASSWORD`. Never commit
+the key. The `app-release.apk` that the "Android app" workflow leaves behind is not
+signed with it, so do not publish that one.
+
+## How it is built
+
+| Folder | What is in it |
+| --- | --- |
+| `lib/core` | RaceBox protocol, timing, tracks, simulator. No Flutter or phone code. |
+| `lib/device` | Bluetooth connection and the simulated kart |
+| `lib/data` | Files on the phone |
+| `lib/sync` | Signing in to your own server and syncing with it |
+| `lib/update` | Finding and downloading new versions |
+| `lib/ui` | Screens |
+| `shaders` | The glass: it blurs what is behind it and bends it at the edges |
+| `server` | The sync server, for Docker |
+
+- Sessions store the RaceBox messages unchanged. Laps are worked out from them
+  each time, so moving a line re-times old sessions.
+- A crossing between two readings (25 per second) is interpolated. Laps where
+  the GPS dropped out at a line are marked ≈ and never count as best.
+- Protocol: [RaceBox documentation](https://www.racebox.pro/products/mini-micro-protocol-documentation?k=67c166d0bda80de96505efba),
+  revision 9. Its example message is a test.
+- Map pictures come from Esri and OpenStreetMap, whose terms fit light personal
+  use only. Check them before giving the app to more people.
+- Lap comparison (`lib/core/analysis.dart`) matches two laps by position, so the
+  delta is between the same places on the track. Differences below 1.5 m sideways
+  or 5 m in slowing down are left out, because GPS cannot show them reliably.
+- Consistency (`lib/core/consistency.dart`) is the standard deviation of the time
+  through each corner. Laps more than 7% off the best start switched off.
+- The live ghost fills in the movement between two GPS readings from speed and
+  turning (`lib/core/motion.dart`), so it runs smoothly but is an estimate.
+- The glass (`lib/ui/glass.dart`) is a plain see-through pane. "Full glass effect" in
+  the visual settings also blurs and bends what is behind it, with Flutter's Impeller
+  renderer. That is off at first, because it made phones stutter.
+- The app offers the latest release whose tag, such as `v1.20.0`, is above its own
+  version. Android refuses an update that is signed with another key, so always
+  publish with the workflow above.
+- Racefacer has no published interface. `lib/leaderboard/racefacer.dart` reads what
+  its web page reads, so it can stop working when they change that.
+- To add a track, add a `Venue` to `lib/core/venues.dart`: outline, corners,
+  timing lines and where the facts come from.
+- The pictures in the [readme](../README.md) come from the tests: `flutter test --update-goldens
+  --dart-define=SCREENSHOTS=true` writes them to `test/shots`, and the ones in use are copied to
+  `docs/screenshots`. Add
+  `--enable-impeller` (needs Vulkan) for the real glass. The satellite photo
+  needs a folder of saved map pictures, passed as `--dart-define=TILES=folder`.
