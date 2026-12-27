@@ -214,6 +214,9 @@ class FakeAccess {
       await q.response.addStream(back);
     } on IOException {
       q.response.statusCode = 502;
+    } on OSError {
+      // Dart sometimes passes on a reset connection without wrapping it.
+      q.response.statusCode = 502;
     } finally {
       client.close();
     }
