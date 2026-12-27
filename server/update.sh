@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Updates the server after "Update server" was pressed on GitHub, which moves the
-# tag server-live. install.sh sets up a timer that runs this every minute.
+# tag server-live. install.sh sets up a timer that runs this every five minutes.
 #   update.sh                  updates if the button was pressed since the last time
 #   update.sh --timer [PRESS]  sets up the timer; PRESS needs no update any more
 set -euo pipefail
@@ -102,7 +102,7 @@ update() {
     return
   fi
 
-  # Whatever happens from here on, do not try this again every minute.
+  # Whatever happens from here on, do not try this again by itself.
   handled "$press"
   if docker compose up -d --no-build && wait_until_up "(${commit:0:7})"; then
     echo "Updated to $KARTOMMY_VERSION"
@@ -141,7 +141,7 @@ try_again() {
   tries=$((tries + 1))
   echo "$1 $tries" > "$STATE/tries"
   if [ "$tries" -lt 3 ]; then
-    echo 'The new version could not be built. Trying again in a minute.' >&2
+    echo 'The new version could not be built. Trying again in a few minutes.' >&2
   else
     handled "$1"
     echo 'The new version could not be built. Press "Update server" to try again.' >&2
@@ -171,10 +171,10 @@ LogLevelMax=notice
 END
   cat > "$UNITS/kartommy-update.timer" <<END
 [Unit]
-Description=Look every minute whether to update the KarTommy server
+Description=Look every five minutes whether to update the KarTommy server
 
 [Timer]
-OnCalendar=minutely
+OnCalendar=*:0/5
 AccuracySec=5s
 
 [Install]
