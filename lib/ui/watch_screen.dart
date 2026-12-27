@@ -5,10 +5,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../app_controller.dart';
+import '../competition/team_event.dart';
+import '../core/analysis.dart';
 import '../core/lap_timer.dart';
 import '../core/sample.dart';
 import '../core/venues.dart';
+import '../live/lap_against.dart';
 import '../live/live_watcher.dart';
+import 'event_parts.dart';
+import 'event_screen.dart';
+import 'glass.dart';
 import 'live_now.dart';
 import 'pages.dart';
 import 'plain_dashboard.dart';
@@ -16,6 +22,7 @@ import 'theme.dart';
 import 'track_map.dart';
 
 /// Someone else's drive while it goes on: the kart on the map, speed and laps.
+/// In an event also against the lap of the team.
 class WatchScreen extends StatefulWidget {
   const WatchScreen(this.app, this.drive, {super.key});
 
@@ -41,6 +48,20 @@ class _WatchScreenState extends State<WatchScreen>
   final _frame = ValueNotifier(0), _slow = ValueNotifier(0);
   Duration _slowAt = Duration.zero;
 
+  LapAgainst? _against;
+
+  /// The member and revision of the lap that was read for [_against].
+  (String, int)? _read;
+  List<LatLng> _referenceLine = const [];
+
+  /// The lap that [_against] was last brought up to date for.
+  int? _shownLap;
+
+  TeamEvent? get _event => widget.app.sync?.events[widget.drive.event];
+
+  /// Whose lap this drive is compared with.
+  TeamMember? get _beat => _against == null ? null : _event?.member(_read!.$1);
+
   /// The parts of the map that something else covers.
   EdgeInsets _covered = EdgeInsets.zero;
 
@@ -48,12 +69,19 @@ class _WatchScreenState extends State<WatchScreen>
   void initState() {
     super.initState();
     _ticker.start();
+    _watcher.addListener(_compare);
+    if (widget.drive.event != null) {
+      widget.app.sync!.events.addListener(_readLap);
+      _readLap();
+      widget.app.sync!.refreshEvents();
+    }
     _lifecycle = AppLifecycleListener(onResume: _watcher.refresh);
     WakelockPlus.enable().catchError((Object _) {});
   }
 
   @override
   void dispose() {
+    widget.app.sync?.events.removeListener(_readLap);
     _lifecycle.dispose();
     _ticker.dispose();
     _watcher.dispose();
@@ -64,10 +92,62 @@ class _WatchScreenState extends State<WatchScreen>
     super.dispose();
   }
 
+  /// Reads the lap to beat, again when the team chose another one.
+  Future<void> _readLap() async {
+    final event = _event, beat = event?.beat;
+    if (event == null || beat == null) return;
+    final key = (beat.id, beat.lap!.rev);
+    if (key == _read || !widget.app.sync!.events.hasLap(event, beat)) return;
+    _read = key;
+    LapTrace? lap;
+    try {
+      lap = await widget.app.loadEventLap(event, beat, event.track);
+    } catch (e) {
+      debugPrint('Could not read the lap to beat: $e');
+    }
+    if (!mounted || key != _read) return;
+    setState(() {
+      _against = lap == null ? null : LapAgainst(lap, event.track);
+      _referenceLine = [
+        if (lap != null)
+          for (var i = 0; i < lap.length; i++)
+            if (lap.position(i) case (final lat, final lon)) LatLng(lat, lon),
+      ];
+    });
+    _compare();
+  }
+
+  void _compare() {
+    final lap = _watcher.currentLap, now = _watcher.playedUs;
+    _shownLap = lap?.number;
+    final from = lap == null || now == null ? null : now - lap.us;
+    _against?.update(
+      _watcher.points,
+      _watcher.laps,
+      from,
+      _watcher.laps.length < _watcher.info.laps.length && lap != null
+          ? _watcher.info.laps[lap.number - 1].endUs
+          : null,
+    );
+  }
+
+  /// Seconds behind the lap to beat, or else behind the driver's own choice.
+  double? get _delta {
+    final now = _watcher.playedUs;
+    if (now == null) return null;
+    final against = _against;
+    if (against == null) {
+      return widget.drive.event == null ? _watcher.kart?.delta : null;
+    }
+    final i = _watcher.countUntil(now);
+    return i == 0 ? null : against.secondsAt(_watcher.points[i - 1].timeUs);
+  }
+
   void _tick(Duration elapsed) {
     _frame.value++;
     if ((elapsed - _slowAt).inMilliseconds < 120) return;
     _slowAt = elapsed;
+    if (_watcher.currentLap?.number != _shownLap) _compare();
     _slow.value++;
     _follow();
   }
@@ -110,7 +190,22 @@ class _WatchScreenState extends State<WatchScreen>
       ];
       final first = _watcher.points.firstOrNull;
       return MapPage(
-        bar: TopBar(title: _watcher.info.driver ?? widget.drive.name),
+        bar: TopBar(
+          title: _driver,
+          actions: [
+            if (_event case final event?)
+              GlassIconButton(
+                tooltip: 'Team',
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => EventScreen(widget.app, event.id),
+                  ),
+                ),
+                icon: Icons.people_outline_rounded,
+              ),
+          ],
+        ),
         map: (context, covered) {
           _covered = covered;
           return TrackMap(
@@ -126,11 +221,30 @@ class _WatchScreenState extends State<WatchScreen>
             fit: outline,
             finish: finish,
             sectors: track?.sectors ?? const [],
-            insets: covered,
+            // With room for the legend.
+            insets: _event == null
+                ? covered
+                : covered + const EdgeInsets.only(bottom: 34),
             overlays: [
               if (outline.isNotEmpty) TrackOutline(outline),
+              if (_referenceLine.isNotEmpty)
+                LapLines([
+                  Polyline(
+                    points: _referenceLine,
+                    color: Kt.best,
+                    strokeWidth: 4,
+                  ),
+                ]),
               ListenableBuilder(listenable: _slow, builder: (_, _) => _trail()),
               ListenableBuilder(listenable: _frame, builder: (_, _) => _kart()),
+              if (_beat case final beat?)
+                Align(
+                  alignment: Alignment.bottomLeft,
+                  child: Padding(
+                    padding: covered + const EdgeInsets.fromLTRB(14, 0, 14, 6),
+                    child: _Legend(driver: _driver, reference: _ofLap(beat)),
+                  ),
+                ),
             ],
           );
         },
@@ -144,12 +258,18 @@ class _WatchScreenState extends State<WatchScreen>
     },
   );
 
-  /// Where the kart was in the last 20 seconds.
+  String get _driver => _watcher.info.driver ?? widget.drive.name;
+
+  static String _ofLap(TeamMember m) => m.me ? 'Your lap' : 'Lap of ${m.name}';
+
+  /// Where the kart was in this lap, or in the last 20 seconds while there is
+  /// nothing to compare with.
   Widget _trail() {
     final now = _watcher.playedUs;
     if (now == null) return const SizedBox.shrink();
     final points = _watcher.points;
-    final from = _watcher.countUntil(now - 20 * 1000000);
+    final lap = _against == null ? null : _watcher.currentLap;
+    final from = _watcher.countUntil(now - (lap?.us ?? 20 * 1000000));
     // Not across a gap.
     final lines = <List<LatLng>>[[]];
     int? before;
@@ -212,6 +332,44 @@ class _WatchScreenState extends State<WatchScreen>
     return (ago ?? 'Connecting…', Kt.slow);
   }
 
+  /// How long the driver has been on track.
+  Duration? get _drivingFor {
+    final now = _watcher.playedUs;
+    final start =
+        _watcher.info.laps.firstOrNull?.startUs ?? _watcher.info.lapStartUs;
+    return now == null || start == null || now < start
+        ? null
+        : Duration(microseconds: now - start);
+  }
+
+  static Widget _figure(
+    String label,
+    String value, {
+    Color color = Kt.text,
+    double size = 36,
+    int flex = 1,
+  }) => Expanded(
+    flex: flex,
+    child: Padding(
+      padding: const EdgeInsets.only(right: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: Kt.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(value, style: Kt.time(size, color: color)),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Widget _figures(BuildContext context) {
     final w = _watcher;
     final (status, color) = _status;
@@ -219,19 +377,38 @@ class _WatchScreenState extends State<WatchScreen>
     final best = LapTimer.bestOf(laps), last = laps.lastOrNull;
     // What was true a while ago must not look as if it were now.
     final now = w.live;
-    final delta = now ? kart?.delta : null;
-    Widget figure(String label, String value, {Color color = Kt.text}) =>
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: Kt.label, maxLines: 1),
-              FittedBox(
-                child: Text(value, style: Kt.time(36, color: color)),
-              ),
-            ],
-          ),
-        );
+    final delta = now ? _delta : null;
+    final beat = _beat, driving = _drivingFor;
+    final speed = _figure(
+      'km/h',
+      now ? '${((kart?.speed ?? 0) * 3.6).round()}' : '–',
+      flex: 3,
+    );
+    final lapTime = _figure(
+      lap == null ? 'Lap' : 'Lap ${lap.number}',
+      now ? formatTenths(lap?.us) : '–',
+      flex: 4,
+    );
+    final name = beat == null
+        ? null
+        : beat.me
+        ? 'you'
+        : beat.name;
+    final gap = _figure(
+      name == null
+          ? 'Delta'
+          : (delta ?? 0) < 0
+          ? 'Ahead of $name'
+          : 'Behind $name',
+      delta == null ? '–' : formatLiveDelta(delta),
+      color: delta == null
+          ? Kt.text
+          : delta < 0
+          ? Kt.good
+          : Kt.danger,
+      size: name == null ? 36 : 54,
+      flex: name == null ? 4 : 6,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -250,35 +427,48 @@ class _WatchScreenState extends State<WatchScreen>
                 ),
               ),
             ),
+            if (now && driving != null)
+              Text('Driving ${formatAgo(driving)}', style: Kt.label),
           ],
+        ),
+        if (!now && !w.ended && w.reachable && !w.quiet && w.seen != null)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
+              'No signal from the kart. It keeps recording and catches up '
+              'once it is back.',
+              style: Kt.label,
+            ),
+          ),
+        const SizedBox(height: 14),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: name == null
+              ? [speed, lapTime, gap]
+              : [gap, lapTime, speed],
         ),
         const SizedBox(height: 14),
         Row(
           children: [
-            figure('km/h', now ? '${((kart?.speed ?? 0) * 3.6).round()}' : '–'),
-            figure(
-              lap == null ? 'Lap' : 'Lap ${lap.number}',
-              now ? formatTenths(lap?.us) : '–',
+            _figure('Last lap', formatLap(last?.durationUs), size: 32),
+            _figure(
+              'Best lap',
+              formatLap(best?.durationUs),
+              color: name == null ? Kt.best : Kt.text,
+              size: 32,
             ),
-            figure(
-              'Delta',
-              delta == null ? '–' : formatLiveDelta(delta),
-              color: delta == null
-                  ? Kt.text
-                  : delta < 0
-                  ? Kt.good
-                  : Kt.danger,
-            ),
+            if (beat != null)
+              _figure(
+                nameOf(beat),
+                formatLap(_against!.reference.lap.durationUs),
+                color: Kt.best,
+                size: 32,
+              ),
           ],
         ),
+        if (_against case final against? when against.last != null)
+          ..._losses(against),
         const SizedBox(height: 14),
-        Row(
-          children: [
-            figure('Last lap', formatLap(last?.durationUs)),
-            figure('Best lap', formatLap(best?.durationUs), color: Kt.best),
-          ],
-        ),
-        const SizedBox(height: 10),
         Text(
           [
             w.info.track?.name ?? 'No track',
@@ -306,4 +496,83 @@ class _WatchScreenState extends State<WatchScreen>
       ],
     );
   }
+
+  /// The corners that cost the last lap most.
+  List<Widget> _losses(LapAgainst against) {
+    final zones = against.losses.take(3).toList();
+    final to = _beat!.me ? 'you' : _beat!.name;
+    return [
+      const SizedBox(height: 14),
+      Text(
+        zones.isEmpty
+            ? 'Lap ${against.lastLap!.number} lost nothing to $to'
+            : 'Where lap ${against.lastLap!.number} lost time to $to',
+        style: Kt.label,
+      ),
+      for (final (i, z) in zones.indexed) ...[
+        if (i > 0) const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 44),
+                child: Text(
+                  z.name,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              Expanded(child: Text(z.slips.firstOrNull?.text ?? '')),
+              const SizedBox(width: 10),
+              Text(
+                '+${z.lossSeconds.toStringAsFixed(2)}',
+                style: Kt.time(20, color: Kt.danger),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ];
+  }
+}
+
+/// Which line is whose.
+class _Legend extends StatelessWidget {
+  const _Legend({required this.driver, required this.reference});
+
+  final String driver, reference;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const ShapeDecoration(
+      shape: StadiumBorder(),
+      color: Color(0xCC161C24),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      child: Wrap(
+        spacing: 14,
+        children: [
+          for (final (color, text) in [
+            (Colors.white, driver),
+            (Kt.best, reference),
+          ])
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(width: 16, height: 4, color: color),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    ),
+  );
 }

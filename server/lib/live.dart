@@ -8,6 +8,9 @@ class LiveStream {
 
   final String id, email;
 
+  /// The event that this drive belongs to. Then only its team can watch.
+  String? event;
+
   /// Track, laps and so on, which change now and then. The server only passes
   /// them on.
   Map<dynamic, dynamic>? info;
@@ -48,6 +51,7 @@ class LiveStream {
       info = i;
       _infoRev = rev;
     }
+    if (json['event'] case final String e) event = e;
     if (json['now'] case final Map n) now = n;
     if (json['points'] case final String points when points.isNotEmpty) {
       _parts.add((rev: rev, points: points));

@@ -494,7 +494,7 @@ class _LiveScreenState extends State<LiveScreen> {
       );
     }
     final delta = _delta;
-    final against = _session.delta!.againstEarlier ? 'best ever' : 'best';
+    final against = TargetMenu.against(widget.app, _session.delta!);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

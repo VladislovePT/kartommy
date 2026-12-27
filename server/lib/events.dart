@@ -1,0 +1,384 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'archive.dart';
+
+/// What a member does in the race. Only one person drives first.
+enum Role { first, drives, watches }
+
+/// The best lap of a member at the track of the event.
+class SharedLap {
+  const SharedLap({
+    required this.us,
+    required this.at,
+    required this.simulated,
+    required this.rev,
+  });
+
+  final int us;
+
+  /// When it was driven.
+  final String at;
+  final bool simulated;
+
+  /// Goes up with every new lap, so that a phone sees when to fetch it again.
+  final int rev;
+
+  Map<String, Object> toJson() => {
+    'us': us,
+    'at': at,
+    'simulated': simulated,
+    'rev': rev,
+  };
+
+  static SharedLap? parse(Map<dynamic, dynamic> j, int rev) {
+    final us = j['us'], at = j['at'];
+    if (us is! int || us <= 0 || at is! String) return null;
+    if (at.length > 40 || DateTime.tryParse(at) == null) return null;
+    return SharedLap(
+      us: us,
+      at: at,
+      simulated: j['simulated'] == true,
+      rev: rev,
+    );
+  }
+}
+
+class Member {
+  Member({this.role = Role.drives, this.shares = false, this.lap, this.asked});
+
+  Role role;
+
+  /// Lets the team have their best lap. There may be none yet.
+  bool shares;
+  SharedLap? lap;
+
+  /// Email address of who asked for that lap.
+  String? asked;
+
+  Map<String, Object?> toJson() => {
+    'role': role.name,
+    'shares': shares,
+    'lap': lap?.toJson(),
+    'asked': asked,
+  };
+
+  static Member fromJson(Map<dynamic, dynamic> j) => Member(
+    role: Role.values.byName(j['role'] as String),
+    shares: j['shares'] as bool,
+    lap: switch (j['lap']) {
+      final Map lap => SharedLap.parse(lap, lap['rev'] as int),
+      _ => null,
+    },
+    asked: j['asked'] as String?,
+  );
+}
+
+/// A race that a team drives together. Only its members know about it.
+class TeamEvent {
+  TeamEvent._({
+    required this.id,
+    required this.code,
+    required this.captain,
+    required this.details,
+    required this.members,
+    required this.results,
+    this.beat,
+  });
+
+  final String id, code;
+
+  /// Email address of who made it.
+  final String captain;
+
+  /// Name, track, kart and time.
+  Map<String, Object?> details;
+
+  /// By email address, in the order in which they joined.
+  final Map<String, Member> members;
+
+  /// Whose lap the team compares with. Null for the fastest one.
+  String? beat;
+
+  /// The drives of the event by session: {by, driver, laps, bestUs, at}.
+  final Map<String, Map<String, Object?>> results;
+
+  Map<String, Object?> _toJson() => {
+    'id': id,
+    'code': code,
+    'captain': captain,
+    'details': details,
+    'members': {
+      for (final MapEntry(:key, :value) in members.entries) key: value.toJson(),
+    },
+    'beat': beat,
+    'results': results,
+  };
+
+  static TeamEvent _fromJson(Map<dynamic, dynamic> j) => TeamEvent._(
+    id: j['id'] as String,
+    code: j['code'] as String,
+    captain: j['captain'] as String,
+    details: (j['details'] as Map).cast(),
+    members: {
+      for (final MapEntry(:key, :value) in (j['members'] as Map).entries)
+        key as String: Member.fromJson(value as Map),
+    },
+    beat: j['beat'] as String?,
+    results: {
+      for (final MapEntry(:key, :value) in (j['results'] as Map).entries)
+        key as String: (value as Map).cast(),
+    },
+  );
+
+  static String? _text(Object? value, int most) {
+    if (value is! String) return null;
+    final clean = value.replaceAll(RegExp(r'[\x00-\x1f\x7f\s]+'), ' ').trim();
+    return clean.isEmpty || clean.length > most ? null : clean;
+  }
+
+  /// What a phone sends. Null when it is not right.
+  static Map<String, Object?>? parseDetails(Map<dynamic, dynamic> j) {
+    final name = _text(j['name'], 60);
+    final track = j['track'], kart = j['kart'], at = j['at'];
+    if (name == null || track is! Map || at is! String) return null;
+    if (jsonEncode(track).length > 20000) return null;
+    if (kart != null && _text(kart, 30) == null) return null;
+    final time = at.length > 40 ? null : DateTime.tryParse(at);
+    if (time == null) return null;
+    return {
+      'name': name,
+      'track': track,
+      'kart': _text(kart, 30),
+      'at': time.toUtc().toIso8601String(),
+    };
+  }
+
+  static Map<String, Object?>? parseResult(String by, Map<dynamic, dynamic> j) {
+    final laps = j['laps'], best = j['bestUs'], at = j['at'];
+    if (laps is! int || laps < 0 || best is! int? || at is! String) return null;
+    if (at.length > 40 || DateTime.tryParse(at) == null) return null;
+    return {
+      'by': by,
+      'driver': _text(j['driver'], 60),
+      'laps': laps,
+      'bestUs': best,
+      'at': at,
+    };
+  }
+}
+
+/// All events: ID.json, and ID/PERSON.rbx with the best laps that members
+/// share.
+class Events {
+  Events._(this.root, this._all, this._personId);
+
+  final Directory root;
+  final Map<String, TeamEvent> _all;
+
+  /// Names the files, so that they do not hold email addresses.
+  final String Function(String email) _personId;
+  Future<void> _last = Future.value();
+  final _random = Random.secure();
+
+  static const maxMembers = 50, maxPerCaptain = 200, maxResults = 500;
+
+  /// A few minutes of driving.
+  static const maxLapBytes = 700 * 1000;
+
+  static Future<Events> open(
+    Directory root,
+    String Function(String email) personId,
+  ) async {
+    await root.create(recursive: true);
+    final all = <String, TeamEvent>{};
+    await for (final file in root.list()) {
+      if (file is! File || !file.path.endsWith('.json')) continue;
+      try {
+        final e = TeamEvent._fromJson(
+          jsonDecode(await file.readAsString()) as Map,
+        );
+        all[e.id] = e;
+      } catch (e) {
+        // One damaged file must not stop the rest.
+        stderr.writeln('Could not read ${file.path}: $e');
+      }
+    }
+    return Events._(root, all, personId);
+  }
+
+  TeamEvent? operator [](String id) => _all[id];
+
+  Iterable<TeamEvent> of(String email) =>
+      _all.values.where((e) => e.members.containsKey(email));
+
+  TeamEvent? byCode(String code) =>
+      _all.values.where((e) => e.code == code).firstOrNull;
+
+  /// Whether [email] may know about the event [id].
+  bool isMember(String id, String email) =>
+      _all[id]?.members.containsKey(email) ?? false;
+
+  File _file(String id) => File('${root.path}/$id.json');
+  Directory _folder(String id) => Directory('${root.path}/$id');
+  File lapFile(String id, String email) =>
+      File('${_folder(id).path}/${_personId(email)}.rbx');
+
+  Future<void> _write(File file, List<int> bytes) async {
+    await file.parent.create(recursive: true);
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    await tmp.rename(file.path);
+  }
+
+  Future<void> _save(TeamEvent e) =>
+      _write(_file(e.id), utf8.encode(jsonEncode(e._toJson())));
+
+  /// Easy to read out: without 0 and O, 1, I and L.
+  static const _letters = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+  String _newCode() {
+    while (true) {
+      final code = [
+        for (var i = 0; i < 6; i++) _letters[_random.nextInt(_letters.length)],
+      ].join();
+      if (byCode(code) == null) return code;
+    }
+  }
+
+  /// Makes an event, or changes one of the same captain. False when that is not
+  /// allowed.
+  Future<bool> put(String id, String email, Map<String, Object?> details) =>
+      _inOrder(() async {
+        final old = _all[id];
+        if (old != null) {
+          if (old.captain != email) return false;
+          // Laps from another track or kart say nothing about this one.
+          final moved =
+              jsonEncode([old.details['track'], old.details['kart']]) !=
+              jsonEncode([details['track'], details['kart']]);
+          old.details = details;
+          if (moved) {
+            old.beat = null;
+            for (final m in old.members.values) {
+              m.lap = null;
+            }
+          }
+          await _save(old);
+          return true;
+        }
+        if (_all.values.where((e) => e.captain == email).length >=
+            maxPerCaptain) {
+          return false;
+        }
+        final e = TeamEvent._(
+          id: id,
+          code: _newCode(),
+          captain: email,
+          details: details,
+          members: {email: Member(role: Role.first)},
+          results: {},
+        );
+        await _save(e);
+        _all[id] = e;
+        return true;
+      });
+
+  /// Runs [change] on an event and saves it. Everything stays as it was when
+  /// [change] returns false.
+  Future<bool> change(
+    String id,
+    Future<bool> Function(TeamEvent event) change,
+  ) => _inOrder(() async {
+    final e = _all[id];
+    if (e == null || !await change(e)) return false;
+    await _save(e);
+    return true;
+  });
+
+  Future<bool> join(String id, String email) => change(id, (e) async {
+    if (e.members.containsKey(email)) return true;
+    if (e.members.length >= maxMembers) return false;
+    e.members[email] = Member();
+    return true;
+  });
+
+  Future<bool> removeMember(String id, String email) => change(id, (e) async {
+    if (email == e.captain) return false;
+    if (e.members.remove(email) == null) return false;
+    if (e.beat == email) e.beat = null;
+    for (final m in e.members.values) {
+      if (m.asked == email) m.asked = null;
+    }
+    await _deleteLap(id, email);
+    return true;
+  });
+
+  Future<void> _deleteLap(String id, String email) async {
+    final file = lapFile(id, email);
+    if (await file.exists()) await file.delete();
+  }
+
+  Future<bool> setRole(String id, String email, Role role) =>
+      change(id, (e) async {
+        final m = e.members[email];
+        if (m == null) return false;
+        if (role == Role.first) {
+          for (final other in e.members.values) {
+            if (other.role == Role.first) other.role = Role.drives;
+          }
+        }
+        m.role = role;
+        return true;
+      });
+
+  Future<bool> setShares(String id, String email, bool on) =>
+      change(id, (e) async {
+        final m = e.members[email]!;
+        m
+          ..shares = on
+          ..asked = null;
+        if (on) return true;
+        m.lap = null;
+        if (e.beat == email) e.beat = null;
+        await _deleteLap(id, email);
+        return true;
+      });
+
+  Future<bool> setLap(
+    String id,
+    String email,
+    SharedLap lap,
+    List<int> recording,
+  ) => change(id, (e) async {
+    final m = e.members[email]!;
+    if (!m.shares) return false;
+    // The recording first: a lap never appears without one.
+    await _write(lapFile(id, email), recording);
+    m
+      ..lap = lap
+      ..asked = null;
+    return true;
+  });
+
+  Future<bool> delete(String id, String email) => _inOrder(() async {
+    final e = _all[id];
+    if (e == null) return true;
+    if (e.captain != email) return false;
+    if (await _file(id).exists()) await _file(id).delete();
+    _all.remove(id);
+    final folder = _folder(id);
+    if (await folder.exists()) await folder.delete(recursive: true);
+    return true;
+  });
+
+  /// One change at a time.
+  Future<T> _inOrder<T>(Future<T> Function() change) {
+    final result = _last.then((_) => change());
+    _last = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
+
+  static bool validId(String id) => Archive.validId(id);
+}

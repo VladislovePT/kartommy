@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import '../competition/team_event.dart';
+import '../core/track.dart';
 import '../data/store.dart';
 import 'sync_server.dart';
 import 'transfers.dart';
@@ -27,9 +29,25 @@ abstract interface class SyncLocal {
   /// The friend has it now, so it is taken out of the user's sessions.
   Future<void> handOver(Transfer transfer);
 
+  /// The user's best lap at the track of an event, with its kart. Null when
+  /// there is none, or when it is not better than the one the team [has] or it
+  /// is from the session that was already [sent].
+  Future<OwnLap?> bestLapFor(
+    Track track,
+    String? kart, {
+    SharedLap? has,
+    String? sent,
+  });
+
+  /// The sessions of the user's phone that were driven in an event.
+  Iterable<EventDrive> get eventDrives;
+
   File dataFile(String sessionId);
   Future<void> saveData(String sessionId, Stream<List<int>> bytes);
 }
+
+/// A session of an event. [driver] is null for the user.
+typedef EventDrive = ({SessionInfo session, String? driver});
 
 /// What this phone and the server last agreed on.
 class SyncState {

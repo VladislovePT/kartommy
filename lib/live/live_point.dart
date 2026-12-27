@@ -31,6 +31,14 @@ class LivePoint {
   /// Seconds behind the lap that the driver compares with.
   final double? delta;
 
+  Sample toSample() => Sample(
+    timeUs: timeUs,
+    latitude: latitude,
+    longitude: longitude,
+    speed: speed,
+    heading: heading,
+  );
+
   static const _size = 22;
   static const _noDelta = 0x7FFF;
 

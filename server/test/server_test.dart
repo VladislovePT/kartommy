@@ -458,4 +458,238 @@ void main() {
       expect((await call('GET', '/api/live')).$2['streams'], hasLength(1));
     });
   });
+
+  group('events', () {
+    const ana = 'ana@example.com', eve = 'eve@example.com';
+    const details = {
+      'name': 'Leiria night race',
+      'track': {'id': 'leiria'},
+      'kart': '390 cc',
+      'at': '2027-01-23T21:00:00.000Z',
+    };
+    late String code;
+
+    Future<dynamic> make() async {
+      final (status, e) = await call('PUT', '/api/events/e1', body: details);
+      expect(status, 200);
+      code = e['code'] as String;
+      return e;
+    }
+
+    Future<(int, dynamic)> join(String who, {bool shares = false}) => call(
+      'POST',
+      '/api/events/e1/join',
+      as: who,
+      body: {'code': code, 'shares': shares},
+    );
+
+    Future<(int, dynamic)> lap(String who, int us) => call(
+      'PUT',
+      '/api/events/e1/lap',
+      as: who,
+      body: {
+        'us': us,
+        'at': '2026-12-14T10:00:00.000Z',
+        'data': base64Encode([1, 2, us % 256]),
+      },
+    );
+
+    String idOf(dynamic event, String name) =>
+        (event['members'] as List).firstWhere((m) => m['name'] == name)['id'];
+
+    test('only the team knows about one', () async {
+      final e = await make();
+      expect(code, matches(RegExp(r'^[A-Z2-9]{6}$')));
+      expect(jsonEncode(e), isNot(contains('@')));
+      expect(e['members'].single, containsPair('role', 'first'));
+
+      expect((await call('GET', '/api/events', as: eve)).$2['events'], isEmpty);
+      for (final (method, path, body) in [
+        ('GET', '', null),
+        ('PUT', '/beat', {'person': null}),
+        ('PUT', '/shares', {'on': true}),
+        ('GET', '/laps/x', null),
+        ('POST', '/join', {'code': 'WRONG1'}),
+        ('PUT', '/results/s1', {'laps': 1, 'at': '2027-01-23'}),
+        ('DELETE', '', null),
+      ]) {
+        final (status, _) = await call(
+          method,
+          '/api/events/e1$path',
+          as: eve,
+          body: body,
+        );
+        expect(status, 404, reason: '$method $path');
+      }
+      expect(
+        (await call('PUT', '/api/events/e1', as: eve, body: details)).$1,
+        409,
+      );
+      expect((await call('GET', '/api/events')).$2['events'], hasLength(1));
+    });
+
+    test('joining with the code', () async {
+      await make();
+      final (_, seen) = await call(
+        'GET',
+        '/api/events/code/${code.toLowerCase()}',
+        as: ana,
+      );
+      expect(seen, containsPair('name', 'Leiria night race'));
+      expect(seen, containsPair('captain', 'vlad'));
+      expect(seen, containsPair('people', 1));
+      expect(seen, containsPair('joined', false));
+      expect(seen, isNot(contains('code')));
+      expect((await call('GET', '/api/events/code/AAAAAA')).$1, 404);
+      expect((await join(ana)).$1, 200);
+      final (_, again) = await join(ana);
+      expect(again['members'], hasLength(2));
+
+      // Kept across a restart.
+      await http.close(force: true);
+      await start();
+      final (_, list) = await call('GET', '/api/events', as: ana);
+      expect(list['events'][0]['members'], hasLength(2));
+    });
+
+    test('best laps are for the team, while they are shared', () async {
+      await make();
+      final (_, e) = await join(ana);
+      final id = idOf(e, 'ana');
+      expect((await lap(ana, 55000000)).$1, 409);
+      expect(
+        (await call('PUT', '/api/events/e1/beat', body: {'person': id})).$1,
+        409,
+      );
+
+      await call('POST', '/api/events/e1/ask/$id');
+      Future<dynamic> me() async =>
+          ((await call('GET', '/api/events/e1', as: ana)).$2['members'] as List)
+              .firstWhere((m) => m['me'] == true);
+      expect((await me())['asked'], 'vlad');
+      await call('PUT', '/api/events/e1/shares', as: ana, body: {'on': true});
+      expect((await me())['asked'], isNull);
+      expect((await lap(ana, 55000000)).$1, 200);
+      final (_, chosen) = await call(
+        'PUT',
+        '/api/events/e1/beat',
+        body: {'person': id},
+      );
+      expect(chosen['beat'], id);
+      final note = access.note(email: 'vlad@example.com');
+      final path = '/api/events/e1/laps/$id';
+      expect((await raw('GET', path, note: note)).$2, [1, 2, 55000000 % 256]);
+      expect((await call('GET', path, as: eve)).$1, 404);
+
+      final (_, off) = await call(
+        'PUT',
+        '/api/events/e1/shares',
+        as: ana,
+        body: {'on': false},
+      );
+      expect(off['beat'], isNull);
+      expect((await call('GET', path)).$1, 404);
+      expect(File('${dir.path}/events/e1/$id.rbx').existsSync(), isFalse);
+    });
+
+    test('another track makes the laps useless', () async {
+      await make();
+      await call('PUT', '/api/events/e1/shares', body: {'on': true});
+      await lap('vlad@example.com', 55000000);
+      final (_, later) = await call(
+        'PUT',
+        '/api/events/e1',
+        body: {...details, 'at': '2027-01-24T21:00:00.000Z'},
+      );
+      expect(later['members'][0]['lap'], isNotNull);
+      expect(later['code'], code);
+      final (_, moved) = await call(
+        'PUT',
+        '/api/events/e1',
+        body: {...details, 'kart': '270 cc'},
+      );
+      expect(moved['members'][0]['lap'], isNull);
+      expect(moved['members'][0]['shares'], isTrue);
+    });
+
+    test('roles, leaving and the end', () async {
+      await make();
+      final (_, e) = await join(ana);
+      final id = idOf(e, 'ana'), captain = idOf(e, 'vlad');
+      final (_, roles) = await call(
+        'PUT',
+        '/api/events/e1/members/$id',
+        body: {'role': 'first'},
+      );
+      expect(
+        [for (final m in roles['members']) m['role']],
+        ['drives', 'first'],
+      );
+      expect(
+        (await call('DELETE', '/api/events/e1/members/$captain', as: ana)).$1,
+        409,
+      );
+      expect(
+        (await call('DELETE', '/api/events/e1/members/$id', as: ana)).$1,
+        200,
+      );
+      expect((await call('GET', '/api/events', as: ana)).$2['events'], isEmpty);
+      await join(ana);
+      expect((await call('DELETE', '/api/events/e1', as: ana)).$1, 404);
+      expect((await call('DELETE', '/api/events/e1')).$1, 200);
+      expect((await call('GET', '/api/events')).$2['events'], isEmpty);
+    });
+
+    test('results count once', () async {
+      await make();
+      await join(ana);
+      final body = {
+        'driver': null,
+        'laps': 12,
+        'bestUs': 55000000,
+        'at': '2027-01-23T21:05:00.000Z',
+      };
+      await call('PUT', '/api/events/e1/results/s1', body: body);
+      final (_, e) = await call(
+        'PUT',
+        '/api/events/e1/results/s1',
+        body: {...body, 'laps': 13},
+      );
+      expect(e['results'].single, containsPair('laps', 13));
+      expect(e['results'].single, containsPair('driver', 'vlad'));
+      expect(
+        (await call(
+          'PUT',
+          '/api/events/e1/results/s1',
+          as: ana,
+          body: body,
+        )).$1,
+        409,
+      );
+    });
+
+    test('only the team can watch its drives', () async {
+      await make();
+      await join(ana);
+      await call(
+        'POST',
+        '/api/live/d1',
+        body: {
+          'event': 'e1',
+          'info': {'kart': '390 cc'},
+          'now': {'quietMs': 0},
+        },
+      );
+      Future<List<dynamic>> seenBy(String who) async =>
+          (await call('GET', '/api/live', as: who)).$2['streams'] as List;
+      expect((await seenBy(ana)).single, containsPair('event', 'e1'));
+      expect(await seenBy(eve), isEmpty);
+      expect((await call('GET', '/api/live/d1', as: ana)).$1, 200);
+      expect((await call('GET', '/api/live/d1', as: eve)).$1, 404);
+      // Nobody else once the event is gone.
+      await call('DELETE', '/api/events/e1');
+      expect(await seenBy(ana), isEmpty);
+      expect(await seenBy('vlad@example.com'), hasLength(1));
+    });
+  });
 }

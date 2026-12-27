@@ -10,6 +10,7 @@ import '../core/venues.dart';
 import '../device/kart_device.dart';
 import '../sync/transfers.dart';
 import 'about_screen.dart';
+import 'competition_tab.dart';
 import 'device_screen.dart';
 import 'glass.dart';
 import 'kart_picker.dart';
@@ -33,6 +34,7 @@ String formatDate(DateTime utc) {
 enum _Tab {
   drive('Drive', Icons.sports_motorsports_outlined),
   tracks('Tracks', Icons.route_outlined),
+  competition('Competition', Icons.emoji_events_outlined),
   friends('Friends', Icons.people_outline_rounded);
 
   const _Tab(this.label, this.icon);
@@ -138,6 +140,7 @@ class _HomeScreenState extends State<HomeScreen> {
           app.sync,
           app.sync?.friends,
           app.sync?.transfers,
+          app.sync?.events,
         ]),
         builder: (context, _) => LayoutBuilder(
           builder: (context, room) {
@@ -193,6 +196,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             app,
                             onChosen: () => setState(() => _tab = _Tab.drive),
                           )
+                        else if (tab == _Tab.competition)
+                          CompetitionTab(app)
                         else
                           ..._friends(),
                       ],
@@ -224,7 +229,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   alignment: Alignment.topCenter,
                   child: TopBar(
                     middle: drive ? const SizedBox() : null,
-                    title: _tab == _Tab.tracks ? 'Tracks' : 'Friends',
+                    title: _tab.label,
                     actions: [
                       if (app.sync case final sync? when drive)
                         SyncButton(sync),
@@ -303,23 +308,25 @@ class _HomeScreenState extends State<HomeScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Badge.count(
-                            count: _offers.length,
-                            isLabelVisible:
-                                t == _Tab.friends && _offers.isNotEmpty,
+                            count: _waiting(t),
+                            isLabelVisible: _waiting(t) > 0,
                             child: Icon(
                               t.icon,
                               size: 24,
                               color: t == _tab ? Kt.slow : Kt.text,
                             ),
                           ),
-                          Text(
-                            t.label,
-                            textScaler: TextScaler.noScaling,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              height: 1.25,
-                              fontWeight: FontWeight.w600,
-                              color: t == _tab ? Kt.slow : Kt.text,
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              t.label,
+                              textScaler: TextScaler.noScaling,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                height: 1.25,
+                                fontWeight: FontWeight.w600,
+                                color: t == _tab ? Kt.slow : Kt.text,
+                              ),
                             ),
                           ),
                         ],
@@ -471,6 +478,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Sessions that friends recorded while the user drove.
   List<OfferedSession> get _offers => app.sync?.transfers.received ?? const [];
+
+  /// What waits for the user on a tab.
+  int _waiting(_Tab tab) => switch (tab) {
+    _Tab.friends => _offers.length,
+    _Tab.competition => app.sync?.events.asking.length ?? 0,
+    _ => 0,
+  };
 
   List<Widget> _friends() {
     final sync = app.sync;

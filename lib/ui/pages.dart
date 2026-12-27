@@ -80,6 +80,7 @@ class ListPage extends StatelessWidget {
     required this.title,
     this.actions = const [],
     this.floating,
+    this.bottom,
     required this.body,
   });
 
@@ -88,6 +89,9 @@ class ListPage extends StatelessWidget {
   final String title;
   final List<Widget> actions;
   final Widget? floating;
+
+  /// The main button, which stays in sight below the list.
+  final Widget? bottom;
 
   /// Has to use the padding it is given, so that the list scrolls below the
   /// bar.
@@ -105,9 +109,19 @@ class ListPage extends StatelessWidget {
         Builder(
           builder: (context) => body(
             context,
-            MediaQuery.paddingOf(context) + const EdgeInsets.all(16),
+            MediaQuery.paddingOf(context) +
+                EdgeInsets.fromLTRB(16, 16, 16, bottom == null ? 16 : 88),
           ),
         ),
+        if (bottom case final bottom?)
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: SafeArea(
+              top: false,
+              minimum: const EdgeInsets.all(16),
+              child: SizedBox(width: double.infinity, child: bottom),
+            ),
+          ),
         const Align(alignment: Alignment.topCenter, child: TopShade()),
       ],
     ),

@@ -174,6 +174,34 @@ class SyncServer {
     ),
   );
 
+  Future<HttpClientResponse> _send(String method, String path, Object value) {
+    final body = utf8.encode(jsonEncode(value));
+    return _open(
+      method,
+      path,
+      item: 'event',
+      length: body.length,
+      body: () => Stream.value(body),
+    );
+  }
+
+  Future<Map<String, dynamic>> events() async =>
+      _json(await _open('GET', '/api/events', item: 'events'));
+
+  /// What someone sees of an event before joining it.
+  Future<Map<String, dynamic>> eventByCode(String code) async =>
+      _json(await _open('GET', '/api/events/code/$code', item: 'event'));
+
+  /// Changes something about an event and returns it as it is then.
+  Future<Map<String, dynamic>> changeEvent(
+    String method,
+    String path, [
+    Object value = const <String, Object>{},
+  ]) async => _json(await _send(method, '/api/events/$path', value));
+
+  Future<Stream<List<int>>> eventLap(String event, String person) =>
+      _open('GET', '/api/events/$event/laps/$person', item: 'event');
+
   /// Cloudflare answers with a page of its own, the server says why.
   static String _refusal(String text) {
     try {
