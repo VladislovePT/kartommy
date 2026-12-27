@@ -65,7 +65,7 @@ To change the settings: `bash install.sh --configure`.
 On GitHub, open
 [Actions > Update server](https://github.com/VladislovePT/kartommy/actions/workflows/server.yml)
 and press "Run workflow". It tests the version on `main` and marks it with the tag
-`server-live`. Your server looks at that tag every minute, so nothing has to be
+`server-live`. Your server looks at that tag every five minutes, so nothing has to be
 opened for GitHub and no password is stored there. The server then
 
 - waits while someone is driving live (a phone that was silent for 15 minutes does
