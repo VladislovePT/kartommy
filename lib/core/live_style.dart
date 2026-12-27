@@ -2,56 +2,59 @@
 /// without a map. White and colour are bright, for use in the sun.
 enum LiveStyle { map, numbers, lights, white, colour }
 
-/// The dashboards in the user's order, and which of them a double tap in live
-/// timing goes through. That is always at least one.
+/// The dashboards that the user picked for live timing, in their order. There is
+/// always at least one, and each is in it once.
 class Dashboards {
-  const Dashboards() : all = LiveStyle.values, _off = const {};
+  const Dashboards([
+    this.picked = const [
+      LiveStyle.map,
+      LiveStyle.numbers,
+      LiveStyle.lights,
+      LiveStyle.white,
+      LiveStyle.colour,
+    ],
+  ]);
 
-  const Dashboards._(this.all, this._off);
-
-  /// Reads what [toJson] wrote. Dashboards that it does not name, such as those
-  /// of a newer version, come last and are on.
+  /// Reads what [toJson] wrote, without the names that this version does not
+  /// know.
   factory Dashboards.fromJson(Object? json) {
-    if (json is! Map) return const Dashboards();
-    Iterable<LiveStyle> named(Object? names) => [
-      if (names is List)
-        for (final name in names) ?LiveStyle.values.asNameMap()[name],
-    ];
-    final off = named(json['off']).toSet();
-    return Dashboards._(
-      {...named(json['order']), ...LiveStyle.values}.toList(),
-      off.length < LiveStyle.values.length ? off : const {},
-    );
+    final picked = {
+      if (json is List)
+        for (final name in json) ?LiveStyle.values.asNameMap()[name],
+    };
+    return picked.isEmpty ? const Dashboards() : Dashboards(picked.toList());
   }
 
-  final List<LiveStyle> all;
-  final Set<LiveStyle> _off;
+  final List<LiveStyle> picked;
 
-  bool isOn(LiveStyle style) => !_off.contains(style);
+  /// All that can still be added.
+  List<LiveStyle> get others => [
+    for (final s in LiveStyle.values)
+      if (!picked.contains(s)) s,
+  ];
 
-  List<LiveStyle> get on => all.where(isOn).toList();
-
-  /// The one after [style], or the first when [style] is off.
-  LiveStyle after(LiveStyle style) {
-    final on = this.on;
-    return on[(on.indexOf(style) + 1) % on.length];
-  }
+  /// The one after [style], or the first when [style] is not picked.
+  LiveStyle after(LiveStyle style) =>
+      picked[(picked.indexOf(style) + 1) % picked.length];
 
   /// [to] counts without the one that moves.
   Dashboards move(int from, int to) {
-    final order = [...all];
+    final order = [...picked];
     order.insert(to, order.removeAt(from));
-    return Dashboards._(order, _off);
+    return Dashboards(order);
   }
 
-  /// The last one that is on stays on.
-  Dashboards turn(LiveStyle style, {required bool on}) {
-    final off = on ? ({..._off}..remove(style)) : {..._off, style};
-    return off.length < all.length ? Dashboards._(all, off) : this;
+  Dashboards add(LiveStyle style) =>
+      picked.contains(style) ? this : Dashboards([...picked, style]);
+
+  /// The last one stays.
+  Dashboards remove(LiveStyle style) {
+    final rest = [
+      for (final s in picked)
+        if (s != style) s,
+    ];
+    return rest.isEmpty ? this : Dashboards(rest);
   }
 
-  Map<String, dynamic> toJson() => {
-    'order': [for (final s in all) s.name],
-    'off': [for (final s in _off) s.name],
-  };
+  List<String> toJson() => [for (final s in picked) s.name];
 }

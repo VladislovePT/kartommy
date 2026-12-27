@@ -76,11 +76,7 @@ class LiveStyleMenu extends StatelessWidget {
           value: DeltaTarget.team,
           child: Text('Lap to beat: $name'),
         ),
-      // Those that a double tap skips come last.
-      for (final style in [
-        ...app.dashboards.on,
-        ...app.dashboards.all.where((s) => !app.dashboards.isOn(s)),
-      ])
+      for (final style in app.dashboards.picked)
         PopupMenuItem(
           value: style,
           child: Row(

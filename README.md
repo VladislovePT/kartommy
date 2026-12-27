@@ -94,8 +94,8 @@ which you can change in the settings.
 ### Without the track
 
 Four plain dashboards that are quicker to read. Choose one with the button at the top
-right, or double tap the screen for the next one. Under Settings > Dashboards you choose
-[which ones that goes through, and in which order](#settings-and-updates).
+right, or double tap the screen for the next one. Both only offer
+[the ones you picked](#settings-and-updates) under Settings > Dashboards, in your order.
 
 <table>
   <tr>
@@ -364,8 +364,8 @@ screen in the kart, whichever dashboard is on.
     </td>
     <td width="50%" align="center" valign="top">
       <b>Dashboards</b><br>
-      <img src="docs/screenshots/dashboards.png" width="230" alt="The five live dashboards as small pictures, each with its place in the order, a switch and a handle"><br>
-      The dashboards that a double tap in live timing goes through. Drag them into your order, and switch off those you do not need.
+      <img src="docs/screenshots/dashboards.png" width="230" alt="Three picked dashboards as small pictures, each with its place in the order, a remove button and a handle"><br>
+      Your dashboards for live timing. Drag them into your order, and add more from a gallery with a picture of each.
     </td>
   </tr>
   <tr>
