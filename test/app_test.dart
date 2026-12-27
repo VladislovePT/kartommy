@@ -364,11 +364,13 @@ void main() {
     for (var i = 0; i < 250 && (app.live!.delta!.seconds ?? 0) < 0.1; i++) {
       await tester.runAsync(() async => drive(sent / 25 + 0.4));
     }
-    for (final style in [LiveStyle.white, LiveStyle.lights, LiveStyle.colour]) {
+    for (final style in LiveStyle.values.skip(2)) {
       await tester.runAsync(() => app.setLiveStyle(style));
       await tester.pump();
       await shot(tester, 'behind_${style.name}');
     }
+    await tester.runAsync(() => app.setLiveStyle(LiveStyle.colour));
+    await tester.pump();
     expect(find.text('Behind'), findsOneWidget);
 
     // The place on the track's own leaderboard, at every size.
@@ -482,7 +484,10 @@ void main() {
     await tester.runAsync(() async => kart.drive(0, 126));
     await everySize('ahead');
     // All those pictures may take longer than the wait for new data.
-    await tester.runAsync(() async => kart.drive(126, 127));
+    await tester.runAsync(() async {
+      await app.setLiveStyle(LiveStyle.colour);
+      kart.drive(126, 127);
+    });
     await tester.pump();
     expect(find.text('Ahead'), findsOneWidget);
     expect(find.text('Lap 3'), findsOneWidget);

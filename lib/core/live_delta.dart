@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'analysis.dart';
 import 'lap_timer.dart';
 import 'sample.dart';
@@ -37,6 +39,26 @@ class LiveDelta {
   /// Seconds behind the reference, negative when ahead. Null when there is
   /// nothing to compare with.
   double? seconds;
+
+  /// The [reference] lap's own seconds and speed at the place where the kart is.
+  /// Null when [seconds] is.
+  double? referenceTime, referenceSpeed;
+
+  /// The reference lap in this many parts that take equally long.
+  static const parts = 20;
+
+  /// Seconds lost in each part finished in this lap, negative when gained. Null
+  /// where the kart was too far from the line to tell.
+  List<double?> get partLosses => _partLosses;
+  List<double?> _partLosses = [];
+
+  /// The same for the lap before, all the way round. Empty when that lap had
+  /// nothing to compare with.
+  List<double?> get lastPartLosses => _lastPartLosses;
+  List<double?> _lastPartLosses = const [];
+
+  /// The delta where the current part began.
+  double? _partStart = 0;
 
   LapTrace? get reference => _reference;
   bool get againstEarlier =>
@@ -84,6 +106,7 @@ class LiveDelta {
           _sessionBest;
     }
     if (start != _lapStart) {
+      _finishParts(completed);
       _lapStart = start;
       if (_samples.length > 2) {
         _samples = _samples.sublist(_samples.length - 2);
@@ -103,7 +126,7 @@ class LiveDelta {
   void _update(Sample sample) {
     final matcher = _matcher;
     if (matcher == null) {
-      seconds = null;
+      seconds = referenceTime = referenceSpeed = null;
       return;
     }
     final finish = timer.track.finish;
@@ -115,8 +138,35 @@ class LiveDelta {
         finish.longitude,
       ),
     );
-    seconds = m.offset.abs() > _maxOffset
+    final near = m.offset.abs() <= _maxOffset;
+    seconds = near ? (sample.timeUs - _lapStart!) / 1e6 - m.time : null;
+    referenceTime = near ? m.time : null;
+    referenceSpeed = near ? m.speed : null;
+    final part = m.time * parts ~/ _reference!.time.last;
+    _endParts(min(part, parts - 1), seconds);
+  }
+
+  /// The first [count] parts are finished, and the kart is [delta] seconds
+  /// behind there.
+  void _endParts(int count, double? delta) {
+    final ended = count - _partLosses.length;
+    if (ended <= 0) return;
+    final start = _partStart;
+    // A jump over several parts does not tell which of them lost the time.
+    final loss = ended > 1 || start == null || delta == null
         ? null
-        : (sample.timeUs - _lapStart!) / 1e6 - m.time;
+        : delta - start;
+    _partLosses.addAll(List.filled(ended, loss));
+    _partStart = delta;
+  }
+
+  void _finishParts(Lap? completed) {
+    final r = _reference;
+    if (r != null && completed != null) {
+      _endParts(parts, (completed.durationUs - r.lap.durationUs) / 1e6);
+    }
+    _lastPartLosses = _partLosses;
+    _partLosses = [];
+    _partStart = 0;
   }
 }
