@@ -58,9 +58,32 @@ address after the login.
 | "Your server refused the login" | The rest of the message says why. Correct the settings with `bash install.sh --configure` |
 | "Your server cannot be reached" | The container or the tunnel is not running |
 
-To update, run `bash install.sh` again, or by hand `git pull` and
-`docker compose up -d --build`. To change the settings: `bash install.sh
---configure`.
+To change the settings: `bash install.sh --configure`.
+
+## Update it
+
+On GitHub, open
+[Actions > Update server](https://github.com/VladislovePT/kartommy/actions/workflows/server.yml)
+and press "Run workflow". It tests the version on `main` and marks it with the tag
+`server-live`. Your server looks at that tag every minute, so nothing has to be
+opened for GitHub and no password is stored there. The server then
+
+- waits while someone is driving live (a phone that was silent for 15 minutes does
+  not count),
+- builds the new version and starts it,
+- goes back to the version before when the new one does not start.
+
+`https://kart.example.com/api/me` shows which version runs. What happened is in
+`journalctl -u kartommy-update` on the server. Pressing the button again tries again.
+
+`install.sh` sets this up. A server from before this existed needs the commands of
+step 3 once more, including the download; your settings and data are kept. Whoever
+can press that button decides what runs on your server. To turn it off:
+
+    systemctl disable --now kartommy-update.timer
+
+You can still update by hand with `bash install.sh`, or without the installer with
+`git pull` and `docker compose up -d --build`. That does not wait for anyone.
 
 ## Your data
 

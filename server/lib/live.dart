@@ -116,6 +116,9 @@ class LiveStreams {
   static const _keepSilent = Duration(hours: 3);
   static const _maxPerPerson = 4;
 
+  /// A phone that was silent for longer does not hold up an update.
+  static const _keepBusy = Duration(minutes: 15);
+
   /// Newest first.
   List<LiveStream> get all {
     _streams.removeWhere(
@@ -123,6 +126,9 @@ class LiveStreams {
     );
     return _streams.values.toList().reversed.toList();
   }
+
+  /// Whether someone is driving live, so that a restart would be noticed.
+  bool get busy => all.any((s) => !s.ended && s.age < _keepBusy);
 
   LiveStream? operator [](String id) =>
       all.where((s) => s.id == id).firstOrNull;

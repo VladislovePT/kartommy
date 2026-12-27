@@ -24,6 +24,7 @@ void main() {
   Future<void> start() async => http = await KartommyServer(
     AccessGuard(team: access.url, audience: FakeAccess.audience),
     dir,
+    version: '1.2.3 (abcdef0)',
   ).start(InternetAddress.loopbackIPv4, 0);
 
   setUp(() async {
@@ -125,7 +126,7 @@ void main() {
       expect((await raw('GET', '/api/me', note: value)).$1, 403, reason: key);
     }
     final me = await call('GET', '/api/me', as: 'Vlad@Example.com');
-    expect(me.$2, {'email': who});
+    expect(me.$2, {'email': who, 'version': '1.2.3 (abcdef0)'});
   });
 
   test('keeps items, also after a restart, and apart per person', () async {
@@ -382,6 +383,20 @@ void main() {
 
   group('live', () {
     const ana = 'ana@example.com';
+
+    test('holds up an update while someone drives', () async {
+      Future<dynamic> health() async =>
+          (await call('GET', '/healthz', as: null)).$2;
+      expect(await health(), {
+        'ok': true,
+        'version': '1.2.3 (abcdef0)',
+        'busy': false,
+      });
+      await call('POST', '/api/live/d1', body: {'info': <String, int>{}});
+      expect((await health())['busy'], isTrue);
+      await call('POST', '/api/live/d1', body: {'ended': true});
+      expect((await health())['busy'], isFalse);
+    });
 
     test('passes on what the kart sends, in the order it came', () async {
       expect((await call('GET', '/api/live')).$2, {'streams': isEmpty});

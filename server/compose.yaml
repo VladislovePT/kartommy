@@ -1,6 +1,10 @@
 services:
   kartommy:
-    build: .
+    build:
+      context: .
+      args:
+        # Filled in by install.sh and update.sh.
+        VERSION: ${KARTOMMY_VERSION:-}
     restart: unless-stopped
     environment:
       ACCESS_TEAM: ${ACCESS_TEAM:?set it in the .env file}
