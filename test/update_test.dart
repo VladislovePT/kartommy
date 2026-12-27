@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/app_controller.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/main.dart';
+import 'package:kartommy/sync/sync_controller.dart';
 import 'package:kartommy/ui/track_map.dart';
 import 'package:kartommy/update/release.dart';
 import 'package:kartommy/update/updater.dart';
@@ -27,6 +28,19 @@ class _Detour extends HttpOverrides {
       createHttpClient(null)
         ..connectionFactory = (_, _, _) =>
             Socket.startConnect(server.address, server.port);
+}
+
+/// Signed in, or not, to a server that gives this answer about its version.
+class _Sync extends SyncController {
+  _Sync(super.local, super.store, this.told);
+
+  final (String?, String?)? told;
+
+  @override
+  bool get signedIn => told != null;
+
+  @override
+  Future<(String?, String?)> serverVersion() async => told!;
 }
 
 void main() {
@@ -281,8 +295,9 @@ void main() {
       );
     }
 
-    Future<void> open(Updater u) async {
+    Future<void> open(Updater u, {(String?, String?)? server}) async {
       final app = AppController(Store(dir))..updater = u;
+      app.sync = _Sync(app, app.store, server);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(KarTommyApp(app));
       await tester.tap(find.byTooltip('Settings'));
@@ -294,9 +309,21 @@ void main() {
 
     final newer = latest['tag_name'];
     latest['tag_name'] = 'v1.20.0';
+    final older = find.text('Your server is older than this app.');
     await open(updater());
+    expect(find.text('Server not connected'), findsOneWidget);
+    await open(updater(), server: (null, 'No connection to the server.'));
+    expect(find.text('Server version unknown'), findsOneWidget);
+    expect(find.text('No connection to the server.'), findsOneWidget);
+    await open(updater(), server: ('1.19.0 (0123abc)', null));
+    expect(find.text('Server 1.19.0 (0123abc)'), findsOneWidget);
+    expect(older, findsOneWidget);
+    await shot('about_server_older');
+    await open(updater(), server: ('1.20.0 (089ac77)', null));
     latest['tag_name'] = newer;
     expect(find.text('Version 1.20.0'), findsOneWidget);
+    expect(find.text('Server 1.20.0 (089ac77)'), findsOneWidget);
+    expect(older, findsNothing);
     await shot('about');
     await tester.tap(find.text('Check for updates'));
     await settle();

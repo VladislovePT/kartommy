@@ -140,7 +140,7 @@ class SyncController extends ChangeNotifier {
     notifyListeners();
     try {
       final login = await AccessLogin.signIn(uri, _client, _browser);
-      login.email = await SyncServer(login, _client).me();
+      login.email = (await SyncServer(login, _client).me()).email;
       await _running;
       _use(login);
       needsSignIn = false;
@@ -551,6 +551,17 @@ class SyncController extends ChangeNotifier {
     ),
     refused: '${friend.name} no longer shares this session.',
   );
+
+  /// Which version the server runs, such as "1.25.0 (089ac77)". Null when it
+  /// does not say. The other half of the result is what went wrong.
+  Future<(String?, String?)> serverVersion() async {
+    String? version;
+    final problem = await _ask(
+      (server) async => version = (await server.me()).version,
+      refused: 'Your server did not tell its version.',
+    );
+    return (version, problem);
+  }
 
   /// Changes the name that friends see.
   Future<String?> rename(String name) => _ask(

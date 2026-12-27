@@ -333,8 +333,8 @@ event.
     </td>
     <td width="33%" align="center" valign="top">
       <b>About</b><br>
-      <img src="docs/screenshots/about.png" width="230" alt="About page with the version and a button that checks for updates"><br>
-      Your version, and the button that looks for a newer one.
+      <img src="docs/screenshots/about.png" width="230" alt="About page with the versions of the app and the server, and a button that checks for updates"><br>
+      Your version, the one your server runs, and the button that looks for a newer app.
     </td>
   </tr>
 </table>
