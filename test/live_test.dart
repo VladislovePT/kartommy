@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -135,6 +136,33 @@ void main() {
         sender.report!.longest,
         greaterThan(const Duration(milliseconds: 500)),
       );
+    });
+
+    test('the end arrives when an answer is still on its way', () async {
+      var ending = false;
+      final tokens = HttpClient();
+      late final LiveSender other;
+      other = LiveSender((client) {
+        // Right after this request was made, which does not know of the end.
+        if (ending) scheduleMicrotask(other.end);
+        ending = false;
+        return SyncServer(login, client, tokens: tokens);
+      }, every: const Duration(milliseconds: 40));
+      phones.cleanUp.add(() async => other.dispose());
+      other.start(() => const LiveInfo(kart: '270 cc').toJson());
+      await until(() => other.state == SenderState.live, 'the first answer');
+      ending = true;
+      Future<bool> ended() async {
+        final list = await SyncServer(login, tokens).liveStreams();
+        return (list['streams'] as List).every(
+          (s) => (s as Map)['info']['kart'] != '270 cc',
+        );
+      }
+
+      for (var i = 0; !await ended(); i++) {
+        if (i > 100) fail('The server never heard of the end');
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
     });
 
     test('goes on after a restart of the server', () async {

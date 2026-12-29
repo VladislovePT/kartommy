@@ -10,6 +10,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.FileProvider
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import kotlin.concurrent.thread
@@ -22,6 +23,7 @@ class UpdateInstaller(private val activity: Activity) {
     private val action = "${activity.packageName}.UPDATE"
     private var waiting: MethodChannel.Result? = null
     private var session = -1
+    private var update: File? = null
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = onStatus(intent)
@@ -42,27 +44,65 @@ class UpdateInstaller(private val activity: Activity) {
         activity.unregisterReceiver(receiver)
     }
 
-    /** Answers only when it failed: Android closes the app to update it. */
+    /**
+     * Answers with an error when it failed. Otherwise Android closes the app to
+     * update it, or its installer has opened and tells the user the rest.
+     */
     fun install(path: String, result: MethodChannel.Result) {
         fail("cancelled")
         waiting = result
+        val file = File(path)
+        update = file
         thread {
+            var open = xiaomi
+            var reason: String? = null
             val problem = try {
-                val file = File(path)
-                problemWith(file).also { if (it == null) commit(file) }
+                problemWith(file).also { if (it == null && !open) commit(file) }
             } catch (e: Exception) {
-                "failed"
+                open = true
+                reason = e.toString()
+                null
             }
-            if (problem != null) {
-                activity.runOnUiThread { if (waiting === result) fail(problem) }
+            activity.runOnUiThread {
+                if (waiting === result) {
+                    if (problem != null) fail(problem) else if (open) openInstaller(reason)
+                }
             }
         }
     }
 
-    private fun fail(code: String) {
+    /** Xiaomi's Android often refuses what other phones install in a session. */
+    private val xiaomi = listOf(Build.MANUFACTURER, Build.BRAND).any {
+        it.lowercase() in setOf("xiaomi", "redmi", "poco")
+    }
+
+    /**
+     * Opens the update like a file that the user tapped. [reason] is why the
+     * session failed, in case this does not work either.
+     */
+    private fun openInstaller(reason: String?) {
+        try {
+            val uri = FileProvider.getUriForFile(
+                activity,
+                "${activity.packageName}.update",
+                update!!,
+            )
+            activity.startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            )
+            waiting?.success(null)
+            waiting = null
+        } catch (e: Exception) {
+            fail("failed", reason ?: e.toString())
+        }
+    }
+
+    private fun fail(code: String, reason: String? = null) {
         val result = waiting
         waiting = null
-        result?.error(code, null, null)
+        result?.error(code, reason, null)
     }
 
     /** Android would refuse these as well, but only after asking the user. */
@@ -117,21 +157,24 @@ class UpdateInstaller(private val activity: Activity) {
     private fun onStatus(intent: Intent) {
         // An earlier try that was given up on.
         if (intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != session) return
+        // Already answered.
+        if (waiting == null) return
+        val reason = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val question = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                if (question == null) fail("failed") else activity.startActivity(question)
+                if (question == null) openInstaller(reason) else activity.startActivity(question)
             }
             PackageInstaller.STATUS_SUCCESS -> {
                 waiting?.success(null)
                 waiting = null
             }
             PackageInstaller.STATUS_FAILURE_ABORTED -> fail("cancelled")
-            PackageInstaller.STATUS_FAILURE_BLOCKED -> fail("blocked")
-            PackageInstaller.STATUS_FAILURE_CONFLICT -> fail("signature")
-            PackageInstaller.STATUS_FAILURE_STORAGE -> fail("storage")
-            else -> fail("failed")
+            PackageInstaller.STATUS_FAILURE_BLOCKED -> fail("blocked", reason)
+            PackageInstaller.STATUS_FAILURE_CONFLICT -> fail("signature", reason)
+            PackageInstaller.STATUS_FAILURE_STORAGE -> fail("storage", reason)
+            else -> openInstaller(reason)
         }
     }
 }
