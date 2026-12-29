@@ -53,6 +53,7 @@ void main() {
   late Directory dir;
   late HttpServer server;
   late Map<String, Object?> latest;
+  late Map<String, Map<String, String>> serverFiles;
   late int status, downloads;
   late List<int> served;
   late List<Object?> installs;
@@ -74,6 +75,11 @@ void main() {
     downloads = 0;
     served = apk;
     installs = [];
+    serverFiles = {
+      'main': {'lib/server.dart': 'b2', 'test/server_test.dart': 't2'},
+      '0123abc': {'lib/server.dart': 'b1', 'test/server_test.dart': 't1'},
+      '089ac77': {'lib/server.dart': 'b2', 'test/server_test.dart': 't1'},
+    };
     refusal = reason = null;
     latest = {
       'tag_name': 'v1.21.0',
@@ -95,6 +101,19 @@ void main() {
       if (request.uri.path.endsWith('.apk')) {
         downloads++;
         answer.add(served);
+      } else if (request.uri.path.contains('/git/trees/')) {
+        final name = request.uri.pathSegments.last;
+        final files = serverFiles[name.replaceFirst(':server', '')];
+        if (files == null) answer.statusCode = 404;
+        answer.write(
+          jsonEncode({
+            'tree': [
+              for (final MapEntry(:key, :value) in (files ?? {}).entries)
+                {'path': key, 'type': 'blob', 'sha': value},
+            ],
+            'truncated': false,
+          }),
+        );
       } else {
         expect(
           request.uri.path,
@@ -201,6 +220,23 @@ void main() {
     await server.close(force: true);
     await u.check();
     expect(u.problem, contains('Could not reach'));
+  });
+
+  test('knows whether the server is the latest, whatever the app is', () async {
+    final u = updater(installed: '9.0.0');
+    // Only its tests changed since.
+    expect(await u.serverIsLatest('1.20.0 (089ac77)'), isTrue);
+    expect(await u.serverIsLatest('1.19.0 (0123abc)'), isFalse);
+    // A file that was added or taken away counts as well.
+    serverFiles['main']!['lib/more.dart'] = 'c1';
+    expect(await u.serverIsLatest('1.20.0 (089ac77)'), isFalse);
+    // Not known: another commit, no commit, GitHub in trouble or no network.
+    expect(await u.serverIsLatest('1.20.0 (fffffff)'), isNull);
+    expect(await u.serverIsLatest('1.20.0'), isNull);
+    status = 403;
+    expect(await u.serverIsLatest('1.20.0 (089ac77)'), isNull);
+    await server.close(force: true);
+    expect(await u.serverIsLatest('1.20.0 (089ac77)'), isNull);
   });
 
   test('a check that nobody asked for keeps trouble to itself', () async {
@@ -321,7 +357,8 @@ void main() {
 
     final newer = latest['tag_name'];
     latest['tag_name'] = 'v1.20.0';
-    final older = find.text('Your server is older than this app.');
+    final older = find.textContaining('A newer server version is out.');
+    final same = find.text('This is the latest server version.');
     await open(updater());
     expect(find.text('Server not connected'), findsOneWidget);
     await open(updater(), server: (null, 'No connection to the server.'));
@@ -330,12 +367,14 @@ void main() {
     await open(updater(), server: ('1.19.0 (0123abc)', null));
     expect(find.text('Server 1.19.0 (0123abc)'), findsOneWidget);
     expect(older, findsOneWidget);
+    expect(same, findsNothing);
     await shot('about_server_older');
     await open(updater(), server: ('1.20.0 (089ac77)', null));
     latest['tag_name'] = newer;
     expect(find.text('Version 1.20.0'), findsOneWidget);
     expect(find.text('Server 1.20.0 (089ac77)'), findsOneWidget);
     expect(older, findsNothing);
+    expect(same, findsOneWidget);
     await shot('about');
     await tester.tap(find.text('Check for updates'));
     await settle();
