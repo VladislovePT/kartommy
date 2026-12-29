@@ -116,6 +116,15 @@ void main() {
     return p;
   }
 
+  test('the app tells Cloudflare its page and logo', () async {
+    await signedIn('a');
+    expect(access.registered['client_uri'], AccessLogin.page);
+    expect(access.registered['logo_uri'], AccessLogin.logo);
+    // The picture is read from this repository.
+    final file = AccessLogin.logo.split('/kartommy/main/').last;
+    expect(File(file).existsSync(), isTrue);
+  });
+
   test('the app learns which version the server runs', () async {
     final a = await phone('a');
     expect((await a.sync.serverVersion()).$2, contains('Sign in'));

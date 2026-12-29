@@ -53,6 +53,14 @@ class AccessLogin {
   static const scheme = 'pt.kartommy.kartommy';
   static const redirect = '$scheme://signin';
 
+  /// What Cloudflare's page "Authorize Client" shows next to the name. Without
+  /// them it writes "null" and the first letter. Installed apps keep using this
+  /// address, so the picture has to stay where it is on `main`.
+  static const page = 'https://github.com/VladislovePT/kartommy';
+  static const logo =
+      'https://raw.githubusercontent.com/VladislovePT/kartommy/main/'
+      'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png';
+
   Map<String, dynamic> toJson() => {
     'server': '$server',
     'clientId': clientId,
@@ -114,6 +122,8 @@ class AccessLogin {
       endpoint('registration_endpoint'),
       json: {
         'client_name': 'KarTommy',
+        'client_uri': page,
+        'logo_uri': logo,
         'redirect_uris': [redirect],
         'grant_types': ['authorization_code', 'refresh_token'],
         'response_types': ['code'],

@@ -25,6 +25,9 @@ class FakeAccess {
   bool managedOAuth = true;
 
   final Set<String> redirects = {};
+
+  /// What the app last said about itself.
+  Map<String, dynamic> registered = {};
   final Map<String, Map<String, String>> _codes = {};
   final Map<String, String> access = {}, refresh = {};
   int refreshes = 0;
@@ -129,7 +132,9 @@ class FakeAccess {
           'code_challenge_methods_supported': ['S256'],
         });
       case '/register' when managedOAuth:
-        final body = jsonDecode(await utf8.decodeStream(q)) as Map;
+        final body =
+            jsonDecode(await utf8.decodeStream(q)) as Map<String, dynamic>;
+        registered = body;
         redirects.addAll((body['redirect_uris'] as List).cast());
         json({'client_id': 'client-1'}, 201);
       case '/authorize' when managedOAuth:
