@@ -75,7 +75,7 @@ class _Version extends StatelessWidget {
             // Asks again when another server or person signs in.
             builder: (context, _) => _ServerVersion(
               sync,
-              app: updater.installed,
+              updater,
               key: ValueKey((sync.address, sync.email)),
             ),
           ),
@@ -180,12 +180,10 @@ class _Version extends StatelessWidget {
 
 /// Which version the user's own server runs, asked each time the page opens.
 class _ServerVersion extends StatefulWidget {
-  const _ServerVersion(this.sync, {required this.app, super.key});
+  const _ServerVersion(this.sync, this.updater, {super.key});
 
   final SyncController sync;
-
-  /// The version of this app.
-  final String app;
+  final Updater updater;
 
   @override
   State<_ServerVersion> createState() => _ServerVersionState();
@@ -196,18 +194,21 @@ class _ServerVersionState extends State<_ServerVersion> {
       ? widget.sync.serverVersion()
       : null;
 
+  /// Asked after the version is known, so that the version shows at once.
+  late final _latest = _answer?.then(
+    (answer) => switch (answer.$1) {
+      final version? => widget.updater.serverIsLatest(version),
+      null => null,
+    },
+  );
+
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: _answer,
     builder: (context, snapshot) {
       final (version, problem) = snapshot.data ?? (null, null);
-      final older =
-          version != null &&
-          AppRelease(version: widget.app).isNewerThan(version);
       final note = _answer == null
           ? 'Sign in to your server to see its version.'
-          : older
-          ? 'Your server is older than this app.'
           : problem;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -222,6 +223,27 @@ class _ServerVersionState extends State<_ServerVersion> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           if (note != null) Text(note, style: Kt.label),
+          if (version != null)
+            FutureBuilder(
+              future: _latest,
+              builder: (context, latest) => switch (latest.data) {
+                _ when latest.connectionState != ConnectionState.done =>
+                  const Text('Looking for a newer one…', style: Kt.label),
+                true => const Text(
+                  'This is the latest server version.',
+                  style: TextStyle(color: Kt.good),
+                ),
+                false => const Text(
+                  'A newer server version is out. To update, press “Update '
+                  'server” on GitHub.',
+                  style: TextStyle(color: Kt.slow),
+                ),
+                null => const Text(
+                  'Could not check whether this is the latest server version.',
+                  style: Kt.label,
+                ),
+              },
+            ),
         ],
       );
     },

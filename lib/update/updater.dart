@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'release.dart';
+import 'server_files.dart';
 
 enum UpdateStep { idle, checking, upToDate, available, downloading, installing }
 
@@ -80,24 +81,17 @@ class Updater extends ChangeNotifier {
         _show(UpdateStep.idle, problem: quiet ? null : problem);
     final http = _http()..connectionTimeout = _patience;
     try {
-      final request = await http.getUrl(AppRelease.latest).timeout(_patience);
-      request.headers.set(
-        HttpHeaders.acceptHeader,
-        'application/vnd.github+json',
-      );
-      final response = await request.close().timeout(_patience);
-      if (response.statusCode != 200) {
+      final (status, text) = await _get(http, AppRelease.latest);
+      if (status != 200) {
         return fail(
-          const {403, 429}.contains(response.statusCode)
+          const {403, 429}.contains(status)
               ? 'GitHub gets too many questions from this connection. Try '
                     'again in an hour.'
               : 'GitHub did not answer as expected '
-                    '(${response.statusCode}). Try again later.',
+                    '($status). Try again later.',
         );
       }
-      final found = AppRelease.parse(
-        await response.transform(utf8.decoder).join().timeout(_patience),
-      );
+      final found = AppRelease.parse(text);
       _release = found.isNewerThan(installed) ? found : null;
       _show(_release == null ? UpdateStep.upToDate : UpdateStep.available);
     } on FormatException {
@@ -105,6 +99,44 @@ class Updater extends ChangeNotifier {
     } catch (_) {
       // No network, a lost connection or no answer in time.
       fail('Could not reach GitHub. Check your connection.');
+    } finally {
+      http.close(force: true);
+    }
+  }
+
+  static Future<(int, String)> _get(HttpClient http, Uri address) async {
+    final request = await http.getUrl(address).timeout(_patience);
+    request.headers.set(
+      HttpHeaders.acceptHeader,
+      'application/vnd.github+json',
+    );
+    final response = await request.close().timeout(_patience);
+    final text = await response
+        .transform(utf8.decoder)
+        .join()
+        .timeout(_patience);
+    return (response.statusCode, text);
+  }
+
+  /// Whether a server of this [version], such as "1.25.0 (089ac77)", is what
+  /// "Update server" on GitHub would install now. The app may be newer without
+  /// a change to the server. Null when that is not known.
+  Future<bool?> serverIsLatest(String version) async {
+    final commit = ServerFiles.commitOf(version);
+    if (commit == null) return null;
+    final http = _http()..connectionTimeout = _patience;
+    try {
+      final answers = await Future.wait([
+        for (final at in [commit, 'main']) _get(http, ServerFiles.at(at)),
+      ]);
+      if (answers.any((a) => a.$1 != 200)) return null;
+      final [running, latest] = [
+        for (final (_, text) in answers) ServerFiles.parse(text),
+      ];
+      return mapEquals(running, latest);
+    } catch (_) {
+      // No network, or an answer that makes no sense.
+      return null;
     } finally {
       http.close(force: true);
     }

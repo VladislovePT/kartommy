@@ -73,8 +73,9 @@ opened for GitHub and no password is stored there. The server then
 - builds the new version and starts it,
 - goes back to the version before when the new one does not start.
 
-The app shows which version runs under Settings > About, and so does
-`https://kart.example.com/api/me`. What happened is in
+The app shows which version runs under Settings > About, and whether `main` has a newer
+server. It compares the files of the server, so a new version of the app alone does not
+count. `https://kart.example.com/api/me` shows the version too. What happened is in
 `journalctl -u kartommy-update` on the server. Pressing the button again tries again.
 
 `install.sh` sets this up. A server from before this existed needs the commands of
