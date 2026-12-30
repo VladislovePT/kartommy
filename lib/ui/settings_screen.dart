@@ -122,7 +122,7 @@ class SettingsScreen extends StatelessWidget {
           _Section(
             icon: Icons.save_outlined,
             title: 'Backup',
-            subtitle: 'Save your sessions to a file, or restore them',
+            subtitle: 'Save, restore, or import from RaceChrono',
             page: () => BackupScreen(app),
           ),
           const SizedBox(height: 10),

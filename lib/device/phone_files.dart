@@ -24,8 +24,8 @@ class PhoneFiles {
       false;
 
   /// Lets the user choose a file and copies it to [copy]. Null when they
-  /// changed their mind.
-  Future<File?> pick(File copy) async {
+  /// changed their mind. An iPhone only offers zips, or with [any] all files.
+  Future<File?> pick(File copy, {bool any = false}) async {
     if (Platform.isAndroid) {
       await copy.parent.create(recursive: true);
       final picked = await _android.invokeMethod<bool>('open', {
@@ -35,8 +35,10 @@ class PhoneFiles {
     }
     // Already a copy, made by iOS.
     final file = await openFile(
-      acceptedTypeGroups: const [
-        XTypeGroup(uniformTypeIdentifiers: ['public.zip-archive']),
+      acceptedTypeGroups: [
+        XTypeGroup(
+          uniformTypeIdentifiers: [any ? 'public.data' : 'public.zip-archive'],
+        ),
       ],
     );
     return file == null ? null : File(file.path);

@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../app_controller.dart';
+import '../core/lap_timer.dart';
 import '../data/backup.dart';
+import '../data/racechrono.dart';
 import '../data/store.dart';
 import 'home_screen.dart';
 import 'pages.dart';
@@ -325,9 +327,148 @@ class _BackupScreenState extends State<BackupScreen> {
               'are not in the file.',
               style: Kt.label,
             ),
+            const SizedBox(height: 24),
+            Text(
+              'Import from RaceChrono',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 10),
+            _RaceChronoCard(widget.app),
           ],
         );
       },
+    ),
+  );
+}
+
+/// Adds drives that RaceChrono recorded.
+class _RaceChronoCard extends StatefulWidget {
+  const _RaceChronoCard(this.app);
+
+  final AppController app;
+
+  @override
+  State<_RaceChronoCard> createState() => _RaceChronoCardState();
+}
+
+class _RaceChronoCardState extends State<_RaceChronoCard> {
+  bool _busy = false;
+  String? _done, _problem;
+
+  Future<void> _import() async {
+    setState(() {
+      _busy = true;
+      _done = _problem = null;
+    });
+    String? done, problem;
+    Directory? folder;
+    try {
+      folder = await _folder('racechrono');
+      final file = await widget.app.files.pick(
+        File('${folder.path}/drive'),
+        any: true,
+      );
+      if (file != null) {
+        final drives = await widget.app.readRaceChrono(file);
+        if (!mounted) return;
+        final missing = widget.app.newDrives(drives);
+        if (missing.isEmpty) {
+          done = 'Already on this phone.';
+        } else if (await _sure(missing, drives.length - missing.length)) {
+          final added = await widget.app.addDrives(missing);
+          done = '${count(added.length, 'session', 'sessions')} imported.';
+        }
+      }
+    } on BackupProblem catch (e) {
+      problem = e.text;
+    } on FileSystemException {
+      problem = 'Could not save the session. Is there enough space?';
+    } on PlatformException catch (e) {
+      problem = 'Could not open that file.\n\nReason: ${e.message}';
+    } finally {
+      try {
+        await folder?.delete(recursive: true);
+      } on FileSystemException {
+        // Nothing was chosen.
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _done = done;
+      _problem = problem;
+    });
+  }
+
+  static String _about(SessionInfo s) => [
+    formatDate(s.startedAt),
+    if (s.track case final track?) ...[
+      track.name,
+      count(s.lapCount, 'lap', 'laps'),
+      if (s.bestLapUs case final best?) 'best ${formatLap(best)}',
+    ] else
+      'no known track, so without laps. Open the session to choose one',
+  ].join(', ');
+
+  Future<bool> _sure(List<RaceChronoDrive> drives, int here) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text('Import ${count(drives.length, 'session', 'sessions')}?'),
+          content: Text(
+            [
+              for (final d in drives) '${_about(d.info)}.',
+              if (here > 0)
+                '${count(here, 'session is', 'sessions are')} already on '
+                    'this phone and will not change.',
+              'What you import counts as your own laps.',
+            ].join('\n\n'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Import'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'In RaceChrono, export the session as NMEA. Then choose the .nmea '
+            'file here, or a zip with it.',
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _import,
+            icon: const Icon(Icons.file_open_outlined),
+            label: const Text('Choose a RaceChrono file'),
+          ),
+          if (_busy) ...[
+            const SizedBox(height: 16),
+            const LinearProgressIndicator(),
+          ],
+          if (_done ?? _problem case final text?) ...[
+            const SizedBox(height: 12),
+            Text(
+              text,
+              style: TextStyle(color: _problem == null ? Kt.good : Kt.danger),
+            ),
+          ],
+        ],
+      ),
     ),
   );
 }

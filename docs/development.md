@@ -118,6 +118,9 @@ Press it before publishing an app that needs something new from the server. See 
 - A backup (`lib/data/backup.dart`) is a zip with `kartommy.json`, and for each session
   `session.json` and `data.rbx`, the RaceBox messages unchanged. Raise `Backup.format` only
   when older apps could no longer read it.
+- A RaceChrono drive (`lib/data/racechrono.dart`) comes in as NMEA text and is saved as if the
+  RaceBox had sent it, so everything else treats it like any session. RaceChrono's own
+  format, .rcz, is not public and changes, so the app does not read it.
 - To see what the lap timer and the pit stop detection make of a real drive, export it in the
   app and run `dart run tool/replay.dart FILE.zip`. Do not commit such files: the repository
   is public, and they show where and when someone was.
