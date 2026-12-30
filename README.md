@@ -1,4 +1,4 @@
-<img src="ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png" width="96" alt="KarTommy icon: a cat behind a steering wheel">
+<img src="ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png" width="96" alt="KarTommy icon: a cat with a racing helmet">
 
 # KarTommy
 
