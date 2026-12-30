@@ -24,6 +24,8 @@ class FakeAccess {
   /// Off, like an application that only knows browsers.
   bool managedOAuth = true;
 
+  /// The redirect URIs that the owner allowed, and those of the app.
+  final Set<String> allowed = {'pt.kartommy.kartommy://signin'};
   final Set<String> redirects = {};
 
   /// What the app last said about itself.
@@ -87,7 +89,15 @@ class FakeAccess {
       final response = await request.close();
       final text = await utf8.decodeStream(response);
       if (response.statusCode != 302) throw StateError('Login page: $text');
-      return response.headers.value('location')!;
+      final next = response.headers.value('location')!;
+      if (!next.startsWith(url)) return next;
+      // The server sends the browser on.
+      final hop = await client.getUrl(Uri.parse(next).replace(port: origin));
+      hop.followRedirects = false;
+      final sent = await hop.close();
+      await sent.drain<void>();
+      if (sent.statusCode != 302) throw StateError('Not sent to the app');
+      return sent.headers.value('location')!;
     } finally {
       client.close();
     }
@@ -135,8 +145,13 @@ class FakeAccess {
         final body =
             jsonDecode(await utf8.decodeStream(q)) as Map<String, dynamic>;
         registered = body;
-        redirects.addAll((body['redirect_uris'] as List).cast());
-        json({'client_id': 'client-1'}, 201);
+        final wanted = (body['redirect_uris'] as List).cast<String>();
+        if (!allowed.containsAll(wanted)) {
+          json({'error': 'invalid_redirect_uri'}, 400);
+        } else {
+          redirects.addAll(wanted);
+          json({'client_id': 'client-1'}, 201);
+        }
       case '/authorize' when managedOAuth:
         final p = q.uri.queryParameters;
         if (p['client_id'] != 'client-1' ||

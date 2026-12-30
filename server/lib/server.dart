@@ -20,6 +20,7 @@ class _Refusal implements Exception {
 
 /// The web service:
 ///   GET    /healthz                 no login, for update.sh: {ok, version, busy}
+///   GET    /signin                  no login: sends the browser on to the app
 ///   GET    /api/me                  {email, version}
 ///   GET    /api/items               {KIND/ID: {rev, deleted, data}}
 ///   GET    /api/items/KIND/ID       the item
@@ -75,6 +76,9 @@ class _Refusal implements Exception {
 /// team, and only that team can send its driver messages.
 class KartommyServer {
   KartommyServer(this.guard, this.folder, {this.version = ''});
+
+  /// The address that opens the app on the phone, at the end of a sign-in.
+  static const appSignIn = 'pt.kartommy.kartommy://signin';
 
   final AccessGuard guard;
   final Directory folder;
@@ -138,6 +142,17 @@ class KartommyServer {
         'version': version,
         'busy': _live.busy,
       });
+    }
+    if (request.method == 'GET' && path.length == 1 && path[0] == 'signin') {
+      // Cloudflare's page "Authorize Client" shows the site it goes to next.
+      // An app has none, so it goes here first. What it brings along is of no
+      // use without the secret that the app kept.
+      response
+        ..statusCode = HttpStatus.found
+        ..headers.set('cache-control', 'no-store')
+        ..headers.set('referrer-policy', 'no-referrer')
+        ..headers.set('location', '$appSignIn?${request.uri.query}');
+      return;
     }
     final String email;
     try {
