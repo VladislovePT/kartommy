@@ -16,6 +16,7 @@ import 'package:kartommy/ui/track_map.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fonts.dart';
+import 'support/keyboard.dart';
 import 'support/phones.dart';
 import 'support/saved_tiles.dart';
 import 'support/wait.dart';
@@ -273,7 +274,7 @@ void main() {
       await waitFor(tester, find.text(RoomState.shared.text));
       expect(find.text('The plan fits all the rules.'), findsOneWidget);
       await tap(find.text('Team name'));
-      await tester.enterText(find.byType(TextField), 'Night Cats');
+      await typeOnPhone(tester, 'Night Cats');
       await tap(find.text('OK'));
       expect(find.text('Night Cats'), findsNWidgets(2));
       if (screenshots) await waitUntil(tester, () => false);
@@ -290,7 +291,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'x');
       await tap(find.text('OK'));
       expect(find.text('Type minutes, such as 28 or 28:30.'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '35');
+      await typeOnPhone(tester, '35');
       await tap(find.text('OK'));
       expect(find.text('35 min'), findsOneWidget);
       await waitUntil(tester, () => other.plan.rules.maxStintMs == 35 * _min);
