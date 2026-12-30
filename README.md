@@ -364,6 +364,41 @@ and only the team sees the event. When you make one, choose its kind:
   changes every 10 to 15 seconds, so positions trail the map a little.
 - **At other tracks** the list goes by best lap.
 
+### Plan the pit stops of an endurance race
+
+Open "Pit plan" on the page of the event. Everyone in the team sees the same plan and
+race clock, and anyone can change them.
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <b>The plan</b><br>
+      <img src="docs/screenshots/pit_plan.png" width="230" alt="A 7 hour race with 14 stops as a coloured strip, and the rules below it"><br>
+      Race length, longest stint and time in the pit. More rules wait below them.
+    </td>
+    <td width="33%" align="center" valign="top">
+      <b>Drivers and rotation</b><br>
+      <img src="docs/screenshots/pit_drivers.png" width="230" alt="Four drivers with pictures, and the choice between a fixed number of stops, the fewest stops and equal drive time"><br>
+      Choose a number of stops, the fewest stops or equal drive time.
+    </td>
+    <td width="33%" align="center" valign="top">
+      <b>The race</b><br>
+      <img src="docs/screenshots/pit_race.png" width="230" alt="The race board: 6:01:38 left, Ana on track in stint 2, box now, Tiago next"><br>
+      Who drives, when to box, who is next, and the real race against the plan.
+    </td>
+  </tr>
+</table>
+
+- **Change any stint:** tap it for another driver or length. Colours warn you when a stint
+  breaks a rule.
+- **During the race,** one press logs that the kart came in, another that it went out. The
+  frame turns yellow three minutes before a stop and red when it is due.
+- **Forgot to press?** Tap a time in the pit log to put it right, or add the stop later.
+  Everything after it is worked out again.
+- **If you change the rules during the race,** only the stints that have not begun change.
+- **Without a connection** your changes stay on the phone and go to the team later.
+- **Drivers without the app** can be in the plan too.
+
 ### One driver against the best lap
 
 <table>

@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
 import '../competition/event_list.dart';
+import '../competition/pit_plan.dart';
 import '../competition/team_event.dart';
 import '../core/track.dart';
 import '../data/store.dart';
@@ -462,6 +463,24 @@ class SyncController extends ChangeNotifier {
         'Not changed. Your server needs an update, or someone changed the team '
         'just now.',
   );
+
+  /// Sets the picture of a driver or a team in the pit plan, or takes it away
+  /// without [bytes].
+  Future<String?> setPhoto(String event, String photo, List<int>? bytes) =>
+      _ask(
+        (server) async => events.putPlan(
+          event,
+          SharedPlan.fromJson(
+            await server.changeEvent(
+              bytes == null ? 'DELETE' : 'PUT',
+              '$event/photos/$photo',
+              bytes == null ? const {} : {'data': base64Encode(bytes)},
+            ),
+          ),
+          draft: events.drafts[event]?.plan,
+        ),
+        refused: 'Your server did not accept this picture.',
+      );
 
   Future<String?> removeMember(TeamEvent event, TeamMember member) => member.me
       ? _endEvent(event, '${event.id}/members/${member.id}')

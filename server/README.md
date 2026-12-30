@@ -132,8 +132,9 @@ people can send its driver messages, which are only kept in memory too.
 Whoever has the six-character code can join the team of an event, once you let them in
 through Cloudflare Access. Only the team sees the event, its drives and the best laps
 that members share for it. Events are kept in `/data/events`: one file each, and a
-recording of one lap for everyone who shares theirs. Deleting an event in the app
-deletes both.
+recording of one lap for everyone who shares theirs. The pit plan of an endurance race
+is in the event's file, and pictures of drivers and the team are next to the laps.
+Deleting an event in the app deletes all of it.
 
 ## How it works
 

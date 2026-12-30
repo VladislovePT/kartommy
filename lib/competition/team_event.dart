@@ -4,6 +4,7 @@ import '../core/kart.dart';
 import '../core/track.dart';
 import '../data/store.dart';
 import '../leaderboard/leaderboard.dart';
+import 'pit_plan.dart';
 
 /// How the people of an event drive.
 enum EventKind {
@@ -184,6 +185,7 @@ class TeamEvent {
     this.kart,
     this.beatId,
     this.results = const [],
+    this.pit = const SharedPlan(),
   });
 
   final String id, code, name;
@@ -204,8 +206,23 @@ class TeamEvent {
   /// In the order in which they were driven.
   final List<EventResult> results;
 
-  /// Long races go on after midnight.
-  bool isOver(DateTime now) => now.isAfter(at.add(const Duration(hours: 12)));
+  /// The pit plan, for an endurance race.
+  final SharedPlan pit;
+
+  /// Long races go on after midnight, and some for more than a day.
+  bool isOver(DateTime now) {
+    const hour = Duration(hours: 1);
+    final plan = kind == EventKind.endurance ? pit.plan : null;
+    final race = plan == null
+        ? Duration.zero
+        : Duration(milliseconds: plan.rules.raceMs);
+    final started = plan?.clock.start;
+    final start = started == null
+        ? at
+        : DateTime.fromMillisecondsSinceEpoch(started);
+    return now.isAfter(at.add(hour * 12)) &&
+        now.isAfter(start.add(race + hour * 3));
+  }
 
   TeamMember? get me => members.where((m) => m.me).firstOrNull;
   bool get mine => me?.id == captain;
@@ -255,6 +272,7 @@ class TeamEvent {
     'members': [for (final m in members) m.toJson()],
     'beat': beatId,
     'results': [for (final r in results) r.toJson()],
+    'pit': pit.toJson(),
   };
 
   /// Null when it cannot be read, because it is from a newer version of the app
@@ -280,6 +298,7 @@ class TeamEvent {
           for (final r in j['results'] as List)
             EventResult.fromJson(r as Map<String, dynamic>),
         ]..sort((a, b) => a.at.compareTo(b.at)),
+        pit: SharedPlan.fromJson(j['pit'] as Map<String, dynamic>?),
       );
       // They become file names.
       final ids = [event.id, for (final m in event.members) m.id];

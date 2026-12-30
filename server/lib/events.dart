@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -108,7 +109,9 @@ class TeamEvent {
     required this.members,
     required this.results,
     this.beat,
-  });
+    this.plan,
+    Map<String, int>? photos,
+  }) : photos = photos ?? {};
 
   final String id, code;
 
@@ -127,6 +130,27 @@ class TeamEvent {
   /// The drives of the event by session: {by, driver, laps, bestUs, at}.
   final Map<String, Map<String, Object?>> results;
 
+  /// The pit plan of an endurance race, which the server only passes on.
+  Map<dynamic, dynamic>? plan;
+
+  /// Goes up with every change to the plan or the photos.
+  int planRev = 0;
+
+  /// What the phone called its last change, so that it knows that it arrived when
+  /// the answer got lost.
+  String? planChange;
+
+  /// Pictures of the drivers and the team: ID and revision.
+  final Map<String, int> photos;
+
+  /// What phones get to see of all that.
+  Map<String, Object?> get planJson => {
+    'rev': planRev,
+    'change': planChange,
+    'plan': plan,
+    'photos': photos,
+  };
+
   Map<String, Object?> _toJson() => {
     'id': id,
     'code': code,
@@ -137,23 +161,29 @@ class TeamEvent {
     },
     'beat': beat,
     'results': results,
+    if (planRev > 0) 'pit': planJson,
   };
 
-  static TeamEvent _fromJson(Map<dynamic, dynamic> j) => TeamEvent._(
-    id: j['id'] as String,
-    code: j['code'] as String,
-    captain: j['captain'] as String,
-    details: (j['details'] as Map).cast(),
-    members: {
-      for (final MapEntry(:key, :value) in (j['members'] as Map).entries)
-        key as String: Member.fromJson(value as Map),
-    },
-    beat: j['beat'] as String?,
-    results: {
-      for (final MapEntry(:key, :value) in (j['results'] as Map).entries)
-        key as String: (value as Map).cast(),
-    },
-  );
+  static TeamEvent _fromJson(Map<dynamic, dynamic> j) =>
+      TeamEvent._(
+          id: j['id'] as String,
+          code: j['code'] as String,
+          captain: j['captain'] as String,
+          details: (j['details'] as Map).cast(),
+          members: {
+            for (final MapEntry(:key, :value) in (j['members'] as Map).entries)
+              key as String: Member.fromJson(value as Map),
+          },
+          beat: j['beat'] as String?,
+          results: {
+            for (final MapEntry(:key, :value) in (j['results'] as Map).entries)
+              key as String: (value as Map).cast(),
+          },
+          plan: (j['pit'] as Map?)?['plan'] as Map?,
+          photos: ((j['pit'] as Map?)?['photos'] as Map?)?.cast(),
+        )
+        ..planRev = (j['pit'] as Map?)?['rev'] as int? ?? 0
+        ..planChange = (j['pit'] as Map?)?['change'] as String?;
 
   static String? _text(Object? value, int most) {
     if (value is! String) return null;
@@ -198,8 +228,8 @@ class TeamEvent {
   }
 }
 
-/// All events: ID.json, and ID/PERSON.rbx with the best laps that members
-/// share.
+/// All events: ID.json, ID/PERSON.rbx with the best laps that members share, and
+/// ID/PHOTO.jpg with the pictures of the pit plan.
 class Events {
   Events._(this.root, this._all, this._personId);
 
@@ -215,6 +245,8 @@ class Events {
 
   /// A few minutes of driving.
   static const maxLapBytes = 700 * 1000;
+
+  static const maxPlan = 100 * 1000, maxPhotoBytes = 400 * 1000, maxPhotos = 40;
 
   static Future<Events> open(
     Directory root,
@@ -412,10 +444,71 @@ class Events {
     if (e.captain != email) return false;
     if (await _file(id).exists()) await _file(id).delete();
     _all.remove(id);
+    _planNews.remove(id)?.complete();
     final folder = _folder(id);
     if (await folder.exists()) await folder.delete(recursive: true);
     return true;
   });
+
+  final Map<String, Completer<void>> _planNews = {};
+
+  Future<bool> _changePlan(
+    String id,
+    Future<bool> Function(TeamEvent event) apply,
+  ) async {
+    final done = await change(id, (e) async {
+      if (!await apply(e)) return false;
+      // Never the same again after a restart of the server.
+      e.planRev = max(e.planRev + 1, DateTime.now().millisecondsSinceEpoch);
+      return true;
+    });
+    if (done) _planNews.remove(id)?.complete();
+    return done;
+  }
+
+  /// Changes the plan. False when somebody else did that after revision [after].
+  Future<bool> setPlan(
+    String id,
+    int after,
+    String? name,
+    Map<dynamic, dynamic> plan,
+  ) => _changePlan(id, (e) async {
+    if (e.planRev != after) return false;
+    e
+      ..plan = plan
+      ..planChange = name;
+    return true;
+  });
+
+  /// Waits for up to [wait] while the plan is still at revision [after].
+  Future<void> planNews(String id, int after, Duration wait) async {
+    if (_all[id]?.planRev != after) return;
+    final news = _planNews[id] ??= Completer();
+    await news.future.timeout(wait, onTimeout: () {});
+  }
+
+  File photoFile(String id, String photo) =>
+      File('${_folder(id).path}/$photo.jpg');
+
+  /// Keeps a picture, or deletes it without [bytes].
+  Future<bool> setPhoto(String id, String photo, List<int>? bytes) =>
+      _changePlan(id, (e) async {
+        final file = photoFile(id, photo);
+        if (bytes == null) {
+          if (e.photos.remove(photo) == null) return false;
+          if (await file.exists()) await file.delete();
+          return true;
+        }
+        if (!e.photos.containsKey(photo) && e.photos.length >= maxPhotos) {
+          return false;
+        }
+        await _write(file, bytes);
+        e.photos[photo] = max(
+          (e.photos[photo] ?? 0) + 1,
+          DateTime.now().millisecondsSinceEpoch,
+        );
+        return true;
+      });
 
   /// One change at a time.
   Future<T> _inOrder<T>(Future<T> Function() change) {

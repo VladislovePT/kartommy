@@ -17,6 +17,7 @@ import 'glass.dart';
 import 'live_drives.dart';
 import 'live_screen.dart';
 import 'pages.dart';
+import 'pit_card.dart';
 import 'profile_screen.dart' show count;
 import 'race_screen.dart';
 import 'theme.dart';
@@ -232,6 +233,10 @@ class _EventScreenState extends State<EventScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            if (e.kind == EventKind.endurance) ...[
+              PitCard(app, e),
+              const SizedBox(height: 12),
+            ],
             LiveDrives(app, builder: (context, drives, _) => _live(e, drives)),
             if (e.me?.asked case final name? when !over) ...[
               _asked(e, name),

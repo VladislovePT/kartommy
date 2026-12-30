@@ -83,6 +83,11 @@ Press it before publishing an app that needs something new from the server. See 
 - In a normal race the viewer follows each drive separately (`lib/competition/race_watch.dart`)
   and shows all of them at the same moment of the GPS clock, the latest that everyone has
   readings for. Someone more than a few seconds behind does not hold up the rest.
+- The pit plan (`lib/competition/pit_plan.dart`) is one document with the rules, drivers,
+  stints and what was logged. Times in the log are those of the wall clock, and
+  everything else is worked out from them. The server only takes a change that is based on
+  the latest revision; otherwise the phone fetches that and makes the change again on top
+  (`plan_room.dart`). So a change must not do harm when it runs twice.
 - Messages to the driver come with the answer to that same request, so they need no
   other connection. The server repeats one until the phone says that it was on the
   screen, and for 15 seconds at most (`lib/live/team_message.dart`, `server/lib/live.dart`).

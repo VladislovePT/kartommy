@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../data/store.dart';
+import 'pit_plan.dart';
 import 'team_event.dart';
 
 /// The events of the user's teams, also without a connection.
@@ -27,6 +28,10 @@ class EventList extends ChangeNotifier {
   /// Results that the server has: EVENT/SESSION with laps and best lap.
   final Map<String, String> reported = {};
 
+  /// Pit plans that were changed here and that the server does not have yet, by
+  /// event, with the last change that they are based on.
+  final Map<String, ({String? change, PitPlan plan})> drafts = {};
+
   TeamEvent? operator [](String? id) =>
       _all.where((e) => e.id == id).firstOrNull;
 
@@ -50,6 +55,16 @@ class EventList extends ChangeNotifier {
       sent.addAll((json['sent'] as Map? ?? const {}).cast());
       _laps.addAll((json['laps'] as Map? ?? const {}).cast());
       reported.addAll((json['reported'] as Map? ?? const {}).cast());
+      for (final MapEntry(:key, :value)
+          in (json['drafts'] as Map? ?? const {}).entries) {
+        final plan = PitPlan.parse((value as Map)['plan']);
+        if (plan != null) {
+          drafts[key as String] = (
+            change: value['change'] as String?,
+            plan: plan,
+          );
+        }
+      }
     } catch (e) {
       // Comes back with the next sync.
       debugPrint('Could not read the events: $e');
@@ -63,23 +78,48 @@ class EventList extends ChangeNotifier {
   /// Takes over what the server says.
   Future<void> update(Map<String, dynamic> json) async {
     serverTooOld = false;
-    _all = _sorted([
-      for (final e in json['events'] as List) ?TeamEvent.parse(e),
-    ]);
+    final before = [for (final e in _all) e.id];
+    _all = _sorted([for (final e in json['events'] as List) ?_newest(e)]);
     bool known(String key) => this[key.split('/').first] != null;
     sent.removeWhere((id, _) => !known(id));
     reported.removeWhere((key, _) => !known(key));
-    final gone = _laps.keys.where((k) => !known(k)).toList();
-    for (final key in gone) {
-      _laps.remove(key);
-      await store.deleteEventLaps(key.split('/').first);
+    drafts.removeWhere((id, _) => !known(id));
+    _laps.removeWhere((key, _) => !known(key));
+    for (final id in before) {
+      if (!known(id)) await store.deleteEventLaps(id);
     }
+    await save();
+  }
+
+  /// The answer can be from before a change to the pit plan that is here already.
+  TeamEvent? _newest(Object? json) {
+    final event = TeamEvent.parse(json), old = this[event?.id]?.pit;
+    return event == null || old == null || old.rev <= event.pit.rev
+        ? event
+        : TeamEvent.parse({...event.toJson(), 'pit': old.toJson()});
+  }
+
+  /// Takes over a pit plan, and what of it the server does not have yet.
+  Future<void> putPlan(String id, SharedPlan pit, {PitPlan? draft}) async {
+    if (this[id] == null) return;
+    // An unreadable one stays that way until the event is fetched again.
+    if (!pit.unreadable) {
+      _all = [
+        for (final e in _all)
+          e.id == id
+              ? TeamEvent.parse({...e.toJson(), 'pit': pit.toJson()}) ?? e
+              : e,
+      ];
+    }
+    draft == null
+        ? drafts.remove(id)
+        : drafts[id] = (change: pit.change, plan: draft);
     await save();
   }
 
   /// Takes over one event, after the user changed something.
   Future<TeamEvent?> put(Map<String, dynamic> json) async {
-    final event = TeamEvent.parse(json);
+    final event = _newest(json);
     if (event == null) return null;
     _all = _sorted([
       for (final e in _all)
@@ -96,6 +136,7 @@ class EventList extends ChangeNotifier {
         if (e.id != id) e,
     ];
     sent.remove(id);
+    drafts.remove(id);
     _laps.removeWhere((key, _) => key.startsWith('$id/'));
     reported.removeWhere((key, _) => key.startsWith('$id/'));
     await save();
@@ -119,6 +160,7 @@ class EventList extends ChangeNotifier {
     sent.clear();
     _laps.clear();
     reported.clear();
+    drafts.clear();
     serverTooOld = false;
     await save();
     for (final id in ids) {
@@ -133,6 +175,10 @@ class EventList extends ChangeNotifier {
       'sent': sent,
       'laps': _laps,
       'reported': reported,
+      'drafts': {
+        for (final MapEntry(key: id, value: d) in drafts.entries)
+          id: {'change': d.change, 'plan': d.plan.toJson()},
+      },
     });
   }
 }
