@@ -25,8 +25,9 @@ installing the other. That deletes its sessions.
 1. Raise `version` in `pubspec.yaml` and merge it to `main`.
 2. On GitHub, open
    [Actions > Release](https://github.com/VladislovePT/kartommy/actions/workflows/release.yml)
-   and press "Run workflow". It tests, builds, signs and publishes in about ten
-   minutes. Without notes it lists the pull requests since the last version.
+   and press "Run workflow". It tests, builds, signs and publishes in about four
+   minutes, or six when it has nothing kept from an earlier release. Without notes it
+   lists the pull requests since the last version.
 
 It needs two secrets in the environment `release` (Settings > Environments), which
 only the branch `main` may use: `KARTOMMY_KEY`, the signing key as Base64, and
