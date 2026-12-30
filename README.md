@@ -515,7 +515,7 @@ screen in the kart, whichever dashboard is on.
   <tr>
     <td width="50%" align="center" valign="top">
       <b>Settings</b><br>
-      <img src="docs/screenshots/settings.png" width="230" alt="Settings for live timing, and the pages Dashboards, Team messages, Visual and About"><br>
+      <img src="docs/screenshots/settings.png" width="230" alt="Settings for live timing, and the pages Dashboards, Sync, Backup and Team messages"><br>
       How live timing starts, which best lap it compares with, and the ghost's head start.
     </td>
     <td width="50%" align="center" valign="top">
@@ -538,13 +538,37 @@ screen in the kart, whichever dashboard is on.
   </tr>
 </table>
 
-**Updates (Android):** the app looks for a new version each time you open it, and asks if
-you want it. You can also look yourself under Settings > About > Check for updates. It
+### Back up your sessions
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>All sessions</b><br>
+      <img src="docs/screenshots/backup.png" width="230" alt="Backup page with buttons to save three sessions to a file, share them, or choose a file to restore"><br>
+      Under Settings > Backup. The file also has your own tracks and pit zones.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>One session</b><br>
+      <img src="docs/screenshots/export_session.png" width="230" alt="A pane over a session of Batalha that offers to save or share it"><br>
+      "Export to a file" in the menu of a session, to send it to someone.
+    </td>
+  </tr>
+</table>
+
+- **The file** is a zip with everything the RaceBox sent, so nothing is lost.
+- **Restoring** only adds sessions that are not on the phone. It changes and deletes nothing.
+- **A friend's file** becomes your own sessions, with their laps among your best ones.
+- **Not in the file:** settings, events, and sessions you downloaded from friends.
+
+### Updates (Android)
+
+The app looks for a new version each time you open it, and asks if you want it. You can also look yourself under Settings > About > Check for updates. It
 downloads the version from the releases here, and Android asks to install it.
 
 ## What comes next
 
-Ideal lap and export, phone-free recording on the Mini S, then video and heart rate.
+Ideal lap and export for other programs, phone-free recording on the Mini S, then video and
+heart rate.
 
 ## For developers
 

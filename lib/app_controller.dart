@@ -29,8 +29,10 @@ import 'core/sample.dart';
 import 'core/race_simulator.dart';
 import 'core/track.dart';
 import 'core/venues.dart';
+import 'data/backup.dart';
 import 'data/store.dart';
 import 'device/kart_device.dart';
+import 'device/phone_files.dart';
 import 'sync/friends.dart';
 import 'sync/sync_controller.dart';
 import 'sync/sync_run.dart';
@@ -1108,6 +1110,95 @@ class AppController extends ChangeNotifier implements SyncLocal {
     await recorder.close();
     sessions = [info, ...sessions];
     return retime(info, info.track, samples);
+  }
+
+  /// Replaced in tests.
+  PhoneFiles files = const PhoneFiles();
+
+  /// Writes one session, or without [only] all of them, to a file in [folder].
+  Future<File> exportSessions(Directory folder, {SessionInfo? only}) async {
+    // What was exported before has been saved or sent by now.
+    if (await folder.exists()) await folder.delete(recursive: true);
+    String two(int n) => '$n'.padLeft(2, '0');
+    final at = (only?.startedAt ?? DateTime.now()).toLocal();
+    final name = [
+      'KarTommy',
+      if (only != null)
+        // Without what a file name cannot have.
+        ?only.track?.name.replaceAll(RegExp(r'[\x00-\x1f/\\:*?"<>|]'), ''),
+      '${at.year}-${two(at.month)}-${two(at.day)}',
+      if (only != null) '${two(at.hour)}.${two(at.minute)}',
+    ].join(' ');
+    final file = File('${folder.path}/$name.zip');
+    final place = switch (only?.track) {
+      final track? => _place(track),
+      null => null,
+    };
+    await Backup.write(
+      file,
+      store: store,
+      sessions: only == null ? sessions : [only],
+      complete: only == null,
+      tracks: only == null ? _tracks : const [],
+      pitZones: {
+        for (final MapEntry(:key, :value) in _pitZones.entries)
+          if (only == null || key == place) key: value,
+      },
+      version: updater?.installed,
+    );
+    return file;
+  }
+
+  /// What [backup] has that is not on this phone. After a part of a session
+  /// was given to the friend who drove it, the whole one does not come back.
+  List<SessionInfo> missingFrom(Backup backup) {
+    final here = {
+      for (final s in sessions) ...[s.id, Transfer.rootOf(s.id)],
+      ?live?.info.id,
+    };
+    return [
+      for (final s in backup.sessions)
+        if (!here.contains(s.id)) s,
+    ];
+  }
+
+  /// Adds what is missing on this phone and leaves everything else as it is.
+  /// Gives the number of sessions that came back.
+  Future<int> restore(Backup backup) async {
+    final missing = missingFrom(backup);
+    final unpacked = await backup.unpack(store, missing.map((s) => s.id));
+    var added = 0;
+    // Another way in, such as a sync, may have been faster.
+    for (final s in missing) {
+      if (!unpacked.contains(s.id) || sessions.any((o) => o.id == s.id)) {
+        continue;
+      }
+      final session = s.shared && !canShare(s) ? s.withShared(false) : s;
+      await store.saveSession(session);
+      sessions = [...sessions, session]
+        ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+      added++;
+    }
+    // One session from a friend must not change the user's own tracks.
+    if (backup.complete) {
+      final tracks = [
+        for (final t in backup.tracks)
+          if (_saved(t.id) == null) t,
+      ];
+      if (tracks.isNotEmpty) {
+        _tracks.addAll(tracks);
+        await store.saveTracks(_tracks);
+        final id = _selected?.id;
+        _selected = this.tracks.where((t) => t.id == id).firstOrNull;
+      }
+      for (final MapEntry(:key, :value) in backup.pitZones.entries) {
+        _pitZones.putIfAbsent(key, () => value);
+      }
+      await _saveSettings();
+    }
+    notifyListeners();
+    sync?.changed();
+    return added;
   }
 
   /// Works a saved session's laps out again with another track.
