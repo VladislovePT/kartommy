@@ -143,6 +143,19 @@ void main() {
         expect(pit.asking, isNull);
         await until(() => vlad.liveDriver?.name == 'Ana', 'the change');
         expect(vlad.pit, same(pit));
+        // Quicker than the phone can save.
+        final [me, other] = pit.room!.plan.drivers;
+        pit
+          ..accept(me)
+          ..accept(other)
+          ..accept(me)
+          ..accept(other);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(vlad.liveDriver?.name, 'Ana');
+        pit
+          ..accept(other)
+          ..accept(me);
+        await until(() => vlad.liveDriver == null, 'the user again');
 
         go(() => pit.notice == PitNotice.left, 'the way out');
         expect(pit.atPit, isFalse);
@@ -296,11 +309,15 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('HI'), findsNothing);
     await sizes('entered');
-    await tester.tap(find.text('Undo'));
+    // Anywhere on the right.
+    await tester.tapAt(const Offset(820, 30));
     await tester.pump();
     await tester.pump();
     expect(find.text('HI'), findsOneWidget);
-    await tester.tap(find.text('Dismiss'));
+    await tester.tapAt(const Offset(500, 200));
+    await tester.pump();
+    expect(find.text('HI'), findsOneWidget);
+    await tester.tap(find.text('DISMISS'));
     await tester.pump();
     expect(find.byType(MessageView), findsNothing);
     expect(find.byType(PitDashboard), findsNothing);
@@ -326,6 +343,19 @@ void main() {
     expect(pit.race!.next!.driver, wall.plan.drivers.first.id);
     await tester.pump(const Duration(milliseconds: 300));
     await shot('accepted');
+    // And changes their mind, twice.
+    for (final name in ['Ana', 'Vlad']) {
+      await tester.tap(find.byTooltip('Choose the driver'));
+      await step();
+      if (name == 'Ana') await shot('driver_menu');
+      await tester.tap(find.text(name).last);
+      await step();
+      expect(
+        pit.race!.next!.driver,
+        wall.plan.drivers.firstWhere((d) => d.name == name).id,
+      );
+      expect(find.byType(MessageBanner), findsNothing);
+    }
 
     await tester.runAsync(
       () async => go(() => pit.notice == PitNotice.left, 'the way out'),

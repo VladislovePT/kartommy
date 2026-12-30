@@ -12,6 +12,7 @@ class MessageBanner extends StatelessWidget {
     required this.title,
     required this.answers,
     this.color = Kt.slow,
+    this.wrapTitle,
     this.left,
     this.of,
   });
@@ -21,6 +22,9 @@ class MessageBanner extends StatelessWidget {
   /// The first one is the usual one.
   final List<(String, VoidCallback)> answers;
   final Color color;
+
+  /// Makes a button of the title, to change it.
+  final Widget Function(Widget title)? wrapTitle;
 
   /// How long it stays. Null until there is an answer.
   final Duration? left, of;
@@ -45,11 +49,13 @@ class MessageBanner extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(label, style: Kt.label),
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Kt.time(34, color: color),
+                  (wrapTitle ?? (title) => title)(
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Kt.time(34, color: color),
+                    ),
                   ),
                 ],
               );

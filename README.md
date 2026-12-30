@@ -415,7 +415,7 @@ shows you the time in the pit.
     <td width="50%" align="center" valign="top">
       <b>In the pit</b><br>
       <img src="docs/screenshots/detect_pit.png" width="400" alt="The pit dashboard with 0:42 left to wait, and a strip at the top that asks whether Ana is the next driver"><br>
-      How long to wait, and who gets in. "Deny" lets you choose someone else.
+      How long to wait, and who gets in. Tap the name or "Deny" to choose someone else.
     </td>
   </tr>
   <tr>

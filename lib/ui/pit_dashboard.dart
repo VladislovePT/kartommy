@@ -151,13 +151,24 @@ class _PitDashboardState extends State<PitDashboard> {
       ],
     );
     final facts = [
-      if (inPit) ('In the pit', formatSpan(time)),
+      if (inPit) ('In the pit', _Facts.value(formatSpan(time))),
       if (next != null) ...[
         // Otherwise the banner names them.
-        if (asking == null) ('Gets in', driverName(race!.plan, next.driver)),
-        ('Their stint', next.last ? 'To the flag' : formatSpan(next.plannedMs)),
+        if (asking == null)
+          (
+            'Gets in',
+            _DriverMenu(
+              _pit,
+              next.driver,
+              _Facts.value(driverName(race!.plan, next.driver)),
+            ),
+          ),
+        (
+          'Their stint',
+          _Facts.value(next.last ? 'To the flag' : formatSpan(next.plannedMs)),
+        ),
       ],
-      if (race != null) ('Race left', formatSpan(race.leftMs)),
+      if (race != null) ('Race left', _Facts.value(formatSpan(race.leftMs))),
     ];
     return Material(
       color: Kt.background,
@@ -172,6 +183,7 @@ class _PitDashboardState extends State<PitDashboard> {
                   MessageBanner(
                     label: 'Next driver',
                     title: asking.name,
+                    wrapTitle: (name) => _DriverMenu(_pit, asking.id, name),
                     answers: [
                       ('Accept', () => _pit.accept(asking)),
                       ('Deny', () => _other(asking)),
@@ -239,11 +251,73 @@ class _PitDashboardState extends State<PitDashboard> {
   }
 }
 
+/// The name of the next driver, which opens a list to choose someone else.
+/// Whoever is chosen there gets in, without another question.
+class _DriverMenu extends StatelessWidget {
+  const _DriverMenu(this.pit, this.current, this.name);
+
+  final PitWatch pit;
+
+  /// The id of the driver.
+  final String current;
+  final Widget name;
+
+  @override
+  Widget build(BuildContext context) {
+    final room = pit.room!;
+    return PopupMenuButton<PitDriver>(
+      tooltip: 'Choose the driver',
+      initialValue: room.plan.driver(current),
+      position: PopupMenuPosition.under,
+      constraints: const BoxConstraints(minWidth: 260),
+      onSelected: pit.accept,
+      itemBuilder: (_) => [
+        for (final d in room.plan.drivers)
+          PopupMenuItem(
+            value: d,
+            // Large, for gloves.
+            height: 64,
+            child: Row(
+              children: [
+                DriverFace(room.plan, d.id, photo: room.photo(d.id)),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    d.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Kt.time(24),
+                  ),
+                ),
+                if (d.id == current)
+                  const Icon(Icons.check_rounded, color: Kt.slow),
+              ],
+            ),
+          ),
+      ],
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: name),
+          const Icon(Icons.arrow_drop_down_rounded, size: 34, color: Kt.text),
+        ],
+      ),
+    );
+  }
+}
+
 /// Label and value below each other, as large as the room allows.
 class _Facts extends StatelessWidget {
   const _Facts(this.facts);
 
-  final List<(String, String)> facts;
+  final List<(String, Widget)> facts;
+
+  static Widget value(String text) => Text(
+    text,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: Kt.time(32),
+  );
 
   @override
   Widget build(BuildContext context) => FittedBox(
@@ -260,12 +334,7 @@ class _Facts extends StatelessWidget {
                 Text(label, style: Kt.label),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 260),
-                  child: Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Kt.time(32),
-                  ),
+                  child: value,
                 ),
               ],
             ),

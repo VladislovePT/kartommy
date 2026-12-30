@@ -143,6 +143,11 @@ class _MessageViewState extends State<MessageView>
           builder: (context, room) {
             final size = room.biggest;
             final edge = size.shortestSide * 0.07;
+            // Sideways the button is a zone on the right, not below the words.
+            final wide = action != null && size.width > size.height;
+            final wordsWidth = wide
+                ? size.width * _ActionZone.left
+                : size.width;
             final words = Padding(
               padding: MediaQuery.paddingOf(context) + EdgeInsets.all(edge),
               child: Column(
@@ -171,7 +176,7 @@ class _MessageViewState extends State<MessageView>
                         fit: BoxFit.scaleDown,
                         child: ConstrainedBox(
                           constraints: BoxConstraints(
-                            maxWidth: size.width - 2 * edge,
+                            maxWidth: wordsWidth - 2 * edge,
                           ),
                           child: Text(
                             text,
@@ -187,13 +192,11 @@ class _MessageViewState extends State<MessageView>
                         ),
                       ),
                     ),
-                  if (action != null) ...[
+                  if (action != null && !wide) ...[
                     SizedBox(height: edge * 0.6),
                     // Large, for gloves.
                     SizedBox(
-                      width: size.width > size.height
-                          ? size.width * 0.5
-                          : double.infinity,
+                      width: double.infinity,
                       height: (size.shortestSide * 0.2).clamp(56, 96),
                       child: FilledButton(
                         style: FilledButton.styleFrom(
@@ -224,15 +227,26 @@ class _MessageViewState extends State<MessageView>
                 : Stack(
                     fit: StackFit.expand,
                     children: [
-                      words,
+                      if (wide)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: SizedBox(width: wordsWidth, child: words),
+                        )
+                      else
+                        words,
                       Align(
-                        alignment: Alignment.bottomCenter,
-                        child: TimeBar(
-                          left: action.left,
-                          of: action.of,
-                          color: color,
+                        alignment: Alignment.bottomLeft,
+                        child: SizedBox(
+                          // Up to the zone, which has the same colour.
+                          width: wordsWidth,
+                          child: TimeBar(
+                            left: action.left,
+                            of: action.of,
+                            color: color,
+                          ),
                         ),
                       ),
+                      if (wide) _ActionZone(action, color: color),
                     ],
                   );
           },
@@ -240,6 +254,105 @@ class _MessageViewState extends State<MessageView>
       ),
     );
   }
+}
+
+/// The right side of a sideways message, cut off at a slant. All of it is the
+/// button, so that a glove cannot miss it.
+class _ActionZone extends StatelessWidget {
+  const _ActionZone(this.action, {required this.color});
+
+  final MessageAction action;
+  final Color color;
+
+  /// Where the slant ends, at the bottom, as a share of the width.
+  static const left = 0.69;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: action.label,
+    onTap: action.onPressed,
+    excludeSemantics: true,
+    child: ClipPath(
+      clipper: const _SlantClip(),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        // Not only when the finger comes up in the same place.
+        onTapDown: (_) => action.onPressed(),
+        child: CustomPaint(
+          painter: _SlantPainter(color),
+          child: Padding(
+            padding: MediaQuery.paddingOf(context).copyWith(left: 0),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FractionallySizedBox(
+                widthFactor: 0.2,
+                heightFactor: 0.8,
+                child: RotatedBox(
+                  quarterTurns: 3,
+                  child: FittedBox(
+                    child: Text(
+                      action.label.toUpperCase(),
+                      textScaler: TextScaler.noScaling,
+                      style: Kt.time(
+                        60,
+                        color: color == Colors.white
+                            ? Colors.black
+                            : Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// What is right of a slanted line, [shift] of the width further to the right.
+Path _slant(Size size, [double shift = 0]) => Path()
+  ..moveTo(size.width * (_ActionZone.left + 0.095 + shift), 0)
+  ..lineTo(size.width, 0)
+  ..lineTo(size.width, size.height)
+  ..lineTo(size.width * (_ActionZone.left + shift), size.height)
+  ..close();
+
+class _SlantClip extends CustomClipper<Path> {
+  const _SlantClip();
+
+  @override
+  Path getClip(Size size) => _slant(size);
+
+  @override
+  bool shouldReclip(_SlantClip old) => false;
+}
+
+/// The zone, with a racing stripe along its edge.
+class _SlantPainter extends CustomPainter {
+  const _SlantPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    canvas
+      ..drawPath(
+        Path.combine(
+          PathOperation.difference,
+          _slant(size),
+          _slant(size, 0.012),
+        ),
+        paint,
+      )
+      ..drawPath(_slant(size, 0.026), paint);
+  }
+
+  @override
+  bool shouldRepaint(_SlantPainter old) => old.color != color;
 }
 
 /// Shows what the team says over live timing, for a few seconds each.

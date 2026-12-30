@@ -432,9 +432,25 @@ class AppController extends ChangeNotifier implements SyncLocal {
     final friend = sync!.friends.people
         .where((f) => f.id == driver.member)
         .firstOrNull;
-    unawaited(
-      changeDriver(friend == null ? null : (id: friend.id, name: friend.name)),
-    );
+    final to = friend == null ? null : (id: friend.id, name: friend.name);
+    final waiting = _wanted != null;
+    _wanted = (to: to);
+    if (!waiting) unawaited(_changeToWanted());
+  }
+
+  /// Who should get in once the change that goes on is done. The last one counts
+  /// when the driver changes their mind.
+  ({Person? to})? _wanted;
+
+  Future<void> _changeToWanted() async {
+    while (_changing != null) {
+      await _changing;
+      // Lets the change clear itself.
+      await Future<void>.delayed(Duration.zero);
+    }
+    final wanted = _wanted;
+    _wanted = null;
+    if (wanted != null) await changeDriver(wanted.to);
   }
 
   /// How long the simulated kart stands in the pit, so that the whole stop takes
