@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../live_session.dart';
 import 'about_screen.dart';
+import 'backup_screen.dart';
 import 'dashboards_screen.dart';
 import 'messages_screen.dart';
 import 'pages.dart';
@@ -118,6 +119,13 @@ class SettingsScreen extends StatelessWidget {
             SyncTile(sync),
             const SizedBox(height: 10),
           ],
+          _Section(
+            icon: Icons.save_outlined,
+            title: 'Backup',
+            subtitle: 'Save your sessions to a file, or restore them',
+            page: () => BackupScreen(app),
+          ),
+          const SizedBox(height: 10),
           _Section(
             icon: Icons.campaign_outlined,
             title: 'Team messages',
