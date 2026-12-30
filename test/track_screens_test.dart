@@ -85,6 +85,38 @@ void main() {
     );
   }
 
+  testWidgets('every map tells who made its pictures', (tester) async {
+    phone(tester, const Size(393, 852));
+    await tester.pumpWidget(KarTommyApp(app));
+    await settle(tester);
+    final credits = find.byTooltip('Map credits');
+    Future<void> check() async {
+      expect(find.textContaining('Esri'), findsNothing);
+      await tester.tap(credits);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Powered by Esri'), findsOneWidget);
+      expect(find.textContaining('OpenStreetMap contributors'), findsOneWidget);
+      await shot(tester, 'map_credits');
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+    }
+
+    await check();
+    await tester.tap(find.byIcon(Icons.flag_rounded));
+    await tester.pumpAndSettle();
+    // The photo is only a background here.
+    expect(credits, findsNothing);
+    await tester.tap(find.text('Euroindy Batalha'));
+    await settle(tester);
+    await check();
+    // Not behind the controls of a small phone or a sideways one.
+    for (final size in const [Size(320, 568), Size(852, 393)]) {
+      phone(tester, size);
+      await settle(tester);
+      await check();
+    }
+  });
+
   testWidgets('look at Batalha, choose a direction and use it', (tester) async {
     phone(tester, const Size(393, 852));
     await tester.pumpWidget(KarTommyApp(app));

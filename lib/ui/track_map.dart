@@ -214,13 +214,12 @@ class _TrackMapState extends State<TrackMap> {
                     ],
                   ),
               ...widget.overlays,
-              if (!_lights)
-                MapCredit(
-                  text: _satellite ? MapCredit.satellite : MapCredit.street,
-                  padding: widget.insets.copyWith(top: 0),
-                ),
             ],
           ),
+          if (!_lights)
+            Positioned.fill(
+              child: MapCredit(padding: widget.insets.copyWith(top: 0)),
+            ),
           if (widget.layer == null)
             Positioned(
               top: widget.insets.top + 12,
@@ -260,36 +259,63 @@ class MapTiles extends StatelessWidget {
   );
 }
 
-/// Who made the map pictures.
+/// A small button in the corner of a map that tells who made its pictures. Esri
+/// and OpenStreetMap both ask for that, so every map needs one.
 class MapCredit extends StatelessWidget {
-  const MapCredit({
-    super.key,
-    this.text = satellite,
-    this.padding = EdgeInsets.zero,
-  });
+  const MapCredit({super.key, this.padding = EdgeInsets.zero});
 
-  static const satellite = 'Esri, Maxar, Earthstar Geographics';
-  static const street = '© OpenStreetMap contributors';
-
-  final String text;
   final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.bottomRight,
     child: Padding(
-      padding: padding + const EdgeInsets.fromLTRB(16, 0, 16, 5),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 11,
-          color: Kt.text,
+      padding: padding,
+      child: IconButton(
+        tooltip: 'Map credits',
+        onPressed: () => showMapCredits(context),
+        iconSize: 20,
+        color: Kt.text,
+        icon: const Icon(
+          Icons.info_outline,
           shadows: [Shadow(blurRadius: 4), Shadow(blurRadius: 2)],
         ),
       ),
     ),
   );
 }
+
+/// The names are those in the copyrightText of Esri's World Imagery service.
+Future<void> showMapCredits(BuildContext context) => showDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: const Text('Map credits'),
+    scrollable: true,
+    content: const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Satellite photos', style: Kt.label),
+        Text(
+          'Powered by Esri\n'
+          'Source: Esri, Vantor, Earthstar Geographics, and the GIS User '
+          'Community',
+        ),
+        SizedBox(height: 16),
+        Text('Street map', style: Kt.label),
+        Text(
+          '© OpenStreetMap contributors\n'
+          'openstreetmap.org/copyright',
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Close'),
+      ),
+    ],
+  ),
+);
 
 /// Hands the look chosen in the settings to every map below it.
 class MapStyleScope extends InheritedWidget {

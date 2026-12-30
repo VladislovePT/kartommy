@@ -6,6 +6,7 @@ import '../update/release.dart';
 import '../update/updater.dart';
 import 'pages.dart';
 import 'theme.dart';
+import 'track_map.dart';
 
 /// What the app is, its version, and updating it.
 class AboutScreen extends StatelessWidget {
@@ -42,6 +43,11 @@ class AboutScreen extends StatelessWidget {
             builder: (context, _) =>
                 _Version(updater, app.sync, recording: app.live != null),
           ),
+        const SizedBox(height: 14),
+        TextButton(
+          onPressed: () => showMapCredits(context),
+          child: const Text('Map credits'),
+        ),
       ],
     ),
   );
