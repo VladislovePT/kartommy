@@ -114,3 +114,11 @@ Press it before publishing an app that needs something new from the server. See 
   `docs/screenshots`. Add
   `--enable-impeller` (needs Vulkan) for the real glass. The satellite photo
   needs a folder of saved map pictures, passed as `--dart-define=TILES=folder`.
+- A backup (`lib/data/backup.dart`) is a zip with `kartommy.json`, and for each session
+  `session.json` and `data.rbx`, the RaceBox messages unchanged. Raise `Backup.format` only
+  when older apps could no longer read it.
+- To see what the lap timer and the pit stop detection make of a real drive, export it in the
+  app and run `dart run tool/replay.dart FILE.zip`. Do not commit such files: the repository
+  is public, and they show where and when someone was.
+- On Android the app copies files itself (`SessionFiles.kt`), because the usual plugin reads
+  the whole file into memory.

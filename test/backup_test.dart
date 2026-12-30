@@ -333,6 +333,7 @@ void main() {
       await tester.tap(find.text('Save to a file'));
       await waitFor(tester, find.text('Saved.'));
       expect(find.text('Saved.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
       await shot(tester, 'backup');
 
       await open(tester, BackupScreen(next));
@@ -377,9 +378,10 @@ void main() {
       await open(tester, SessionScreen(app, info));
       await waitFor(tester, find.byIcon(Icons.more_horiz));
       await tester.tap(find.byIcon(Icons.more_horiz));
+      await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.text('Export to a file'));
-      await tester.pump();
+      await waitFor(tester, find.text('Save or share'));
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Save to a file'), findsNothing);
       await shot(tester, 'export_session');
