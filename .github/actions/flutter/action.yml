@@ -1,0 +1,23 @@
+name: Flutter
+description: Installs Flutter and the packages of the app.
+
+runs:
+  using: composite
+  steps:
+    - id: version
+      shell: bash
+      run: |
+        version=3.50.4
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        git clone --quiet --depth 1 --branch "$version" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+        echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+    # What Flutter downloads and builds for itself the first time.
+    - uses: actions/cache@v5
+      with:
+        path: |
+          ${{ runner.temp }}/flutter/bin/cache
+          ~/.pub-cache
+        key: flutter-${{ steps.version.outputs.version }}-${{ hashFiles('pubspec.lock', 'server/pubspec.lock') }}
+        restore-keys: flutter-${{ steps.version.outputs.version }}-
+    - shell: bash
+      run: flutter pub get

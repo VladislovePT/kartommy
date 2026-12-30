@@ -82,8 +82,8 @@ jobs:
             fi
           done
 
+  # Next to the check. Only publish waits for both.
   build:
-    needs: check
     uses: ./.github/workflows/android.yml
 
   publish:
