@@ -12,6 +12,7 @@ import 'package:kartommy/core/race_simulator.dart';
 import 'package:kartommy/core/sample.dart';
 import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/data/store.dart';
+import 'package:kartommy/device/kart_device.dart';
 
 import 'support/fake_device.dart';
 import 'support/kart_simulator.dart';
@@ -307,6 +308,34 @@ void main() {
       await app.live!.prepared;
       expect(app.live!.delta!.earlierBest, isNull);
       await app.stopSession();
+    });
+
+    test('of a simulated drive is a real lap when there is one', () async {
+      final example = await app.addExampleSession();
+      await app.selectTrack(track);
+      await app.selectKart(example.kart);
+      Future<int?> compared() async {
+        final simulator = SimulatedDevice();
+        await app.connect(simulator);
+        await app.startSession();
+        await app.live!.prepared;
+        final best = app.live!.delta!.earlierBest?.lap.durationUs;
+        await app.stopSession();
+        return best;
+      }
+
+      // Its time was taken before the readings were rounded for the file.
+      expect(await compared(), closeTo(example.bestLapUs!, 1000));
+
+      await app.connect(kart);
+      await app.startSession();
+      kart.send(drive(2));
+      await app.stopSession();
+      final real = app.bestHere!;
+      // Also when the simulated kart was faster.
+      expect(real, greaterThan(example.bestLapUs!));
+      expect(await compared(), real);
+      await app.connect(kart);
     });
 
     test('old session files still open', () {

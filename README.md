@@ -66,7 +66,8 @@ Choose a track and your kart, connect the RaceBox, and start.
 The large number is your delta: how far you are ahead of your best lap (green) or
 behind it (red) at this point of the track. Next to it are the current lap, the lap time
 you are heading for, and the best lap. You choose whether that is the best of this
-session or your best ever at this track with this kart.
+session or your best ever at this track with this kart. The simulated kart also compares
+with your best real lap when you have one.
 
 Live timing starts in landscape, for a phone on the steering wheel. You can choose
 portrait in the settings, or turn it with the rotate button while you drive.

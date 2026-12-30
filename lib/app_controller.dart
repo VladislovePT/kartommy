@@ -961,17 +961,22 @@ class AppController extends ChangeNotifier implements SyncLocal {
     if (save) await _saveSettings();
   }
 
-  /// Finds the best earlier lap with this kart at this track, to compare with from lap one.
+  /// Finds the best earlier lap with this kart at this track, to compare with
+  /// from lap one. A real drive never compares with simulated laps. A simulated
+  /// one does only without real laps, so that it shows what a real one would.
   Future<void> _loadBestEver(LiveSession session) async {
     final track = session.info.track;
     if (track == null) return;
     await _loadTeamLap(session, track);
-    final earlier = _fastestHere(
+    SessionInfo? fastest({required bool simulated}) => _fastestHere(
       track,
       session.info.kart,
-      simulated: session.info.simulated,
+      simulated: simulated,
       driver: driverOf(session.info),
     );
+    final earlier =
+        fastest(simulated: false) ??
+        (session.info.simulated ? fastest(simulated: true) : null);
     if (earlier == null) return;
     try {
       session.delta!.earlierBest = await store.loadBestLap(earlier.id, track);
