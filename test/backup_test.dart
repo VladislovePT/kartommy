@@ -47,7 +47,7 @@ class _Outside extends PhoneFiles {
   Future<void> share(File file) async => shared.add(file.uri.pathSegments.last);
 
   @override
-  Future<File?> pick(File copy) async {
+  Future<File?> pick(File copy, {bool any = false}) async {
     if (chosen == null) return null;
     await copy.parent.create(recursive: true);
     return chosen!.copy(copy.path);

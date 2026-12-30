@@ -560,6 +560,25 @@ screen in the kart, whichever dashboard is on.
 - **A friend's file** becomes your own sessions, with their laps among your best ones.
 - **Not in the file:** settings, events, and sessions you downloaded from friends.
 
+### Import from RaceChrono
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>What is in the file</b><br>
+      <img src="docs/screenshots/import_question.png" width="230" alt="A question whether to import one session of Batalha, with its date, laps and best lap"><br>
+      Under Settings > Backup. KarTommy finds the track and the laps itself, and asks before it adds anything.
+    </td>
+    <td width="50%"></td>
+  </tr>
+</table>
+
+- **Export it as NMEA** in RaceChrono, then choose the .nmea file, or a zip with one or more of them.
+- **The track** is the one with the most laps in the drive, in the direction it was driven. At a place that KarTommy does not know, open the session and choose or draw one.
+- **It becomes your own session**, with its laps among your best ones.
+- **Lap times** can differ a little from RaceChrono's, because KarTommy uses its own start line.
+- **Not in such a file:** the G-force sensor and how exact the GPS was. The G-forces KarTommy shows come from speed and direction, so they work.
+
 ### Updates (Android)
 
 The app looks for a new version each time you open it, and asks if you want it. You can also look yourself under Settings > About > Check for updates. It

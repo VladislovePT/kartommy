@@ -30,6 +30,7 @@ import 'core/race_simulator.dart';
 import 'core/track.dart';
 import 'core/venues.dart';
 import 'data/backup.dart';
+import 'data/racechrono.dart';
 import 'data/store.dart';
 import 'device/kart_device.dart';
 import 'device/phone_files.dart';
@@ -1151,13 +1152,15 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   /// What [backup] has that is not on this phone. After a part of a session
   /// was given to the friend who drove it, the whole one does not come back.
-  List<SessionInfo> missingFrom(Backup backup) {
+  List<SessionInfo> missingFrom(Backup backup) => _missing(backup.sessions);
+
+  List<SessionInfo> _missing(List<SessionInfo> from) {
     final here = {
       for (final s in sessions) ...[s.id, Transfer.rootOf(s.id)],
       ?live?.info.id,
     };
     return [
-      for (final s in backup.sessions)
+      for (final s in from)
         if (!here.contains(s.id)) s,
     ];
   }
@@ -1195,6 +1198,41 @@ class AppController extends ChangeNotifier implements SyncLocal {
         _pitZones.putIfAbsent(key, () => value);
       }
       await _saveSettings();
+    }
+    notifyListeners();
+    sync?.changed();
+    return added;
+  }
+
+  /// Reads a file from RaceChrono. Tracks at the same place are told apart by
+  /// the laps on them; when that says nothing, the chosen one is used.
+  Future<List<RaceChronoDrive>> readRaceChrono(File file) =>
+      RaceChronoDrive.read(file, [
+        ?_selected,
+        for (final t in tracks)
+          if (t.id != _selected?.id) t,
+      ]);
+
+  /// The drives that are not on this phone yet.
+  List<RaceChronoDrive> newDrives(List<RaceChronoDrive> drives) {
+    final missing = _missing([for (final d in drives) d.info]);
+    return [
+      for (final d in drives)
+        if (missing.contains(d.info)) d,
+    ];
+  }
+
+  /// Saves drives from RaceChrono as sessions, and leaves out those that are on
+  /// this phone. Gives the new sessions.
+  Future<List<SessionInfo>> addDrives(List<RaceChronoDrive> drives) async {
+    final added = <SessionInfo>[];
+    for (final d in newDrives(drives)) {
+      await store.saveData(d.info.id, Stream.value(d.recording));
+      await store.saveSession(d.info);
+      if (sessions.any((s) => s.id == d.info.id)) continue;
+      sessions = [...sessions, d.info]
+        ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+      added.add(d.info);
     }
     notifyListeners();
     sync?.changed();
