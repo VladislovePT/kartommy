@@ -105,7 +105,16 @@ class ListPage extends StatelessWidget {
     body: Stack(
       fit: StackFit.expand,
       children: [
-        if (app case final app?) TrackBackdrop(app, dim: 0.55),
+        if (app case final app?)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            // The keyboard covers it, so that the map does not start over for
+            // every step in which the keyboard slides in.
+            height: MediaQuery.sizeOf(context).height,
+            child: TrackBackdrop(app, dim: 0.55),
+          ),
         Builder(
           builder: (context) => body(
             context,
@@ -379,6 +388,8 @@ class TrackBackdrop extends StatelessWidget {
                       ),
                 interactionOptions: const InteractionOptions(
                   flags: InteractiveFlag.none,
+                  // Else it takes the focus, and with it the keyboard.
+                  keyboardOptions: KeyboardOptions.disabled(),
                 ),
                 maxZoom: 21,
                 backgroundColor: Kt.background,
