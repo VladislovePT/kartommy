@@ -53,9 +53,13 @@ class AccessLogin {
   static const scheme = 'pt.kartommy.kartommy';
   static const redirect = '$scheme://signin';
 
-  /// What Cloudflare's page "Authorize Client" shows next to the name. Without
-  /// them it writes "null" and the first letter. Installed apps keep using this
-  /// address, so the picture has to stay where it is on `main`.
+  /// The name on Cloudflare's page "Authorize Client", the only text there that
+  /// an app can choose.
+  static const name = 'KarTommy, kart lap timer';
+
+  /// Told to Cloudflare as well, which does not show them (December 2026).
+  /// Installed apps keep using this address, so the picture has to stay where it
+  /// is on `main`.
   static const page = 'https://github.com/VladislovePT/kartommy';
   static const logo =
       'https://raw.githubusercontent.com/VladislovePT/kartommy/main/'
@@ -117,19 +121,28 @@ class AccessLogin {
     }
 
     final tokenEndpoint = endpoint('token_endpoint');
-    final (status, registered) = await _send(
+    // Cloudflare's page shows the site that the browser goes to afterwards, and
+    // "null" for an app. So go by way of the server, which sends it on to the
+    // app, where the owner allowed that address in Cloudflare.
+    var back = '${server.resolve('/signin')}';
+    Future<(int, Map<String, dynamic>)> register() => _send(
       client,
       endpoint('registration_endpoint'),
       json: {
-        'client_name': 'KarTommy',
+        'client_name': name,
         'client_uri': page,
         'logo_uri': logo,
-        'redirect_uris': [redirect],
+        'redirect_uris': [back],
         'grant_types': ['authorization_code', 'refresh_token'],
         'response_types': ['code'],
         'token_endpoint_auth_method': 'none',
       },
     );
+    var (status, registered) = await register();
+    if (status == 400) {
+      back = redirect;
+      (status, registered) = await register();
+    }
     final clientId = registered['client_id'];
     if (status >= 300 || clientId is! String) {
       throw SyncProblem(
@@ -147,7 +160,7 @@ class AccessLogin {
             ...authorize.queryParameters,
             'response_type': 'code',
             'client_id': clientId,
-            'redirect_uri': redirect,
+            'redirect_uri': back,
             'code_challenge': _base64(
               sha256.convert(ascii.encode(verifier)).bytes,
             ),
@@ -173,7 +186,7 @@ class AccessLogin {
       form: {
         'grant_type': 'authorization_code',
         'code': code,
-        'redirect_uri': redirect,
+        'redirect_uri': back,
         'client_id': clientId,
         'code_verifier': verifier,
         'resource': '$server',

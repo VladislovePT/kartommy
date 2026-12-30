@@ -67,6 +67,25 @@ void main() {
     return (status, jsonDecode(utf8.decode(bytes)));
   }
 
+  test('sends the browser on to the app after a sign-in', () async {
+    Future<HttpClientResponse> get(String path) async {
+      final q = await client.getUrl(
+        Uri.parse('http://127.0.0.1:${http.port}$path'),
+      );
+      q.followRedirects = false;
+      final answer = await q.close();
+      await answer.drain<void>();
+      return answer;
+    }
+
+    final sent = await get('/signin?code=a%2Bb&state=c');
+    expect(sent.statusCode, 302);
+    expect(
+      sent.headers.value('location'),
+      'pt.kartommy.kartommy://signin?code=a%2Bb&state=c',
+    );
+  });
+
   test('lets nobody in without a valid note from Cloudflare', () async {
     expect((await call('GET', '/healthz', as: null)).$1, 200);
     expect((await call('GET', '/api/items', as: null)).$1, 403);

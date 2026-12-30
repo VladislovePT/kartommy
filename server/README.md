@@ -17,9 +17,15 @@ Cloudflare, and a tunnel (`cloudflared`). The examples use `kart.example.com`.
    Applications and add a self-hosted application for `kart.example.com`, with a
    policy that allows only the Google accounts you choose.
 2. **Login for apps.** Edit the application and turn on **Managed OAuth** under
-   Advanced settings. Add this to the allowed redirect URIs, exactly as it is:
+   Advanced settings. Add these to the allowed redirect URIs:
 
        pt.kartommy.kartommy://signin
+       https://kart.example.com/signin
+
+   The first one is exactly as it is here. The second one is an address of your own
+   server, which sends the browser on to the app. Cloudflare shows it when it asks to
+   allow KarTommy, instead of "null". It needs server 1.32.2 or later: with an older
+   one, update the server before you add it, or signing in stops at that address.
 
    The grant session duration is how long a phone stays signed in.
 3. **Start the server.** Copy the AUD tag from the application's Additional
@@ -53,7 +59,7 @@ address after the login.
 | Message | What to check |
 | --- | --- |
 | "This server does not offer a login for apps" | Managed OAuth is off, or the address is wrong |
-| "Cloudflare did not accept the app" | The redirect URI in step 2 |
+| "Cloudflare did not accept the app" | The redirect URIs in step 2 |
 | "Cloudflare does not allow this account" | The policy of the Access application |
 | "Your server refused the login" | The rest of the message says why. Correct the settings with `bash install.sh --configure` |
 | "Your server cannot be reached" | The container or the tunnel is not running |

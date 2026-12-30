@@ -116,6 +116,26 @@ void main() {
     return p;
   }
 
+  test('signs in by way of the server where that is allowed', () async {
+    // Otherwise Cloudflare shows "null" instead of an address.
+    final a = await signedIn('a');
+    expect(access.registered['redirect_uris'], [AccessLogin.redirect]);
+    final viaServer = '${access.url}/signin';
+    access.allowed.add(viaServer);
+    addTearDown(() => access.allowed.remove(viaServer));
+    await a.sync.signOut();
+    await a.sync.signIn(access.url);
+    expect(a.sync.problem, isNull);
+    expect(a.sync.signedIn, isTrue);
+    expect(access.registered['redirect_uris'], [viaServer]);
+    // Refusing it there is told as before.
+    access.email = null;
+    final b = await phone('b');
+    await b.sync.signIn(access.url);
+    expect(b.sync.problem, contains('access_denied'));
+    expect(b.sync.signedIn, isFalse);
+  });
+
   test('the app tells Cloudflare its page and logo', () async {
     await signedIn('a');
     expect(access.registered['client_uri'], AccessLogin.page);
