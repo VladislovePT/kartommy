@@ -342,7 +342,8 @@ class TrackBackdrop extends StatelessWidget {
   final double dim;
   final EdgeInsets covered;
 
-  /// Draws the layout as a glowing line, and the top dark for the logo.
+  /// Draws the layout as a glowing line, and the top dark for the logo. Also
+  /// adds the button for the map credits.
   final bool layout;
 
   /// Greys from nearly black to a soft light one, whatever the photo's colours.
@@ -368,7 +369,7 @@ class TrackBackdrop extends StatelessWidget {
       for (final (lat, lon) in venue?.outline ?? const <(double, double)>[])
         LatLng(lat, lon),
     ];
-    return RepaintBoundary(
+    final photo = RepaintBoundary(
       child: IgnorePointer(
         child: ExcludeSemantics(
           child: LayoutBuilder(
@@ -414,12 +415,20 @@ class TrackBackdrop extends StatelessWidget {
                       key: ValueKey(track.id),
                     ),
                 ],
-                MapCredit(padding: covered.copyWith(top: 0)),
               ],
             ),
           ),
         ),
       ),
+    );
+    if (!layout) return photo;
+    // Behind a list it could not be pressed. The About page has it as well.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        photo,
+        MapCredit(padding: covered.copyWith(top: 0)),
+      ],
     );
   }
 }

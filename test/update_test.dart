@@ -376,6 +376,11 @@ void main() {
     expect(older, findsNothing);
     expect(same, findsOneWidget);
     await shot('about');
+    await tester.tap(find.text('Map credits'));
+    await settle();
+    expect(find.textContaining('Powered by Esri'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await settle();
     await tester.tap(find.text('Check for updates'));
     await settle();
     expect(find.text('Version 1.21.0 is out'), findsOneWidget);
