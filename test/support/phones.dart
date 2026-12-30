@@ -57,7 +57,16 @@ class Phones {
     _vaults.clear();
     await http.close(force: true);
     await access.stop();
-    await dir.delete(recursive: true);
+    // An app that was closed may still be finishing its last save.
+    for (var tries = 0; ; tries++) {
+      try {
+        await dir.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        if (tries == 50) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
   }
 
   /// Opens the app on the phone called [name]. The same name again is the same

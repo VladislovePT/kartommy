@@ -56,6 +56,16 @@ void main() {
     await app.sync!.refreshEvents();
   }
 
+  /// Closing an app sooner than its last save would test something else.
+  bool draftSaved(AppController app) {
+    final file = File('${app.store.root.path}/events.json');
+    final saved = (jsonDecode(file.readAsStringSync()) as Map)['drafts'] as Map;
+    final draft = app.sync!.events.drafts['e1'];
+    return draft != null &&
+        jsonEncode((saved['e1'] as Map?)?['plan']) ==
+            jsonEncode(draft.plan.toJson());
+  }
+
   int now() => DateTime.now().millisecondsSinceEpoch;
 
   group('a team', () {
@@ -102,7 +112,7 @@ void main() {
       b.change((p) => p.pitOut(0, start + 23 * _min));
       expect(b.plan.clock.inPit, isFalse);
       await until(() => b.state == RoomState.offline, 'the loss');
-      await until(() => ana.sync!.events.drafts.isNotEmpty, 'the draft');
+      await until(() => draftSaved(ana), 'the draft');
       b.dispose();
       final again = await phones.phone('Ana');
       final c = PlanRoom(again.sync!, 'e1');
@@ -137,12 +147,39 @@ void main() {
       await phones.http.close(force: true);
       final b = PlanRoom(ana.sync!, 'e1');
       b.change((p) => p.copyWith(team: 'Two'));
-      await until(() => ana.sync!.events.drafts.isNotEmpty);
+      await until(() => draftSaved(ana), 'the draft');
       b.dispose();
       final again = await phones.phone('Ana');
       await phones.startServer(port);
       a.change((p) => p.startRace(now()));
       await until(() => vlad.sync!.events['e1']!.pit.plan!.clock.started);
+      final c = PlanRoom(again.sync!, 'e1');
+      await until(() => c.plan.clock.started);
+      expect(c.lostDraft, isTrue);
+      expect(c.plan.team, 'One');
+      a.dispose();
+      c.dispose();
+    });
+
+    test('nor when the list of events comes first', () async {
+      final vlad = await phone('Vlad'), ana = await phone('Ana');
+      await make(vlad, [ana]);
+      final a = PlanRoom(vlad.sync!, 'e1');
+      await until(() => a.state == RoomState.shared);
+      a.change((p) => p.copyWith(team: 'One'));
+      await until(() => vlad.sync!.events['e1']!.pit.plan != null);
+      await ana.sync!.refreshEvents();
+      final port = phones.http.port;
+      await phones.http.close(force: true);
+      final b = PlanRoom(ana.sync!, 'e1');
+      b.change((p) => p.copyWith(team: 'Two'));
+      await until(() => draftSaved(ana), 'the draft');
+      b.dispose();
+      final again = await phones.phone('Ana');
+      await phones.startServer(port);
+      a.change((p) => p.startRace(now()));
+      await until(() => vlad.sync!.events['e1']!.pit.plan!.clock.started);
+      await again.sync!.refreshEvents();
       final c = PlanRoom(again.sync!, 'e1');
       await until(() => c.plan.clock.started);
       expect(c.lostDraft, isTrue);

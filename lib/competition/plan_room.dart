@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -47,13 +48,13 @@ class PlanRoom extends ChangeNotifier {
     _base = event?.pit ?? const SharedPlan();
     _fallback = PitPlan.fresh(event == null ? const [] : crew(event));
     if (sync.events.drafts[id] case final draft?) {
-      _base = SharedPlan(
-        rev: _base.rev,
-        change: draft.change,
-        plan: _base.plan,
-        photos: _base.photos,
-      );
-      _edits.add(_Edit((_) => draft.plan, restored: true));
+      if (draft.change == _base.change) {
+        _edits.add(_Edit((_) => draft.plan, restored: true));
+      } else {
+        // The list of events already brought what the team did since.
+        lostDraft = !_same(draft.plan, _base.plan);
+        unawaited(_keep());
+      }
     }
     _work();
     sync.events.addListener(_eventChanged);
@@ -103,6 +104,9 @@ class PlanRoom extends ChangeNotifier {
   /// A change from before was dropped, because the team went on without it.
   bool lostDraft = false;
 
+  static bool _same(PitPlan a, PitPlan? b) =>
+      jsonEncode(a.toJson()) == jsonEncode(b?.toJson());
+
   void _work() =>
       _plan = _edits.fold(_base.plan ?? _fallback, (p, e) => e.apply(p));
 
@@ -115,7 +119,7 @@ class PlanRoom extends ChangeNotifier {
       _work();
     }
     // A new picture goes there first.
-    if (_sending == null && event.pit.rev > _base.rev) _use(event.pit);
+    if (_sending == null && event.pit.rev > _base.rev) _catchUp(event.pit);
     notifyListeners();
   }
 
@@ -185,8 +189,9 @@ class PlanRoom extends ChangeNotifier {
       _edits.removeRange(0, u.edits);
     } else if (now.change != _base.change &&
         (_edits.firstOrNull?.restored ?? false)) {
-      _edits.removeAt(0);
-      lostDraft = true;
+      final draft = _edits.removeAt(0).apply(_plan);
+      // The same when it had arrived, only the answer had not.
+      lostDraft = !_same(draft, now.plan);
     }
     _unsure = null;
     if (now.unreadable) _edits.clear();
