@@ -10,12 +10,14 @@ import 'data/store.dart';
 import 'sync/sync_controller.dart';
 import 'ui/glass.dart';
 import 'ui/home_screen.dart';
+import 'ui/licenses.dart';
 import 'ui/theme.dart';
 import 'ui/track_map.dart';
 import 'update/updater.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  addLicenses();
   await Glass.load();
   final documents = await getApplicationDocumentsDirectory();
   final app = AppController(Store(Directory('${documents.path}/kartommy')));

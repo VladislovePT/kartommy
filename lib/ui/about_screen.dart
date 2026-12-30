@@ -4,6 +4,7 @@ import '../app_controller.dart';
 import '../sync/sync_controller.dart';
 import '../update/release.dart';
 import '../update/updater.dart';
+import 'licenses.dart';
 import 'pages.dart';
 import 'theme.dart';
 import 'track_map.dart';
@@ -47,6 +48,11 @@ class AboutScreen extends StatelessWidget {
         TextButton(
           onPressed: () => showMapCredits(context),
           child: const Text('Map credits'),
+        ),
+        TextButton(
+          onPressed: () =>
+              showLicenses(context, version: app.updater?.installed),
+          child: const Text('Licenses'),
         ),
       ],
     ),
