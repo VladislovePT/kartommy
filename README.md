@@ -515,7 +515,7 @@ screen in the kart, whichever dashboard is on.
   <tr>
     <td width="50%" align="center" valign="top">
       <b>Settings</b><br>
-      <img src="docs/screenshots/settings.png" width="230" alt="Settings for live timing, and the pages Dashboards, Backup, Team messages and Visual"><br>
+      <img src="docs/screenshots/settings.png" width="230" alt="Settings for live timing, and the pages Dashboards, Sync, Backup and Team messages"><br>
       How live timing starts, which best lap it compares with, and the ghost's head start.
     </td>
     <td width="50%" align="center" valign="top">
