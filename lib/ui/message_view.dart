@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../competition/pit_watch.dart';
 import '../live/team_message.dart';
 import 'theme.dart';
 
@@ -19,11 +20,67 @@ class MessageDot extends StatelessWidget {
   );
 }
 
+/// What the driver can do about a message, before it goes away by itself.
+class MessageAction {
+  const MessageAction(
+    this.label,
+    this.onPressed, {
+    required this.left,
+    required this.of,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final Duration left, of;
+}
+
+/// A bar that gets shorter until the time is up.
+class TimeBar extends StatelessWidget {
+  const TimeBar({
+    super.key,
+    required this.left,
+    required this.of,
+    required this.color,
+    this.height = 12,
+  });
+
+  /// Only counts when the bar appears.
+  final Duration left;
+  final Duration of;
+  final Color color;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: TweenAnimationBuilder<double>(
+      tween: Tween(
+        begin: (left.inMilliseconds / of.inMilliseconds).clamp(0, 1),
+        end: 0,
+      ),
+      duration: left.isNegative ? Duration.zero : left,
+      builder: (context, share, _) => Align(
+        alignment: Alignment.centerLeft,
+        heightFactor: 1,
+        child: FractionallySizedBox(
+          widthFactor: share,
+          child: Container(height: height, color: color),
+        ),
+      ),
+    ),
+  );
+}
+
 /// A message the way the driver sees it, as large as the room allows.
 class MessageView extends StatefulWidget {
-  const MessageView(this.message, {super.key});
+  const MessageView(this.message, {super.key, this.color, this.action});
 
   final TeamMessage message;
+
+  /// Behind white words, instead of yellow or red.
+  final Color? color;
+
+  /// The button below the words and how long it is there.
+  final MessageAction? action;
 
   static const red = Color(0xFFE3141E), _dark = Color(0xFF4A0207);
 
@@ -68,14 +125,15 @@ class _MessageViewState extends State<MessageView>
   @override
   Widget build(BuildContext context) {
     final TeamMessage(:title, :text, :urgent) = widget.message;
-    final color = urgent ? Colors.white : Colors.black;
+    final fill = widget.color, action = widget.action;
+    final color = urgent || fill != null ? Colors.white : Colors.black;
     return Semantics(
       liveRegion: true,
       child: AnimatedBuilder(
         animation: _flash,
         builder: (context, words) => ColoredBox(
           color: !urgent
-              ? Kt.slow
+              ? fill ?? Kt.slow
               : _flash.value < 0.5
               ? MessageView.red
               : MessageView._dark,
@@ -85,7 +143,12 @@ class _MessageViewState extends State<MessageView>
           builder: (context, room) {
             final size = room.biggest;
             final edge = size.shortestSide * 0.07;
-            return Padding(
+            // Sideways the button is a zone on the right, not below the words.
+            final wide = action != null && size.width > size.height;
+            final wordsWidth = wide
+                ? size.width * _ActionZone.left
+                : size.width;
+            final words = Padding(
               padding: MediaQuery.paddingOf(context) + EdgeInsets.all(edge),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -113,7 +176,7 @@ class _MessageViewState extends State<MessageView>
                         fit: BoxFit.scaleDown,
                         child: ConstrainedBox(
                           constraints: BoxConstraints(
-                            maxWidth: size.width - 2 * edge,
+                            maxWidth: wordsWidth - 2 * edge,
                           ),
                           child: Text(
                             text,
@@ -129,9 +192,63 @@ class _MessageViewState extends State<MessageView>
                         ),
                       ),
                     ),
+                  if (action != null && !wide) ...[
+                    SizedBox(height: edge * 0.6),
+                    // Large, for gloves.
+                    SizedBox(
+                      width: double.infinity,
+                      height: (size.shortestSide * 0.2).clamp(56, 96),
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: color,
+                          foregroundColor: color == Colors.white
+                              ? Colors.black
+                              : Colors.white,
+                        ),
+                        onPressed: action.onPressed,
+                        child: FittedBox(
+                          child: Text(
+                            action.label,
+                            textScaler: TextScaler.noScaling,
+                            style: const TextStyle(
+                              fontSize: 30,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             );
+            return action == null
+                ? words
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (wide)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: SizedBox(width: wordsWidth, child: words),
+                        )
+                      else
+                        words,
+                      Align(
+                        alignment: Alignment.bottomLeft,
+                        child: SizedBox(
+                          // Up to the zone, which has the same colour.
+                          width: wordsWidth,
+                          child: TimeBar(
+                            left: action.left,
+                            of: action.of,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                      if (wide) _ActionZone(action, color: color),
+                    ],
+                  );
           },
         ),
       ),
@@ -139,12 +256,117 @@ class _MessageViewState extends State<MessageView>
   }
 }
 
+/// The right side of a sideways message, cut off at a slant. All of it is the
+/// button, so that a glove cannot miss it.
+class _ActionZone extends StatelessWidget {
+  const _ActionZone(this.action, {required this.color});
+
+  final MessageAction action;
+  final Color color;
+
+  /// Where the slant ends, at the bottom, as a share of the width.
+  static const left = 0.69;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: action.label,
+    onTap: action.onPressed,
+    excludeSemantics: true,
+    child: ClipPath(
+      clipper: const _SlantClip(),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        // Not only when the finger comes up in the same place.
+        onTapDown: (_) => action.onPressed(),
+        child: CustomPaint(
+          painter: _SlantPainter(color),
+          child: Padding(
+            padding: MediaQuery.paddingOf(context).copyWith(left: 0),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FractionallySizedBox(
+                widthFactor: 0.2,
+                heightFactor: 0.8,
+                child: RotatedBox(
+                  quarterTurns: 3,
+                  child: FittedBox(
+                    child: Text(
+                      action.label.toUpperCase(),
+                      textScaler: TextScaler.noScaling,
+                      style: Kt.time(
+                        60,
+                        color: color == Colors.white
+                            ? Colors.black
+                            : Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// What is right of a slanted line, [shift] of the width further to the right.
+Path _slant(Size size, [double shift = 0]) => Path()
+  ..moveTo(size.width * (_ActionZone.left + 0.095 + shift), 0)
+  ..lineTo(size.width, 0)
+  ..lineTo(size.width, size.height)
+  ..lineTo(size.width * (_ActionZone.left + shift), size.height)
+  ..close();
+
+class _SlantClip extends CustomClipper<Path> {
+  const _SlantClip();
+
+  @override
+  Path getClip(Size size) => _slant(size);
+
+  @override
+  bool shouldReclip(_SlantClip old) => false;
+}
+
+/// The zone, with a racing stripe along its edge.
+class _SlantPainter extends CustomPainter {
+  const _SlantPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    canvas
+      ..drawPath(
+        Path.combine(
+          PathOperation.difference,
+          _slant(size),
+          _slant(size, 0.012),
+        ),
+        paint,
+      )
+      ..drawPath(_slant(size, 0.026), paint);
+  }
+
+  @override
+  bool shouldRepaint(_SlantPainter old) => old.color != color;
+}
+
 /// Shows what the team says over live timing, for a few seconds each.
 class DriverMessages extends StatefulWidget {
-  const DriverMessages(this.inbox, {super.key, required this.child});
+  const DriverMessages(this.inbox, {super.key, this.pit, required this.child});
 
   final TeamInbox inbox;
+
+  /// Its notice comes before anything that the team says.
+  final PitWatch? pit;
   final Widget child;
+
+  /// For what the app itself noticed.
+  static const blue = Color(0xFF1257C9);
 
   @override
   State<DriverMessages> createState() => _DriverMessagesState();
@@ -157,6 +379,7 @@ class _DriverMessagesState extends State<DriverMessages> {
   @override
   void initState() {
     super.initState();
+    widget.pit?.addListener(_look);
     final state = WidgetsBinding.instance.lifecycleState;
     _inFront = state == null || state == AppLifecycleState.resumed;
     _lifecycle = AppLifecycleListener(
@@ -170,7 +393,18 @@ class _DriverMessagesState extends State<DriverMessages> {
   /// A message counts as shown, so it waits while something else is on the
   /// screen.
   void _look() => widget.inbox.visible =
-      mounted && _inFront && (ModalRoute.of(context)?.isCurrent ?? true);
+      mounted &&
+      _inFront &&
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      widget.pit?.notice != PitNotice.entered;
+
+  @override
+  void didUpdateWidget(DriverMessages old) {
+    super.didUpdateWidget(old);
+    if (old.pit == widget.pit) return;
+    old.pit?.removeListener(_look);
+    widget.pit?.addListener(_look);
+  }
 
   @override
   void didChangeDependencies() {
@@ -183,6 +417,7 @@ class _DriverMessagesState extends State<DriverMessages> {
 
   @override
   void dispose() {
+    widget.pit?.removeListener(_look);
     widget.inbox.visible = false;
     _lifecycle.dispose();
     super.dispose();
@@ -194,10 +429,35 @@ class _DriverMessagesState extends State<DriverMessages> {
     children: [
       widget.child,
       ListenableBuilder(
-        listenable: widget.inbox,
-        builder: (context, _) => switch (widget.inbox.current) {
-          final message? => AbsorbPointer(child: MessageView(message)),
-          null => const SizedBox.shrink(),
+        listenable: Listenable.merge([widget.inbox, widget.pit]),
+        builder: (context, _) {
+          final pit = widget.pit, inbox = widget.inbox;
+          if (pit?.notice == PitNotice.entered) {
+            return MessageView(
+              key: const ValueKey('pit'),
+              const TeamMessage('Pit', 'Your pit time is running'),
+              color: DriverMessages.blue,
+              action: MessageAction(
+                'Undo',
+                pit!.undo,
+                left: pit.noticeLeft,
+                of: PitWatch.undoTime,
+              ),
+            );
+          }
+          return switch (inbox.current) {
+            final message? => MessageView(
+              key: ObjectKey(message),
+              message,
+              action: MessageAction(
+                'Dismiss',
+                inbox.dismiss,
+                left: inbox.left,
+                of: message.time,
+              ),
+            ),
+            null => const SizedBox.shrink(),
+          };
         },
       ),
     ],

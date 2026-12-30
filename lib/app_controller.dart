@@ -5,6 +5,9 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'competition/pit_plan.dart';
+import 'competition/pit_watch.dart';
+import 'competition/plan_room.dart';
 import 'competition/team_event.dart';
 import 'core/analysis.dart';
 import 'core/cut.dart';
@@ -12,6 +15,7 @@ import 'core/lap_timer.dart';
 import 'core/kart.dart';
 import 'core/live_style.dart';
 import 'core/map_style.dart';
+import 'core/pit_zone.dart';
 import 'leaderboard/board_follower.dart';
 import 'leaderboard/leaderboard.dart';
 import 'leaderboard/board_source.dart';
@@ -134,6 +138,13 @@ class AppController extends ChangeNotifier implements SyncLocal {
     }
     _liveUpright = settings['liveUpright'] == true;
     _watchable = settings['watchable'] == true;
+    _detectPits = settings['detectPits'] == true;
+    _pitZones.clear();
+    if (settings['pitZones'] case final Map zones) {
+      for (final MapEntry(:key, :value) in zones.entries) {
+        if (PitZone.parse(value) case final zone?) _pitZones['$key'] = zone;
+      }
+    }
     _premade = TeamMessage.listFrom(settings['messages']);
     final id = settings['deviceId'], name = settings['deviceName'];
     // Before 1.23 only the connected RaceBox was saved.
@@ -163,6 +174,11 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'ghostLead': _ghostLeadMs,
     'liveUpright': _liveUpright,
     'watchable': _watchable,
+    'detectPits': _detectPits,
+    'pitZones': {
+      for (final MapEntry(:key, :value) in _pitZones.entries)
+        key: value.toJson(),
+    },
     'messages': [for (final m in _premade) m.toJson()],
     'lastRaceBox': _lastRaceBoxId,
     if (device case final RaceBoxDevice d) ...{
@@ -244,6 +260,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
         if (sample.usable) {
           sender.add(LivePoint.of(sample, session.delta?.seconds));
         }
+        pit?.add(sample);
         if (lap != null) {
           session.info = session.info.withLaps(
             session.info.track,
@@ -355,6 +372,95 @@ class AppController extends ChangeNotifier implements SyncLocal {
     _watchable = on;
     notifyListeners();
     await _saveSettings();
+  }
+
+  bool _detectPits = false;
+
+  /// This phone rides in the kart and notices pit stops by itself. Counts from
+  /// the next session on.
+  bool get detectPits => _detectPits;
+
+  Future<void> setDetectPits(bool on) async {
+    _detectPits = on;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  /// Pit zones that the user drew, by place like the karts.
+  final Map<String, PitZone> _pitZones = {};
+
+  static PitZone? _knownPitZone(Track track) =>
+      venueAt(track.finish.latitude, track.finish.longitude)?.pit;
+
+  PitZone? pitZone(Track track) =>
+      _pitZones[_place(track)] ?? _knownPitZone(track);
+
+  bool ownPitZone(Track track) => _pitZones.containsKey(_place(track));
+
+  /// Null goes back to the one that comes with the app, if there is one.
+  Future<void> setPitZone(Track track, PitZone? zone) async {
+    zone == null
+        ? _pitZones.remove(_place(track))
+        : _pitZones[_place(track)] = zone;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  /// Runs the pit stops of the drive that is going on. Null when that is off or
+  /// nobody knows where the pit is.
+  PitWatch? pit;
+
+  void _watchPits(Track? track, TeamEvent? event) {
+    final zone = track == null ? null : pitZone(track), sync = this.sync;
+    if (!_detectPits || zone == null) return;
+    final race =
+        sync != null &&
+        sync.signedIn &&
+        event?.kind == EventKind.endurance &&
+        sync.events[event!.id] != null;
+    pit = PitWatch(
+      zone,
+      room: race ? PlanRoom(sync, event.id) : null,
+      onDriver: _pitDriver,
+    );
+  }
+
+  /// The laps from here on are for whoever got in. Someone without the app
+  /// cannot have them, so they stay with the user.
+  void _pitDriver(PitDriver driver) {
+    if (!canTransfer) return;
+    final friend = sync!.friends.people
+        .where((f) => f.id == driver.member)
+        .firstOrNull;
+    final to = friend == null ? null : (id: friend.id, name: friend.name);
+    final waiting = _wanted != null;
+    _wanted = (to: to);
+    if (!waiting) unawaited(_changeToWanted());
+  }
+
+  /// Who should get in once the change that goes on is done. The last one counts
+  /// when the driver changes their mind.
+  ({Person? to})? _wanted;
+
+  Future<void> _changeToWanted() async {
+    while (_changing != null) {
+      await _changing;
+      // Lets the change clear itself.
+      await Future<void>.delayed(Duration.zero);
+    }
+    final wanted = _wanted;
+    _wanted = null;
+    if (wanted != null) await changeDriver(wanted.to);
+  }
+
+  /// How long the simulated kart stands in the pit, so that the whole stop takes
+  /// a little longer than the plan asks for. Null to keep it on the track.
+  Duration? get simulatedStop {
+    final pit = this.pit;
+    if (pit == null) return null;
+    final asked = pit.race?.plan.rules.pitMs ?? 0;
+    // It is in the zone for half a minute more, to drive in and out.
+    return Duration(milliseconds: max(20000, asked - 25000));
   }
 
   List<TeamMessage> _premade = TeamMessage.standard;
@@ -542,6 +648,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
         event: event?.id,
       ),
     );
+    _watchPits(live?.info.track, event);
     if ((_watchable || event != null) && (sync?.signedIn ?? false)) {
       sender.start(_liveInfo, event: event?.id);
     }
@@ -955,6 +1062,10 @@ class AppController extends ChangeNotifier implements SyncLocal {
     if (session == null) return null;
     sender.end();
     live = null;
+    // Listeners of the screen are gone only after it closes.
+    final watch = pit;
+    pit = null;
+    watch?.dispose();
     final info = await _finish(session);
     sync?.changed();
     return info;

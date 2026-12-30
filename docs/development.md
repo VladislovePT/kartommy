@@ -88,6 +88,11 @@ Press it before publishing an app that needs something new from the server. See 
   everything else is worked out from them. The server only takes a change that is based on
   the latest revision; otherwise the phone fetches that and makes the change again on top
   (`plan_room.dart`). So a change must not do harm when it runs twice.
+- Pit stops are noticed on the phone in the kart (`lib/core/pit_zone.dart`), in the readings
+  of the RaceBox. A stop is certain a second or two late, but counts from the moment the edge of
+  the zone was crossed, on the GPS clock. `lib/competition/pit_watch.dart` puts it in the pit
+  plan and follows what the team does there. Zones that a user draws stay on that phone; the
+  others are in `lib/core/venues.dart`.
 - Messages to the driver come with the answer to that same request, so they need no
   other connection. The server repeats one until the phone says that it was on the
   screen, and for 15 seconds at most (`lib/live/team_message.dart`, `server/lib/live.dart`).

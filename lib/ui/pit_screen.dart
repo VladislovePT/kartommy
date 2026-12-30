@@ -126,9 +126,14 @@ class _PitScreenState extends State<PitScreen> {
       const SizedBox(height: 10),
       _strips(view, e.at),
       const SizedBox(height: 12),
-      if (_race)
-        PitRaceView(room, view, e.at)
-      else
+      if (_race) ...[
+        PitRaceView(room, view, e.at),
+        const SizedBox(height: 16),
+        ListenableBuilder(
+          listenable: widget.app,
+          builder: (context, _) => PitDetectTile(widget.app),
+        ),
+      ] else
         PitPlanView(
           room,
           view,

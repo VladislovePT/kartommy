@@ -118,6 +118,19 @@ class TeamInbox extends ChangeNotifier {
   /// What the driver sees now.
   TeamMessage? get current => _current;
 
+  final _shown = Stopwatch();
+
+  /// How much longer the driver sees it.
+  Duration get left => (_current?.time ?? Duration.zero) - _shown.elapsed;
+
+  /// The driver has read it.
+  void dismiss() {
+    _timer?.cancel();
+    _current = null;
+    _next();
+    if (_current == null) notifyListeners();
+  }
+
   bool _visible = false;
 
   /// Whether the driver can see live timing. Messages wait until then.
@@ -180,12 +193,11 @@ class TeamInbox extends ChangeNotifier {
     final (:id, :message, until: _) = _queue.removeAt(i);
     _unconfirmed.add(id);
     _current = message;
+    _shown
+      ..reset()
+      ..start();
     _timer?.cancel();
-    _timer = Timer(message.time, () {
-      _current = null;
-      _next();
-      if (_current == null) notifyListeners();
-    });
+    _timer = Timer(message.time, dismiss);
     notifyListeners();
   }
 
