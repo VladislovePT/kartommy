@@ -8,6 +8,7 @@ import 'package:kartommy/app_controller.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/sync_controller.dart';
+import 'package:kartommy/ui/licenses.dart';
 import 'package:kartommy/ui/track_map.dart';
 import 'package:kartommy/update/release.dart';
 import 'package:kartommy/update/updater.dart';
@@ -318,6 +319,7 @@ void main() {
   });
 
   testWidgets('the About page', (tester) async {
+    addLicenses();
     tester.view.devicePixelRatio = 2;
     tester.view.physicalSize = const Size(393, 980) * 2;
     addTearDown(tester.view.reset);
@@ -380,6 +382,28 @@ void main() {
     await settle();
     expect(find.textContaining('Powered by Esri'), findsOneWidget);
     await tester.tap(find.text('Close'));
+    await settle();
+    await tester.tap(find.text('Licenses'));
+    await settle();
+    await shot('licenses');
+    for (final (name, words) in const [
+      ('KarTommy', 'PolyForm Noncommercial'),
+      ('Barlow font', 'Barlow Project Authors'),
+    ]) {
+      final row = find.widgetWithText(ListTile, name);
+      await tester.scrollUntilVisible(
+        row,
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(row);
+      await settle();
+      expect(find.textContaining(words), findsWidgets);
+      await shot('license_${name.split(' ').first}');
+      await tester.pageBack();
+      await settle();
+    }
+    await tester.pageBack();
     await settle();
     await tester.tap(find.text('Check for updates'));
     await settle();

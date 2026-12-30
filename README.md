@@ -604,4 +604,4 @@ The sync server has [its own page](server/README.md).
 You may use, change and share KarTommy for noncommercial purposes, under the
 [PolyForm Noncommercial License 1.0.0](LICENSE.md). For commercial use, ask the owner
 first. Fonts, map pictures and other parts made by others keep
-[their own terms](NOTICE.md).
+[their own terms](NOTICE.md). The app lists the licenses under Settings > About > Licenses.
