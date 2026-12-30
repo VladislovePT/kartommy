@@ -1,3 +1,4 @@
+import 'pit_zone.dart';
 import 'track.dart';
 
 /// The companies whose timing systems the app can read. Another one also needs
@@ -45,6 +46,7 @@ class Venue {
     required this.imageryZoom,
     this.karts = const [],
     this.timing,
+    this.pit,
   });
 
   final String id, name, place, description, note;
@@ -63,6 +65,9 @@ class Venue {
   /// The track's own timing system, which has the leaderboard. Null when there
   /// is none that the app can read.
   final TrackTiming? timing;
+
+  /// The pit lane, where it is known.
+  final PitZone? pit;
 
   /// Karts for hire here.
   final List<String> karts;
@@ -168,7 +173,73 @@ final batalha = Venue(
     'euroindykartodromo',
     owner: 'Euroindy',
   ),
+  pit: _batalhaPit,
 );
+
+/// The boxes under the roofs along the start straight, as Vlad drew them. The
+/// entry line is at the end beside T11, and the exit line usually in the yard at
+/// the other end. The long side keeps a little away from the track.
+const _batalhaPit = PitZone([
+  (39.663579, -8.850087),
+  (39.663534, -8.850063),
+  (39.663510, -8.850056),
+  (39.663506, -8.850190),
+  (39.663592, -8.850271),
+  (39.663696, -8.850324),
+  (39.663757, -8.850324),
+  (39.663847, -8.850235),
+  (39.663964, -8.850105),
+  (39.664067, -8.850020),
+  (39.664129, -8.849940),
+  (39.664219, -8.849815),
+  (39.664281, -8.849770),
+  (39.664342, -8.849680),
+  (39.664439, -8.849564),
+  (39.664532, -8.849439),
+  (39.664521, -8.849385),
+  (39.664487, -8.849305),
+  (39.664471, -8.849240),
+  (39.664413, -8.849240),
+  (39.664401, -8.849359),
+  (39.664382, -8.849443),
+  (39.664346, -8.849551),
+  (39.664286, -8.849622),
+  (39.664213, -8.849712),
+  (39.664160, -8.849783),
+  (39.664121, -8.849828),
+  (39.664096, -8.849886),
+  (39.664043, -8.849962),
+  (39.663965, -8.850034),
+  (39.663864, -8.850150),
+  (39.663813, -8.850177),
+  (39.663744, -8.850190),
+  (39.663675, -8.850181),
+  (39.663616, -8.850150),
+]);
+
+/// How the simulated kart drives through it, from the track and back to it.
+const batalhaPitLane = [
+  (39.663597, -8.849859),
+  (39.663573, -8.849931),
+  (39.663559, -8.850011),
+  (39.663557, -8.850076),
+  (39.663585, -8.850145),
+  (39.663647, -8.850208),
+  (39.663723, -8.850244),
+  (39.663799, -8.850226),
+  (39.663892, -8.850145),
+  (39.663991, -8.850056),
+  (39.664078, -8.849967),
+  (39.664157, -8.849859),
+  (39.664246, -8.849743),
+  (39.664329, -8.849627),
+  (39.664404, -8.849519),
+  (39.664453, -8.849430),
+  (39.664459, -8.849341),
+  (39.664442, -8.849240),
+  (39.664401, -8.849135),
+  (39.664347, -8.849046),
+];
 
 const _batalhaOutline = [
   (39.664127, -8.849707),

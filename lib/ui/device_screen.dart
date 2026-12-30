@@ -173,7 +173,9 @@ class _DeviceScreenState extends State<DeviceScreen> {
           const Text('No RaceBox with you?', style: Kt.label),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: () => _connect(SimulatedDevice()),
+            onPressed: () => _connect(
+              SimulatedDevice(pitStop: () => widget.app.simulatedStop),
+            ),
             icon: const Icon(Icons.play_circle_outline),
             label: const Text('Try the simulated kart'),
           ),

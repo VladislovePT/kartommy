@@ -186,6 +186,8 @@ void main() {
     await tester.drag(find.byType(Slider), const Offset(60, 0));
     await settle(tester);
     expect(app.ghostLeadMs, greaterThan(300));
+    await tester.ensureVisible(find.text('Visual'));
+    await settle(tester);
     await tester.tap(find.text('Visual'));
     await settle(tester);
     expect(find.text('20%'), findsOneWidget);

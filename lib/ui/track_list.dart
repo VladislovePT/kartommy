@@ -9,6 +9,7 @@ import 'pages.dart';
 import 'profile_screen.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
+import 'pit_zone_screen.dart';
 import 'track_edit_screen.dart';
 
 /// All tracks, each opening a page with the user's sessions there.
@@ -160,6 +161,20 @@ class OwnTrackScreen extends StatelessWidget {
                   ),
                 ),
                 child: const Text('Adjust the lines'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PitZoneScreen(app, current),
+                  ),
+                ),
+                child: Text(
+                  app.pitZone(current) == null
+                      ? 'Draw the pit zone'
+                      : 'Adjust the pit zone',
+                ),
               ),
               const SizedBox(height: 20),
             ],

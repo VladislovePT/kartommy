@@ -200,6 +200,8 @@ class SyncController extends ChangeNotifier {
     _timer?.cancel();
     final run = _sync().whenComplete(() {
       _running = null;
+      // Closing the app does not wait for this.
+      if (_disposed) return;
       notifyListeners();
       if (_again) {
         _again = false;
@@ -657,8 +659,11 @@ class SyncController extends ChangeNotifier {
     };
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     _client.close(force: true);
     friends.dispose();

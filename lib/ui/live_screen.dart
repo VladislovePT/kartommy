@@ -10,6 +10,7 @@ import '../live_session.dart';
 import 'driver_picker.dart';
 import 'map_dashboard.dart';
 import 'message_view.dart';
+import 'pit_dashboard.dart';
 import 'plain_dashboard.dart';
 import 'session_screen.dart';
 
@@ -171,8 +172,13 @@ class _LiveScreenState extends State<LiveScreen> {
     },
     child: Scaffold(
       backgroundColor: Colors.black,
-      body: DriverMessages(
-        widget.app.sender.inbox,
+      body: ListenableBuilder(
+        listenable: widget.app,
+        builder: (context, dashboard) => DriverMessages(
+          widget.app.sender.inbox,
+          pit: widget.app.pit,
+          child: PitLayer(widget.app.pit, onEnd: _stop, child: dashboard!),
+        ),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,

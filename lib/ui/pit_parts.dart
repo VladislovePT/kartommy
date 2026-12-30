@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../app_controller.dart';
 import '../competition/pit_plan.dart';
 import '../competition/plan_room.dart';
 import 'theme.dart';
@@ -594,4 +595,25 @@ Future<int?> askHours(
     },
   );
   return text == null ? null : parseHours(text);
+}
+
+/// Switches on that this phone notices pit stops by itself.
+class PitDetectTile extends StatelessWidget {
+  const PitDetectTile(this.app, {super.key});
+
+  final AppController app;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    clipBehavior: Clip.antiAlias,
+    child: SwitchListTile(
+      title: const Text('Detect pit stops'),
+      subtitle: const Text(
+        'For the phone in the kart, from the next session on. The track needs '
+        'a pit zone. Batalha has one, for others draw it under Tracks.',
+      ),
+      value: app.detectPits,
+      onChanged: app.setDetectPits,
+    ),
+  );
 }

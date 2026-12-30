@@ -5,6 +5,7 @@ import 'package:universal_ble/universal_ble.dart';
 
 import '../core/racebox_protocol.dart';
 import '../core/race_simulator.dart';
+import '../core/simulated_drive.dart';
 import '../core/venues.dart';
 
 enum LinkState { disconnected, connecting, connected }
@@ -138,6 +139,11 @@ class RaceBoxDevice implements KartDevice {
 /// Laps Batalha in real time, through the same byte format as a
 /// real RaceBox.
 class SimulatedDevice implements KartDevice {
+  SimulatedDevice({this.pitStop});
+
+  /// See [SimulatedDrive.pitStop].
+  final Duration? Function()? pitStop;
+
   static const deviceId = 'simulator';
 
   @override
@@ -158,11 +164,14 @@ class SimulatedDevice implements KartDevice {
   @override
   void open() {
     if (_timer != null) return;
-    final sim = RaceSimulator(
-      batalha.outline,
-      startUs: DateTime.now().toUtc().microsecondsSinceEpoch,
-      mistakes: exampleMistakes,
-      noiseMetres: 0.03,
+    final drive = SimulatedDrive(
+      RaceSimulator(
+        batalha.outline,
+        startUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+        mistakes: exampleMistakes,
+        noiseMetres: 0.03,
+      ),
+      pitStop: pitStop,
     );
     link.value = LinkState.connected;
     _clock.start();
@@ -172,7 +181,7 @@ class SimulatedDevice implements KartDevice {
           RaceBoxProtocol.frame(
             0xFF,
             0x01,
-            encodeLiveData(sim.sampleAt(_sent * 0.04)),
+            encodeLiveData(drive.sampleAt(_sent * 0.04)),
           ),
         );
         _sent++;

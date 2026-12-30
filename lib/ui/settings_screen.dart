@@ -6,6 +6,7 @@ import 'about_screen.dart';
 import 'dashboards_screen.dart';
 import 'messages_screen.dart';
 import 'pages.dart';
+import 'pit_parts.dart' show PitDetectTile;
 import 'setting_slider.dart';
 import 'sync_screen.dart';
 import 'theme.dart';
@@ -101,6 +102,8 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 10),
+          PitDetectTile(app),
           const SizedBox(height: 10),
           _Section(
             icon: Icons.dashboard_outlined,

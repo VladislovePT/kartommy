@@ -76,6 +76,23 @@ class RaceSimulator {
       _time[_leadIn + n * _path.length] -
       _time[_leadIn + (n - 1) * _path.length];
 
+  /// How far after the start line the track is nearest to a place, in metres.
+  double metresAt(double latitude, double longitude) {
+    final p = toMetres(latitude, longitude, _lat0, _lon0);
+    var nearest = 0;
+    for (var i = 1; i < _path.length; i++) {
+      if (_path[i].distanceTo(p) < _path[nearest].distanceTo(p)) nearest = i;
+    }
+    return nearest * _step;
+  }
+
+  /// When the kart is [metres] after the start line in lap [n], in seconds.
+  double timeAt(int n, double metres) =>
+      _time[min(
+        _leadIn + (n - 1) * _path.length + (metres / _step).round(),
+        _time.length - 1,
+      )];
+
   void _buildPath(List<Point<double>> corners) {
     final lengths = [0.0];
     for (var i = 0; i < corners.length; i++) {
@@ -160,7 +177,8 @@ class RaceSimulator {
     return _path[k] + right * _offset[i];
   }
 
-  Sample sampleAt(double t) {
+  /// [timeUs] is for a kart that was held up.
+  Sample sampleAt(double t, {int? timeUs}) {
     t = t.clamp(0, duration - 0.001);
     var low = 0, high = _time.length - 1;
     while (high - low > 1) {
@@ -175,7 +193,7 @@ class RaceSimulator {
     double noise() => noiseMetres * (_random.nextDouble() * 2 - 1);
     final (lat, lon) = fromMetres(p.x + noise(), p.y + noise(), _lat0, _lon0);
     return Sample(
-      timeUs: startUs + (t * 1e6).round(),
+      timeUs: timeUs ?? startUs + (t * 1e6).round(),
       latitude: lat,
       longitude: lon,
       altitude: 80,

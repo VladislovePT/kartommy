@@ -8,6 +8,7 @@ import '../core/venues.dart';
 import 'glass.dart';
 import 'leaderboard_screen.dart';
 import 'pages.dart';
+import 'pit_zone_screen.dart';
 import 'profile_screen.dart';
 import 'theme.dart';
 import 'track_edit_screen.dart';
@@ -48,6 +49,11 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
     ),
   );
 
+  Future<void> _pitZone() => Navigator.push<void>(
+    context,
+    MaterialPageRoute(builder: (_) => PitZoneScreen(widget.app, _track)),
+  );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.app,
@@ -71,6 +77,14 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
                   value: _adjust,
                   child: const Text('Adjust the lines'),
                 ),
+                PopupMenuItem(
+                  value: _pitZone,
+                  child: Text(
+                    widget.app.pitZone(track) == null
+                        ? 'Draw the pit zone'
+                        : 'Adjust the pit zone',
+                  ),
+                ),
                 if (widget.app.isAdjusted(track))
                   PopupMenuItem(
                     value: () => widget.app.deleteTrack(track),
@@ -87,7 +101,12 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
           finish: _drawing ? track.finish : null,
           sectors: _drawing ? track.sectors : const [],
           overlays: _drawing
-              ? [TrackOutline(outline), _corners(venue)]
+              ? [
+                  TrackOutline(outline),
+                  if (widget.app.pitZone(track) case final zone?)
+                    PitZoneLayer(zone),
+                  _corners(venue),
+                ]
               : const [],
         ),
         children: [

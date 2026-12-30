@@ -399,6 +399,47 @@ race clock, and anyone can change them.
 - **Without a connection** your changes stay on the phone and go to the team later.
 - **Drivers without the app** can be in the plan too.
 
+### Let the app notice the pit stops
+
+Turn on "Detect pit stops" in the settings of the phone that rides in the kart. While the
+race clock runs, it logs each stop in the pit plan by itself. In other sessions it only
+shows you the time in the pit.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>Into the pit</b><br>
+      <img src="docs/screenshots/detect_entered.png" width="400" alt="A blue screen that says Pit, your pit time is running, with an Undo button and a bar for the time left"><br>
+      The pit time counts from the entry line. Undo it within 5 seconds if it is wrong.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>In the pit</b><br>
+      <img src="docs/screenshots/detect_pit.png" width="400" alt="The pit dashboard with 0:42 left to wait, and a strip at the top that asks whether Ana is the next driver"><br>
+      How long to wait, and who gets in. "Deny" lets you choose someone else.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>Out again</b><br>
+      <img src="docs/screenshots/detect_out.png" width="400" alt="Live timing with a green strip at the top: pit time 1:08, and Undo"><br>
+      Your dashboard comes back with the pit time. It is red when that was too short.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>The pit zone</b><br>
+      <img src="docs/screenshots/detect_zone.png" width="230" alt="The pit zone of Batalha on the satellite photo, with a dot at each corner"><br>
+      Under Tracks, in the menu of a track. Batalha has a zone, for other tracks draw one.
+    </td>
+  </tr>
+</table>
+
+- **Racing past does not count.** The kart has to be in the zone and go slower than 25 km/h.
+  A walk with the RaceBox does not end the stop: only driving out does.
+- **Late to undo?** "Not a stop" on the pit dashboard and "Undo last" in the pit plan
+  still work after the 5 seconds, and the buttons in the pit plan work as before.
+- **The next driver** gets the laps from the moment you accept. Without an answer it is the
+  one from the plan once the kart goes out. Laps of a driver without the app stay with you.
+- **Try it with the simulated kart:** it comes in after its first lap, then every third.
+
 ### One driver against the best lap
 
 <table>
@@ -438,14 +479,14 @@ screen in the kart, whichever dashboard is on.
     <td width="70%" align="center" valign="top">
       <b>Urgent</b><br>
       <img src="docs/screenshots/comp_driver_urgent.png" width="400" alt="Box, return to pit on your next lap, in white on a red screen"><br>
-      Flashes red for 5 seconds.
+      Flashes red for 5 seconds, or until the driver taps Dismiss.
     </td>
   </tr>
   <tr>
     <td align="center" valign="top">
       <b>Normal</b><br>
       <img src="docs/screenshots/comp_driver_normal.png" width="400" alt="Box, return to pit on your next lap, in black on a yellow screen"><br>
-      Yellow for 3 seconds.
+      Yellow for 3 seconds, or until the driver taps Dismiss.
     </td>
   </tr>
 </table>
