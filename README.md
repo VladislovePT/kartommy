@@ -23,6 +23,7 @@ track you won or lost time. Made for personal use.
 9. [Settings and updates](#settings-and-updates)
 10. [What comes next](#what-comes-next)
 11. [For developers](#for-developers)
+12. [License](#license)
 
 The laps, drivers and friends in the pictures are made up.
 
@@ -597,3 +598,10 @@ heart rate.
 [publish a version](docs/development.md#publish-a-version) and
 [find your way in the code](docs/development.md#how-it-is-built).
 The sync server has [its own page](server/README.md).
+
+## License
+
+You may use, change and share KarTommy for noncommercial purposes, under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md). For commercial use, ask the owner
+first. Fonts, map pictures and other parts made by others keep
+[their own terms](NOTICE.md).
