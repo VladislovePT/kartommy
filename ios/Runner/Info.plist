@@ -47,6 +47,8 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>KarTommy shows the pictures that you choose for drivers and your team.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>KarTommy uses Bluetooth to read your RaceBox.</string>
 	<key>UIBackgroundModes</key>

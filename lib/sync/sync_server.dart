@@ -221,6 +221,23 @@ class SyncServer {
   Future<Stream<List<int>>> eventLap(String event, String person) =>
       _open('GET', '/api/events/$event/laps/$person', item: 'event');
 
+  /// The pit plan. The server waits for one after revision [after] for up to
+  /// [wait].
+  Future<Map<String, dynamic>> pitPlan(
+    String event, {
+    int after = -1,
+    Duration wait = Duration.zero,
+  }) async => _json(
+    await _open(
+      'GET',
+      '/api/events/$event/plan?after=$after&wait=${wait.inSeconds}',
+      item: 'plan',
+    ),
+  );
+
+  Future<Stream<List<int>>> eventPhoto(String event, String photo) =>
+      _open('GET', '/api/events/$event/photos/$photo', item: 'photo');
+
   /// Cloudflare answers with a page of its own, the server says why.
   static String _refusal(String text) {
     try {

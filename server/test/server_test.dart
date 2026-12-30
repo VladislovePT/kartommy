@@ -512,6 +512,66 @@ void main() {
     String idOf(dynamic event, String name) =>
         (event['members'] as List).firstWhere((m) => m['name'] == name)['id'];
 
+    test('a pit plan is shared, nobody overwrites another change', () async {
+      expect((await make())['pit'], containsPair('rev', 0));
+      await join(ana);
+      const path = '/api/events/e1/plan';
+      Future<(int, dynamic)> put(int after, String name, {String? as}) => call(
+        'PUT',
+        path,
+        as: as ?? 'vlad@example.com',
+        body: {
+          'after': after,
+          'change': name,
+          'plan': {'team': name},
+        },
+      );
+      final waiting = call('GET', '$path?after=0&wait=20', as: ana);
+      final (status, first) = await put(0, 'a');
+      expect(status, 200);
+      expect((await waiting).$2, first);
+      expect(first['plan'], {'team': 'a'});
+      // Ana did not see that one yet.
+      expect((await put(0, 'b', as: ana)).$1, 409);
+      final (_, second) = await put(first['rev'], 'b', as: ana);
+      expect(second['rev'], greaterThan(first['rev']));
+      expect(second['change'], 'b');
+
+      expect((await call('GET', path, as: eve)).$1, 404);
+      expect((await call('PUT', path, as: eve, body: {'a': 1})).$1, 404);
+      expect((await call('PUT', path, body: {'after': 0})).$1, 400);
+      final huge = {
+        'after': second['rev'],
+        'plan': {'team': 'x' * 200000},
+      };
+      expect((await call('PUT', path, body: huge)).$1, 400);
+      expect((await call('GET', path)).$2, second);
+    });
+
+    test('pictures of the pit plan', () async {
+      await make();
+      await join(ana);
+      const path = '/api/events/e1/photos/team';
+      expect((await call('GET', path)).$1, 404);
+      final (status, pit) = await call(
+        'PUT',
+        path,
+        as: ana,
+        body: {
+          'data': base64Encode([1, 2, 3]),
+        },
+      );
+      expect(status, 200);
+      expect(pit['photos'], contains('team'));
+      final file = File('${dir.path}/events/e1/team.jpg');
+      expect(file.readAsBytesSync(), [1, 2, 3]);
+      expect((await call('GET', path, as: eve)).$1, 404);
+      final large = {'data': base64Encode(List.filled(500000, 1))};
+      expect((await call('PUT', path, body: large)).$1, 413);
+      expect((await call('DELETE', path)).$2['photos'], isEmpty);
+      expect(file.existsSync(), isFalse);
+    });
+
     test('only the team knows about one', () async {
       final e = await make();
       expect(code, matches(RegExp(r'^[A-Z2-9]{6}$')));

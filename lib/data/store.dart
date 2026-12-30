@@ -161,6 +161,7 @@ class SessionInfo {
 ///   transfers.json             sessions handed from one driver to another
 ///   events.json                events of the user's teams
 ///   events/EVENT/PERSON.rbx    the best laps of teammates
+///   events/EVENT/PHOTO-REV.jpg pictures of the pit plan
 ///   friends/PERSON/ID.rbx      recordings downloaded from them
 ///   sessions/ID/session.json   summary and track
 ///   sessions/ID/data.rbx       the messages from the RaceBox, unchanged
@@ -267,6 +268,17 @@ class Store {
   /// The lap of a teammate, or null when it is not on this phone.
   Future<LapTrace?> loadEventLap(String event, String person, Track track) =>
       _bestLap(_eventLap(event, person).path, track);
+
+  /// A picture of a driver or a team, in that revision.
+  File eventPhoto(String event, String photo, int rev) =>
+      File('${_eventLaps(event).path}/$photo-$rev.jpg');
+
+  Future<void> saveEventPhoto(
+    String event,
+    String photo,
+    int rev,
+    Stream<List<int>> bytes,
+  ) => _receive(eventPhoto(event, photo, rev), bytes);
 
   File friendFile(String person, String session) =>
       File('${root.path}/friends/$person/$session.rbx');

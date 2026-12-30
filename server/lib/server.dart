@@ -59,6 +59,13 @@ class _Refusal implements Exception {
 ///   PUT    /api/events/ID/members/PERSON/board  who that is on the track's own
 ///                                   leaderboard: {name, row}, or name null
 ///   DELETE /api/events/ID/members/PERSON  leaves, or takes someone out
+///   GET    /api/events/ID/plan      the pit plan: {rev, change, plan, photos}. With
+///                                   ?after=REV&wait=SECONDS it waits for news
+///   PUT    /api/events/ID/plan      {after, change, plan}. Refused when it is not
+///                                   based on the latest revision
+///   GET    /api/events/ID/photos/ID a picture of a driver or the team
+///   PUT    /api/events/ID/photos/ID {data}
+///   DELETE /api/events/ID/photos/ID
 ///   PUT    /api/events/ID/results/ID      a drive: {driver, laps, bestUs, at}
 ///
 /// Everything belongs to the person who is logged in, except what others share
@@ -304,6 +311,7 @@ class KartommyServer {
             'at': value['at'],
           },
       ],
+      'pit': e.planJson,
     };
   }
 
@@ -441,6 +449,66 @@ class KartommyServer {
           e.results[session] = result;
           return true;
         });
+      case ('GET', ['plan']):
+        final ask = request.uri.queryParameters;
+        final wait = (int.tryParse(ask['wait'] ?? '') ?? 0).clamp(0, 60);
+        await events.planNews(
+          id,
+          int.tryParse(ask['after'] ?? '') ?? -1,
+          Duration(seconds: wait),
+        );
+        // It may have been deleted, or the person taken out, meanwhile.
+        if (!events.isMember(id, email)) {
+          throw const _Refusal(404, 'No such event');
+        }
+        _json(request.response, events[id]!.planJson);
+        return true;
+      case ('PUT', ['plan']):
+        final json = await _object(request);
+        final plan = json['plan'], change = json['change'];
+        if (plan is! Map ||
+            change is! String? ||
+            (change?.length ?? 0) > 40 ||
+            jsonEncode(plan).length > Events.maxPlan) {
+          throw const _Refusal(400, 'Not a plan');
+        }
+        final after = json['after'];
+        if (!await events.setPlan(id, after is int ? after : 0, change, plan)) {
+          throw const _Refusal(409, 'Changed by someone else');
+        }
+        _json(request.response, event.planJson);
+        return true;
+      case (final method, ['photos', final photo]) when Archive.validId(photo):
+        switch (method) {
+          case 'GET':
+            final file = events.photoFile(id, photo);
+            if (!event.photos.containsKey(photo) || !await file.exists()) {
+              throw const _Refusal(404, 'No such picture');
+            }
+            await _send(file, request.response);
+            return true;
+          case 'DELETE':
+            await events.setPhoto(id, photo, null);
+          case 'PUT':
+            final List<int> bytes;
+            try {
+              bytes = base64Decode((await _object(request))['data'] as String);
+            } on _Refusal {
+              rethrow;
+            } catch (_) {
+              throw const _Refusal(400, 'No picture');
+            }
+            if (bytes.isEmpty || bytes.length > Events.maxPhotoBytes) {
+              throw const _Refusal(413, 'Too large');
+            }
+            if (!await events.setPhoto(id, photo, bytes)) {
+              throw const _Refusal(409, 'Too many pictures');
+            }
+          default:
+            throw const _Refusal(405, 'Not possible here');
+        }
+        _json(request.response, event.planJson);
+        return true;
       default:
         throw const _Refusal(404, 'No such address');
     }
