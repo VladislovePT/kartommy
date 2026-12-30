@@ -10,6 +10,7 @@ import '../core/track.dart';
 import '../data/store.dart';
 import '../sync/friends.dart';
 import 'all_laps_screen.dart';
+import 'backup_screen.dart';
 import 'home_screen.dart';
 import 'glass.dart';
 import 'kart_picker.dart';
@@ -275,6 +276,10 @@ class _SessionScreenState extends State<SessionScreen> {
                   value: _chooseTrack,
                   child: const Text('Use another track'),
                 ),
+              PopupMenuItem(
+                value: () => exportSession(context, widget.app, _session),
+                child: const Text('Export to a file'),
+              ),
               PopupMenuItem(
                 value: _delete,
                 child: const Text('Delete session'),
