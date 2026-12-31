@@ -184,9 +184,7 @@ class _WatchScreenState extends State<WatchScreen>
     builder: (context, _) {
       final track = _watcher.info.track;
       final finish = track?.finish;
-      final venue = finish == null
-          ? null
-          : venueAt(finish.latitude, finish.longitude);
+      final venue = track == null ? null : venueOf(track);
       final outline = [
         for (final (lat, lon) in venue?.outline ?? const <(double, double)>[])
           LatLng(lat, lon),

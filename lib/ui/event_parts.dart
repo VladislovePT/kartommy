@@ -104,10 +104,7 @@ class SectionTitle extends StatelessWidget {
 
 /// Whether two tracks have the same shape on the map.
 bool samePlace(Track a, Track b) =>
-    a.id == b.id ||
-    venueAt(a.finish.latitude, a.finish.longitude) != null &&
-        venueAt(a.finish.latitude, a.finish.longitude) ==
-            venueAt(b.finish.latitude, b.finish.longitude);
+    a.id == b.id || venueOf(a) != null && venueOf(a) == venueOf(b);
 
 /// Above the button at the bottom of the pages about events.
 void say(ScaffoldMessengerState messenger, String text) => messenger

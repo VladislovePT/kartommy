@@ -4,14 +4,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../core/track.dart';
+import '../core/track_draft.dart';
 import '../core/venues.dart';
 import 'glass.dart';
 import 'leaderboard_screen.dart';
 import 'pages.dart';
-import 'pit_zone_screen.dart';
 import 'profile_screen.dart';
 import 'theme.dart';
-import 'track_edit_screen.dart';
+import 'track_builder_screen.dart';
 import 'track_map.dart';
 
 /// Shows a track on the satellite photo with its details. Pops with true when
@@ -33,12 +33,9 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
   bool _drawing = true;
 
   Track get _track {
-    final id = widget.venue.layouts[_layout].id;
-    return widget.app.tracks.firstWhere(
-      (t) => t.id == id,
-      // While the page of a track that was just removed closes.
-      orElse: () => widget.venue.layouts[_layout],
-    );
+    final layouts = widget.app.layoutsOf(_venue);
+    // The other direction may be gone after a change.
+    return layouts[_layout.clamp(0, layouts.length - 1)];
   }
 
   Future<void> _use() async {
@@ -46,51 +43,88 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
     if (mounted) Navigator.pop(context, true);
   }
 
-  Future<void> _adjust() => Navigator.push<void>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => TrackEditScreen(widget.app, track: _track),
+  /// As it is now, also after the user changed it on this page.
+  Venue get _venue =>
+      venues.where((v) => v.id == widget.venue.id).firstOrNull ?? widget.venue;
+
+  /// The supported version, if there is one.
+  Venue? get _official =>
+      officialVenues.where((v) => v.id == widget.venue.id).firstOrNull;
+
+  Future<void> _build(Widget page) =>
+      Navigator.push<void>(context, MaterialPageRoute(builder: (_) => page));
+
+  Future<void> _edit() =>
+      _build(TrackBuilderScreen.ofVenue(widget.app, _venue));
+
+  Future<void> _another() => _build(
+    TrackBuilderScreen(
+      widget.app,
+      TrackDraft.besides(_venue, TrackBuilderScreen.newId()),
+      isNew: true,
     ),
   );
 
-  Future<void> _remove() async {
-    final venue = widget.venue;
-    final moved = venue.layouts.any(widget.app.isAdjusted);
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Remove ${venue.name}?'),
-        content: Text(
-          'Sessions you recorded there keep their laps. You can download the '
-          'track again.${moved ? ' The lines you moved are deleted.' : ''}',
+  Future<bool> _ask(String title, String text, String yes) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: Text(text),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Keep'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(yes),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Keep'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
-    );
-    if (!(yes ?? false) || !mounted) return;
-    Navigator.pop(context);
-    await widget.app.removeDownload(venue);
+      ) ??
+      false;
+
+  Future<void> _reset() async {
+    if (await _ask(
+      'Back to the official version?',
+      'Your changes to this track are deleted. Sessions keep their laps.',
+      'Reset',
+    )) {
+      await widget.app.resetVenue(_venue);
+    }
   }
 
-  Future<void> _pitZone() => Navigator.push<void>(
-    context,
-    MaterialPageRoute(builder: (_) => PitZoneScreen(widget.app, _track)),
-  );
+  Future<void> _delete() async {
+    final yes = await _ask(
+      'Delete ${_venue.name}?',
+      'Sessions you recorded there keep their laps.',
+      'Delete',
+    );
+    if (!yes || !mounted) return;
+    Navigator.pop(context);
+    await widget.app.resetVenue(_venue);
+  }
+
+  Future<void> _remove() async {
+    final edited = widget.app.isEdited(_venue);
+    final yes = await _ask(
+      'Remove ${_venue.name}?',
+      'Sessions you recorded there keep their laps. You can download the '
+          'track again.${edited ? ' Your changes to it are deleted.' : ''}',
+      'Remove',
+    );
+    if (!yes || !mounted) return;
+    Navigator.pop(context);
+    await widget.app.removeDownload(_venue);
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.app,
     builder: (context, _) {
-      final venue = widget.venue, track = _track;
+      final venue = _venue, track = _track, official = _official;
+      final edited = official != null && widget.app.isEdited(venue);
       final outline = [
         for (final (lat, lon) in venue.outline) LatLng(lat, lon),
       ];
@@ -106,22 +140,20 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
                   child: Text(_drawing ? 'Hide the layout' : 'Show the layout'),
                 ),
                 PopupMenuItem(
-                  value: _adjust,
-                  child: const Text('Adjust the lines'),
+                  value: _edit,
+                  child: const Text('Edit the track'),
                 ),
                 PopupMenuItem(
-                  value: _pitZone,
-                  child: Text(
-                    widget.app.pitZone(track) == null
-                        ? 'Draw the pit zone'
-                        : 'Adjust the pit zone',
-                  ),
+                  value: _another,
+                  child: const Text('Add another layout'),
                 ),
-                if (widget.app.isAdjusted(track))
+                if (edited)
                   PopupMenuItem(
-                    value: () => widget.app.deleteTrack(track),
-                    child: const Text('Reset the lines'),
+                    value: _reset,
+                    child: const Text('Back to the official version'),
                   ),
+                if (official == null)
+                  PopupMenuItem(value: _delete, child: const Text('Delete')),
                 if (widget.app.supported.canRemove(venue))
                   PopupMenuItem(
                     value: _remove,
@@ -153,19 +185,21 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
                 venue.clockwise
                     ? const {0: 'Clockwise', 1: 'Anticlockwise'}
                     : const {0: 'Anticlockwise', 1: 'Clockwise'},
-                _layout,
+                _layout.clamp(0, 1),
                 (i) => setState(() => _layout = i),
               ),
             ),
             const SizedBox(height: 12),
           ],
           FilledButton(onPressed: _use, child: const Text('Use this track')),
-          if (widget.app.isAdjusted(track)) ...[
+          if (edited) ...[
             const SizedBox(height: 8),
-            const Text(
-              'You moved the lines here, so updates of this track do not change '
-              'them. "Reset the lines" in the menu brings the official ones '
-              'back.',
+            Text(
+              official.version > venue.version
+                  ? 'There is a newer official version of this track. You see '
+                        'your own; the menu brings the official one back.'
+                  : 'You changed this track. The menu brings the official '
+                        'version back.',
               style: Kt.label,
             ),
           ],
@@ -189,11 +223,13 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
             where: (s) => venue.layouts.any((t) => t.id == s.track?.id),
           ),
           const SizedBox(height: 12),
-          Text(
-            venue.description,
-            style: const TextStyle(fontSize: 16, height: 1.45),
-          ),
-          const SizedBox(height: 16),
+          if (venue.description.isNotEmpty) ...[
+            Text(
+              venue.description,
+              style: const TextStyle(fontSize: 16, height: 1.45),
+            ),
+            const SizedBox(height: 16),
+          ],
           for (final (label, value) in venue.facts)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -205,8 +241,10 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
                 ],
               ),
             ),
-          const SizedBox(height: 12),
-          Text(venue.note, style: Kt.label),
+          if (venue.note.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(venue.note, style: Kt.label),
+          ],
         ],
       );
     },

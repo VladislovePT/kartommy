@@ -7,7 +7,7 @@ import 'pages.dart';
 import 'supported_tracks_screen.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
-import 'track_edit_screen.dart';
+import 'track_builder_screen.dart';
 
 class TracksScreen extends StatelessWidget {
   const TracksScreen(this.app, {super.key});
@@ -17,7 +17,11 @@ class TracksScreen extends StatelessWidget {
   Future<void> _edit(BuildContext context, [Track? track]) =>
       Navigator.push<void>(
         context,
-        MaterialPageRoute(builder: (_) => TrackEditScreen(app, track: track)),
+        MaterialPageRoute(
+          builder: (_) => track == null
+              ? TrackBuilderScreen.fresh(app)
+              : TrackBuilderScreen.ofTrack(app, track),
+        ),
       );
 
   Future<void> _delete(BuildContext context, Track track) async {
@@ -49,6 +53,18 @@ class TracksScreen extends StatelessWidget {
     );
     if ((chosen ?? false) && context.mounted) Navigator.pop(context);
   }
+
+  /// Also when the user changed it.
+  static bool _supported(Venue venue) =>
+      officialVenues.any((v) => v.id == venue.id);
+
+  Widget _venue(BuildContext context, Venue v) => _tile(
+    selected: v.layouts.any((t) => t.id == app.selectedTrack?.id),
+    title: v.name,
+    subtitle: v.place.isEmpty ? 'Your own track' : v.place,
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () => _open(context, TrackDetailScreen(app, v)),
+  );
 
   Widget _tile({
     required bool selected,
@@ -92,13 +108,7 @@ class TracksScreen extends StatelessWidget {
         children: [
           const _Heading('Supported tracks'),
           for (final v in venues)
-            _tile(
-              selected: v.layouts.any((t) => t.id == app.selectedTrack?.id),
-              title: v.name,
-              subtitle: v.place,
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _open(context, TrackDetailScreen(app, v)),
-            ),
+            if (_supported(v)) _venue(context, v),
           OutlinedButton.icon(
             onPressed: () => _open(context, SupportedTracksScreen(app)),
             icon: const Icon(Icons.search),
@@ -106,7 +116,7 @@ class TracksScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           const _Heading('Your own tracks'),
-          if (app.ownTracks.isEmpty)
+          if (app.ownTracks.isEmpty && venues.every(_supported))
             const Padding(
               padding: EdgeInsets.only(bottom: 16),
               child: Text(
@@ -115,6 +125,8 @@ class TracksScreen extends StatelessWidget {
                 style: Kt.label,
               ),
             ),
+          for (final v in venues)
+            if (!_supported(v)) _venue(context, v),
           for (final t in app.ownTracks)
             _tile(
               selected: app.selectedTrack?.id == t.id,

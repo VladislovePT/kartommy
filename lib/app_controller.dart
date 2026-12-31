@@ -60,7 +60,18 @@ class AppController extends ChangeNotifier implements SyncLocal {
   /// Lets others watch a drive while it goes on.
   late final sender = LiveSender((client) => sync?.serverVia(client));
 
+  /// Tracks of the user with only their lines, and lines that they moved on a
+  /// supported track.
   List<Track> _tracks = [];
+
+  /// Tracks that the user built in full, and their own versions of supported
+  /// tracks.
+  List<Venue> _own = [];
+
+  List<SavedTrack> get _savedTracks => [
+    for (final t in _tracks) SavedTrack(t),
+    for (final v in _own) SavedTrack.of(v),
+  ];
   List<SessionInfo> sessions = [];
   KartDevice? device;
   LiveSession? live;
@@ -85,6 +96,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     ...ownTracks,
   ];
 
+  /// The user's own ones with only their lines.
   List<Track> get ownTracks => [
     for (final t in _tracks)
       if (!isBuiltIn(t)) t,
@@ -92,9 +104,14 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   Track? _saved(String id) => _tracks.where((t) => t.id == id).firstOrNull;
 
-  /// A layout of a supported track.
+  /// A layout of a track that is known in full.
   static bool isBuiltIn(Track track) =>
       venues.any((v) => v.layouts.any((t) => t.id == track.id));
+
+  /// The layouts of [venue] with any lines that the user moved.
+  List<Track> layoutsOf(Venue venue) => [
+    for (final t in venue.layouts) _saved(t.id) ?? t,
+  ];
 
   /// A supported track whose lines the user moved.
   bool isAdjusted(Track track) => isBuiltIn(track) && _saved(track.id) != null;
@@ -107,7 +124,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   Future<void> load() async {
     await supported.load();
-    _tracks = await store.loadTracks();
+    _splitTracks(await store.loadTracks());
     sessions = await store.loadSessions();
     final settings = await store.loadSettings();
     _selected = tracks.where((t) => t.id == settings['track']).firstOrNull;
@@ -298,8 +315,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   /// Both directions of a track have the same karts, and so does a track that
   /// somebody drew there.
-  static String _place(Track track) =>
-      venueAt(track.finish.latitude, track.finish.longitude)?.id ?? track.id;
+  static String _place(Track track) => venueOf(track)?.id ?? track.id;
 
   /// The kart for the next session. Without a track there is no choice to
   /// remember; it can be set afterwards.
@@ -346,7 +362,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
   /// Where [track] is, if that place has a leaderboard.
   static Venue? boardVenue(Track? track) {
     if (track == null) return null;
-    final venue = venueAt(track.finish.latitude, track.finish.longitude);
+    final venue = venueOf(track);
     return venue?.timing == null ? null : venue;
   }
 
@@ -400,8 +416,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
   /// Pit zones that the user drew, by place like the karts.
   final Map<String, PitZone> _pitZones = {};
 
-  static PitZone? _knownPitZone(Track track) =>
-      venueAt(track.finish.latitude, track.finish.longitude)?.pit;
+  static PitZone? _knownPitZone(Track track) => venueOf(track)?.pit;
 
   PitZone? pitZone(Track track) =>
       _pitZones[_place(track)] ?? _knownPitZone(track);
@@ -550,10 +565,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     }
 
     if (track != null) {
-      venueAt(
-        track.finish.latitude,
-        track.finish.longitude,
-      )?.karts.forEach(add);
+      venueOf(track)?.karts.forEach(add);
     }
     for (final s in [
       ...sessions,
@@ -617,17 +629,89 @@ class AppController extends ChangeNotifier implements SyncLocal {
     sync?.changed();
   }
 
+  void _splitTracks(List<SavedTrack> saved) {
+    _tracks = [
+      for (final s in saved)
+        if (s.venue == null) s.track,
+    ];
+    _own = [for (final s in saved) ?s.venue];
+    useOwnVenues(_own);
+  }
+
+  /// Replaces the user's version of [venue], or adds it.
+  void _putOwn(Venue venue) {
+    final i = _own.indexWhere((v) => v.id == venue.id);
+    i < 0 ? _own.add(venue) : _own[i] = venue;
+    _tracks.removeWhere(
+      (t) => t.id == venue.id || venue.layouts.any((l) => l.id == t.id),
+    );
+    useOwnVenues(_own);
+  }
+
+  /// Saves a whole track: a new one, or the user's version of a supported one.
+  Future<void> saveVenue(Venue venue) async {
+    for (final t in venue.layouts) {
+      // Moved lines of the other direction were saved apart.
+      if (t.id != venue.id && _saved(t.id) != null) {
+        sync?.markDeleted('track/${t.id}');
+      }
+    }
+    _putOwn(venue);
+    _pitZones.remove(venue.id);
+    final same = venue.layouts.where((t) => t.id == _selected?.id).firstOrNull;
+    await store.saveTracks(_savedTracks);
+    sync?.changed();
+    await selectTrack(same ?? venue.layouts.first);
+  }
+
+  /// Whether the user changed a supported track in any way.
+  bool isEdited(Venue venue) =>
+      isOwnVenue(venue) ||
+      venue.layouts.any(isAdjusted) ||
+      _pitZones.containsKey(venue.id);
+
+  /// Brings the official version of a supported track back, or deletes a track
+  /// that the user built.
+  Future<void> resetVenue(Venue venue) async {
+    for (final id in {venue.id, for (final t in venue.layouts) t.id}) {
+      if (_saved(id) != null || _own.any((v) => v.id == id)) {
+        sync?.markDeleted('track/$id');
+      }
+      _forget(id);
+    }
+    _pitZones.remove(venue.id);
+    _tracksChanged();
+    await store.saveTracks(_savedTracks);
+    await _saveSettings();
+    sync?.changed();
+  }
+
+  void _forget(String id) {
+    _tracks.removeWhere((t) => t.id == id);
+    _own.removeWhere((v) => v.id == id);
+    useOwnVenues(_own);
+  }
+
   Future<void> saveTrack(Track track) async {
+    if (_own.where((v) => v.layouts.any((t) => t.id == track.id)).firstOrNull
+        case final venue?) {
+      await saveVenue(
+        venue.withLayouts([
+          for (final t in venue.layouts) t.id == track.id ? track : t,
+        ]),
+      );
+      return selectTrack(track);
+    }
     final i = _tracks.indexWhere((t) => t.id == track.id);
     i < 0 ? _tracks.add(track) : _tracks[i] = track;
-    await store.saveTracks(_tracks);
+    await store.saveTracks(_savedTracks);
     sync?.changed();
     await selectTrack(track);
   }
 
   Future<void> deleteTrack(Track track) async {
     sync?.markDeleted('track/${track.id}');
-    await _removeTrack(track);
+    await _removeTrack(track.id);
     sync?.changed();
   }
 
@@ -642,9 +726,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   /// Takes a downloaded track off the list, with any lines the user moved.
   Future<void> removeDownload(Venue venue) async {
-    for (final t in venue.layouts) {
-      if (isAdjusted(t)) await deleteTrack(t);
-    }
+    await resetVenue(venue);
     await supported.remove(venue);
     await _saveSettings();
   }
@@ -653,14 +735,11 @@ class AppController extends ChangeNotifier implements SyncLocal {
   @override
   Set<String> get drivenTracks => {for (final s in sessions) ?s.track?.id};
 
-  Future<void> _removeTrack(Track track) async {
-    _tracks.removeWhere((t) => t.id == track.id);
-    if (_selected?.id == track.id) {
-      // A built-in track goes back to its own lines instead of away.
-      _selected = tracks.where((t) => t.id == track.id).firstOrNull;
-    }
-    notifyListeners();
-    await store.saveTracks(_tracks);
+  Future<void> _removeTrack(String id) async {
+    _forget(id);
+    // A supported track goes back to its own lines instead of away.
+    _tracksChanged();
+    await store.saveTracks(_savedTracks);
     await _saveSettings();
   }
 
@@ -1175,7 +1254,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       store: store,
       sessions: only == null ? sessions : [only],
       complete: only == null,
-      tracks: only == null ? _tracks : const [],
+      tracks: only == null ? _savedTracks : const [],
       pitZones: {
         for (final MapEntry(:key, :value) in _pitZones.entries)
           if (only == null || key == place) key: value,
@@ -1221,13 +1300,14 @@ class AppController extends ChangeNotifier implements SyncLocal {
     if (backup.complete) {
       final tracks = [
         for (final t in backup.tracks)
-          if (_saved(t.id) == null) t,
+          if (!_savedTracks.any((s) => s.id == t.id)) t,
       ];
       if (tracks.isNotEmpty) {
-        _tracks.addAll(tracks);
-        await store.saveTracks(_tracks);
-        final id = _selected?.id;
-        _selected = this.tracks.where((t) => t.id == id).firstOrNull;
+        for (final SavedTrack(:track, :venue) in tracks) {
+          venue == null ? _tracks.add(track) : _putOwn(venue);
+        }
+        await store.saveTracks(_savedTracks);
+        _tracksChanged();
       }
       for (final MapEntry(:key, :value) in backup.pitZones.entries) {
         _pitZones.putIfAbsent(key, () => value);
@@ -1388,7 +1468,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   @override
   Iterable<String> get syncKeys => [
-    for (final t in _tracks) 'track/${t.id}',
+    for (final t in _savedTracks) 'track/${t.id}',
     for (final s in sessions)
       if (_synced(s)) 'session/${s.id}',
   ];
@@ -1397,7 +1477,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
   String? syncItem(String key) {
     final (kind, id) = _split(key);
     final item = kind == 'track'
-        ? _saved(id)?.toJson()
+        ? _savedTracks.where((t) => t.id == id).firstOrNull?.toJson()
         : _syncedSession(id)?.toJson();
     return item == null ? null : jsonEncode(item);
   }
@@ -1417,12 +1497,15 @@ class AppController extends ChangeNotifier implements SyncLocal {
       throw FormatException('Not the item that was asked for', key);
     }
     if (kind == 'track') {
-      final track = Track.fromJson(value);
-      final i = _tracks.indexWhere((t) => t.id == id);
-      i < 0 ? _tracks.add(track) : _tracks[i] = track;
-      if (_selected?.id == id) _selected = track;
-      notifyListeners();
-      await store.saveTracks(_tracks);
+      final SavedTrack(:track, :venue) = SavedTrack.fromJson(value);
+      if (venue != null) {
+        _putOwn(venue);
+      } else {
+        _forget(id);
+        _tracks.add(track);
+      }
+      _tracksChanged();
+      await store.saveTracks(_savedTracks);
     } else {
       final info = SessionInfo.fromJson(value);
       await store.saveSession(info);
@@ -1439,7 +1522,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
   Future<void> applyDeletion(String key) async {
     final (kind, id) = _split(key);
     if (kind == 'track') {
-      if (_saved(id) case final track?) await _removeTrack(track);
+      if (_savedTracks.any((t) => t.id == id)) await _removeTrack(id);
     } else if (_syncedSession(id) case final session?) {
       if (!session.simulated || session.from != null) {
         return _removeSession(session);

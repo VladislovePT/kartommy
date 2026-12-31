@@ -113,6 +113,24 @@ class Venue {
     return area < 0;
   }
 
+  /// The same place with other lines.
+  Venue withLayouts(List<Track> layouts) => Venue(
+    id: id,
+    version: version,
+    name: name,
+    place: place,
+    description: description,
+    facts: facts,
+    note: note,
+    outline: outline,
+    corners: corners,
+    layouts: layouts,
+    imageryZoom: imageryZoom,
+    karts: karts,
+    timing: timing,
+    pit: pit,
+  );
+
   /// The form that this app reads. Raise it when an older app would show a
   /// track wrongly: it then asks for an update instead.
   static const format = 1;
@@ -189,16 +207,23 @@ class Venue {
 /// Tracks that come with the app, so that it works without a server.
 final List<Venue> includedVenues = [batalha, leiria, alcanede, fatima];
 
-List<Venue> _venues = includedVenues;
+List<Venue> _official = includedVenues, _own = const [], _venues = _official;
 
 /// The supported tracks on this phone: those that come with the app, or the
 /// newer version of them that was downloaded, and then the other downloads.
+List<Venue> get officialVenues => _official;
+
+/// Everything on this phone that is known in full: the supported tracks, or the
+/// user's own version of them, and then the tracks that the user built.
 List<Venue> get venues => _venues;
+
+/// Built or changed by the user.
+bool isOwnVenue(Venue venue) => _own.any((v) => v.id == venue.id);
 
 /// Says which tracks were downloaded.
 void useDownloadedVenues(Iterable<Venue> downloaded) {
   final byId = {for (final v in downloaded) v.id: v};
-  _venues = [
+  _official = [
     for (final own in includedVenues)
       switch (byId.remove(own.id)) {
         final newer? when newer.version > own.version => newer,
@@ -206,15 +231,72 @@ void useDownloadedVenues(Iterable<Venue> downloaded) {
       },
     ...byId.values,
   ];
+  _merge();
 }
 
-/// The venue a track is at, also when somebody drew that track themselves.
-Venue? venueAt(double latitude, double longitude) {
-  for (final v in venues) {
-    final (lat, lon) = v.outline.first;
-    if (toMetres(latitude, longitude, lat, lon).magnitude < 600) return v;
+/// Says which tracks the user built or changed.
+void useOwnVenues(Iterable<Venue> own) {
+  _own = [...own];
+  _merge();
+}
+
+void _merge() {
+  final byId = {for (final v in _own) v.id: v};
+  _venues = [for (final v in _official) byId.remove(v.id) ?? v, ...byId.values];
+}
+
+/// The venues at a place. There are several when it has several layouts.
+List<Venue> venuesAt(double latitude, double longitude) => [
+  for (final v in venues)
+    if (toMetres(
+          latitude,
+          longitude,
+          v.outline.first.$1,
+          v.outline.first.$2,
+        ).magnitude <
+        600)
+      v,
+];
+
+/// The venue a place is at. Use [venueOf] where the track is known.
+Venue? venueAt(double latitude, double longitude) =>
+    venuesAt(latitude, longitude).firstOrNull;
+
+/// The venue of a track, also when somebody drew that track themselves.
+Venue? venueOf(Track track) =>
+    venues.where((v) => v.layouts.any((t) => t.id == track.id)).firstOrNull ??
+    venueAt(track.finish.latitude, track.finish.longitude);
+
+/// A track that the user made, as it is saved and synced: its lines, which every
+/// version of the app reads, and the rest when there is more.
+class SavedTrack {
+  const SavedTrack(this.track, [this.venue]);
+
+  SavedTrack.of(Venue venue) : this(venue.layouts.first, venue);
+
+  final Track track;
+  final Venue? venue;
+
+  String get id => venue?.id ?? track.id;
+
+  Map<String, dynamic> toJson() => {
+    ...track.toJson(),
+    'id': id,
+    'venue': ?venue?.toJson(),
+  };
+
+  factory SavedTrack.fromJson(Map<String, dynamic> j) {
+    final track = Track.fromJson(j);
+    try {
+      if (j['venue'] case final Map<String, dynamic> venue) {
+        final whole = Venue.fromJson(venue);
+        if (whole.id == track.id) return SavedTrack.of(whole);
+      }
+    } on FormatException catch (_) {
+      // From a newer version of the app. The lines still work.
+    } on TypeError catch (_) {}
+    return SavedTrack(track);
   }
-  return null;
 }
 
 const _batalhaFinish = Gate(

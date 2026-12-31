@@ -59,6 +59,9 @@ Press it before publishing an app that needs something new from the server. See 
 - Supported tracks are JSON files in `server/tracks`, in the form of `Venue` in
   `lib/core/venues.dart`. Four of them also come with the app, so that it works without a
   server. A phone uses whichever version is higher.
+- A track that the user builds, or their version of a supported one, is saved and synced
+  as `SavedTrack`: the lines in the old form, which older apps read, and the whole
+  `Venue` beside them. Each layout of a place is a `Venue` of its own.
 - Sessions store the RaceBox messages unchanged. Laps are worked out from them
   each time, so moving a line re-times old sessions.
 - A crossing between two readings (25 per second) is interpolated. Laps where

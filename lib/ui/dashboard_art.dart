@@ -321,13 +321,14 @@ class _PaintedTrackState extends State<PaintedTrack> {
   List<Point<double>> _shape = const [];
 
   /// The line of the lap to beat, or the track until there is one.
-  List<Point<double>> _points(Gate finish, LapTrace? line) {
+  List<Point<double>> _points(Track track, LapTrace? line) {
+    final finish = track.finish;
     if (line != null) {
       if (!identical(_shapeOf, line)) _shape = line.points;
       _shapeOf = line;
     } else if (!identical(_shapeOf, finish)) {
       _shapeOf = finish;
-      final venue = venueAt(finish.latitude, finish.longitude);
+      final venue = venueOf(track);
       _shape = [
         if (venue != null)
           for (final (lat, lon) in [...venue.outline, venue.outline.first])
@@ -342,7 +343,7 @@ class _PaintedTrackState extends State<PaintedTrack> {
     final delta = widget.session.delta;
     if (delta == null) return const ArtNote('No track to show');
     final finish = delta.timer.track.finish;
-    final points = _points(finish, delta.reference);
+    final points = _points(delta.timer.track, delta.reference);
     if (points.length < 2) {
       return const ArtNote('The track appears after your first lap');
     }

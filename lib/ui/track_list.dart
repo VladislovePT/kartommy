@@ -10,8 +10,7 @@ import 'profile_screen.dart';
 import 'supported_tracks_screen.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
-import 'pit_zone_screen.dart';
-import 'track_edit_screen.dart';
+import 'track_builder_screen.dart';
 
 /// All tracks, each opening a page with the user's sessions there.
 class TrackList extends StatelessWidget {
@@ -50,9 +49,11 @@ class TrackList extends StatelessWidget {
       children: [
         for (final v in venues)
           _tile(
-            icon: Icons.flag_rounded,
+            icon: officialVenues.any((o) => o.id == v.id)
+                ? Icons.flag_rounded
+                : Icons.flag_outlined,
             name: v.name,
-            place: v.place,
+            place: v.place.isEmpty ? 'Your own track' : v.place,
             where: (s) => v.layouts.any((t) => t.id == s.track?.id),
             onTap: () => _open(context, TrackDetailScreen(app, v)),
           ),
@@ -82,7 +83,7 @@ class TrackList extends StatelessWidget {
         OutlinedButton.icon(
           onPressed: () => Navigator.push<void>(
             context,
-            MaterialPageRoute(builder: (_) => TrackEditScreen(app)),
+            MaterialPageRoute(builder: (_) => TrackBuilderScreen.fresh(app)),
           ),
           icon: const Icon(Icons.add),
           label: const Text('New track'),
@@ -164,24 +165,10 @@ class OwnTrackScreen extends StatelessWidget {
                 onPressed: () => Navigator.push<void>(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => TrackEditScreen(app, track: current),
+                    builder: (_) => TrackBuilderScreen.ofTrack(app, current),
                   ),
                 ),
-                child: const Text('Adjust the lines'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton(
-                onPressed: () => Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => PitZoneScreen(app, current),
-                  ),
-                ),
-                child: Text(
-                  app.pitZone(current) == null
-                      ? 'Draw the pit zone'
-                      : 'Adjust the pit zone',
-                ),
+                child: const Text('Edit the track'),
               ),
               const SizedBox(height: 20),
             ],

@@ -60,7 +60,7 @@ class _CloseUpMapState extends State<CloseUpMap>
   final List<Point<double>> _trail = [];
 
   late final List<Point<double>> _outline = () {
-    final venue = venueAt(_finish.latitude, _finish.longitude);
+    final venue = venueOf(widget.session.info.track!);
     return [
       if (venue != null)
         for (final (lat, lon) in [...venue.outline, venue.outline.first])

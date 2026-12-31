@@ -326,8 +326,28 @@ class LapComparison {
     }
   }
 
+  /// The layout that was driven, where a place has several.
+  Venue? _venue() {
+    final here = venuesAt(reference.originLat, reference.originLon);
+    if (here.length < 2) return here.firstOrNull;
+    double away(Venue v) {
+      final outline = [
+        for (final (lat, lon) in v.outline)
+          toMetres(lat, lon, reference.originLat, reference.originLon),
+      ];
+      var total = 0.0;
+      for (var i = 0; i < reference.length; i += 20) {
+        total += outline.map(reference.points[i].distanceTo).reduce(min);
+      }
+      return total;
+    }
+
+    final distance = {for (final v in here) v: away(v)};
+    return here.reduce((a, b) => distance[b]! < distance[a]! ? b : a);
+  }
+
   List<String> _names(List<int> slow) {
-    final venue = venueAt(reference.originLat, reference.originLon);
+    final venue = _venue();
     final result = <String>[];
     for (var z = 0; z < slow.length; z++) {
       final p = reference.points[slow[z]];
