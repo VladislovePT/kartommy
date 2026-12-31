@@ -79,6 +79,9 @@ Press it before publishing an app that needs something new from the server. See 
   unpacks what it downloads; the server packs what an older app sends, and sends such an app
   the recording as it was. The files on the phone and in a backup are not packed. A change to
   how it packs needs a new version of the format, and the old one has to stay readable.
+- A session with `"cloud": false` keeps its summary on the server but not its recording. The
+  list of items then says `removed`, and still `data`, because older apps would send the
+  recording again without it.
 - A crossing between two readings (25 per second) is interpolated. Laps where
   the GPS dropped out at a line are marked ≈ and never count as best.
 - Protocol: [RaceBox documentation](https://www.racebox.pro/products/mini-micro-protocol-documentation?k=67c166d0bda80de96505efba),

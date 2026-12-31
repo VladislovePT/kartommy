@@ -192,11 +192,22 @@ class _PersonSessionsState extends State<PersonSessions> {
   AppController get app => widget.app;
   SyncController? get _sync => app.sync;
 
+  bool _onlyInCloud(SessionInfo session) =>
+      _sync != null && !app.isHere(session);
+
   Future<void> _open(SessionInfo session, Friend? friend) async {
     if (friend != null && !_sync!.friends.isDownloaded(friend, session)) {
       if (_loading != null) return;
       setState(() => _loading = session.id);
       final problem = await _sync!.download(friend, session);
+      if (!mounted) return;
+      setState(() => _loading = null);
+      if (problem != null) return _say(context, problem);
+    }
+    if (friend == null && _onlyInCloud(session)) {
+      if (_loading != null) return;
+      setState(() => _loading = session.id);
+      final problem = await _sync!.fetchOwn(session);
       if (!mounted) return;
       setState(() => _loading = null);
       if (problem != null) return _say(context, problem);
@@ -311,7 +322,8 @@ class _PersonSessionsState extends State<PersonSessions> {
   /// With how much room the user's own sessions take, here and on the server.
   Widget _details(SessionInfo s, Friend? friend, String text) {
     final here = friend == null ? app.sizeHere(s) : null;
-    if (here == null) return Text(text);
+    final cloud = friend == null ? _sync?.cloud?.sizes[s.id] : null;
+    if (here == null && cloud == null) return Text(text);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -319,15 +331,18 @@ class _PersonSessionsState extends State<PersonSessions> {
         const SizedBox(height: 3),
         SessionSizes(
           here: here,
-          cloud: _sync?.cloud?.sizes[s.id],
+          cloud: cloud,
           noRoom: _sync?.withoutRoom.contains(s.id) ?? false,
+          keptOut: (_sync?.signedIn ?? false) && !s.inCloud,
         ),
       ],
     );
   }
 
   Widget _session(SessionInfo s, Friend? friend, int? best) {
-    final downloaded = friend == null || _sync!.friends.isDownloaded(friend, s);
+    final downloaded = friend == null
+        ? !_onlyInCloud(s)
+        : _sync!.friends.isDownloaded(friend, s);
     return ListTile(
       title: Text(formatDate(s.startedAt)),
       subtitle: _details(

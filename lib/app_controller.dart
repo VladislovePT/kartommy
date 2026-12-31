@@ -538,7 +538,8 @@ class AppController extends ChangeNotifier implements SyncLocal {
             s.info.id: (info: s.info, file: store.friendFile(f.id, s.info.id)),
       // Not the drive that is still going on.
       for (final s in sessions)
-        if (s.id != live?.info.id) s.id: (info: s, file: store.dataFile(s.id)),
+        if (s.id != live?.info.id && isHere(s))
+          s.id: (info: s, file: store.dataFile(s.id)),
     };
     final here = [
       for (final s in all.values)
@@ -774,7 +775,8 @@ class AppController extends ChangeNotifier implements SyncLocal {
   }
 
   /// The user's best lap with the kart and on the track of the next session.
-  int? get bestHere => _fastestHere(_selected, selectedKart)?.bestLapUs;
+  int? get bestHere =>
+      _fastestHere(_selected, selectedKart, cloudToo: true)?.bestLapUs;
 
   /// The friend who drove a session and has not accepted it yet. Its laps are
   /// not the user's.
@@ -787,6 +789,8 @@ class AppController extends ChangeNotifier implements SyncLocal {
     String? kart, {
     bool simulated = false,
     Person? driver,
+    // Without a recording there is only the time to go by.
+    bool cloudToo = false,
   }) {
     SessionInfo? best;
     for (final s in sessions) {
@@ -795,7 +799,8 @@ class AppController extends ChangeNotifier implements SyncLocal {
           !sameKart(s.kart, kart) ||
           s.simulated != simulated ||
           driverOf(s)?.id != driver?.id ||
-          s.bestLapUs == null) {
+          s.bestLapUs == null ||
+          !cloudToo && !isHere(s)) {
         continue;
       }
       if (best == null || s.bestLapUs! < best.bestLapUs!) best = s;
@@ -1205,11 +1210,16 @@ class AppController extends ChangeNotifier implements SyncLocal {
       final parts = <SessionInfo>[];
       for (final (part, timer) in rest) {
         final first = part.firstUs!;
-        final info = s.part(
-          Transfer.partId(transfer.session, first, part.lastUs!),
-          startedAt: DateTime.fromMicrosecondsSinceEpoch(first, isUtc: true),
-          timer: timer,
-        );
+        final info = s
+            .part(
+              Transfer.partId(transfer.session, first, part.lastUs!),
+              startedAt: DateTime.fromMicrosecondsSinceEpoch(
+                first,
+                isUtc: true,
+              ),
+              timer: timer,
+            )
+            .withCloud(s.inCloud);
         await store.saveData(info.id, Stream.value(part.bytes));
         await store.saveSession(info);
         parts.add(info);
@@ -1372,7 +1382,8 @@ class AppController extends ChangeNotifier implements SyncLocal {
           s.bestLapUs == null ||
           !_samePlace(track, s.track!) ||
           !sameKart(s.kart, kart) ||
-          !isMine(s)) {
+          !isMine(s) ||
+          !isHere(s)) {
         continue;
       }
       if (best == null || rank(s, best) < 0) best = s;
@@ -1497,7 +1508,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     await Backup.write(
       file,
       store: store,
-      sessions: only == null ? sessions : [only],
+      sessions: only == null ? sessions.where(isHere).toList() : [only],
       complete: only == null,
       tracks: only == null ? _savedTracks : const [],
       pitZones: {
@@ -1537,7 +1548,9 @@ class AppController extends ChangeNotifier implements SyncLocal {
       }
       var session = s.shared && !canShare(s) ? s.withShared(false) : s;
       // A session from a friend's file is theirs to publish.
-      if (!backup.complete) session = session.withPublished(null);
+      if (!backup.complete) {
+        session = session.withPublished(null).withCloud(true);
+      }
       await store.saveSession(session);
       sessions = [...sessions, session]
         ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
@@ -1624,6 +1637,24 @@ class AppController extends ChangeNotifier implements SyncLocal {
     return updated;
   }
 
+  /// Whether the user can choose if [session] is on the server. Simulated laps
+  /// are there only while they are shared.
+  bool canChooseCloud(SessionInfo session) =>
+      (sync?.cloud?.canRemove ?? false) &&
+      _synced(session) &&
+      (!session.simulated || session.from != null) &&
+      // Never the last copy.
+      (sizeHere(session) ?? 0) > 0 &&
+      driverOf(session) == null;
+
+  /// Takes the recording off the server while it stays on the phones that have
+  /// it, or puts it back there.
+  Future<SessionInfo> keepInCloud(SessionInfo session, bool on) async {
+    await _correct([session], (s) => s.withCloud(on));
+    return sessions.where((s) => s.id == session.id).firstOrNull ??
+        session.withCloud(on);
+  }
+
   static const maxSharedSimulated = 2;
 
   /// Simulated laps are for trying things out, so only a few can be shared.
@@ -1700,7 +1731,8 @@ class AppController extends ChangeNotifier implements SyncLocal {
     return [
       if (owner != null)
         for (final s in sessions)
-          if ((!s.simulated || session.simulated) && fits(s)) SessionRef(s),
+          if ((!s.simulated || session.simulated) && fits(s) && isHere(s))
+            SessionRef(s),
       for (final f in sync?.friends.people ?? const <Friend>[])
         if (f.id != owner?.id)
           for (final s in f.sessions)
@@ -1751,6 +1783,27 @@ class AppController extends ChangeNotifier implements SyncLocal {
   /// because a recording never changes.
   int? sizeHere(SessionInfo session) =>
       _sizes[session.id] ??= store.dataSize(session.id);
+
+  /// Whether the recording is on this phone, and not only in the cloud.
+  bool isHere(SessionInfo session) => sizeHere(session) != null;
+
+  /// Whether a copy in the cloud can stay when this phone deletes its own.
+  bool canLeaveInCloud(SessionInfo session) =>
+      canChooseCloud(session) &&
+      (sync!.cloud?.sizes.containsKey(session.id) ?? false) &&
+      // Its part still has to be cut out for the friend.
+      sync!.transfers.of(session.id).isEmpty;
+
+  /// Deletes the recording from this phone only. The session stays in the list
+  /// and can be fetched again. Returns what went wrong, for the user.
+  Future<String?> leaveInCloud(SessionInfo session) async {
+    final problem = await sync!.leaveInCloud(session);
+    if (problem != null) return problem;
+    await store.deleteData(session.id);
+    _sizes.remove(session.id);
+    notifyListeners();
+    return null;
+  }
 
   Future<void> _removeSession(SessionInfo session) async {
     await store.deleteSession(session.id);
@@ -1841,11 +1894,13 @@ class AppController extends ChangeNotifier implements SyncLocal {
   File dataFile(String sessionId) => store.dataFile(sessionId);
 
   @override
-  Future<void> saveData(String sessionId, Stream<List<int>> bytes) {
+  Future<void> saveData(String sessionId, Stream<List<int>> bytes) async {
     if (!Store.safeId.hasMatch(sessionId)) {
       throw FormatException('Not a session', sessionId);
     }
-    return store.saveData(sessionId, bytes);
+    await store.saveData(sessionId, bytes);
+    _sizes.remove(sessionId);
+    notifyListeners();
   }
 }
 

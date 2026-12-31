@@ -572,6 +572,7 @@ void main() {
       'used': 2 * size,
       'limit': 2 * size + 10,
       'sizes': {'a': size, 'b': size},
+      'canRemove': true,
     });
     for (final id in ['a', 'b', 'c']) {
       expect(await put(id, as: ana), 200);
@@ -603,6 +604,35 @@ void main() {
       (await raw('GET', '/api/data/t', note: access.note(email: vlad))).$2,
       bytes,
     );
+  });
+
+  test('a recording can go while the session stays', () async {
+    const vlad = 'vlad@example.com';
+    final note = access.note(email: vlad), bytes = drive(500);
+    Future<Map> index() async =>
+        (await call('GET', '/api/items')).$2['session/a'] as Map;
+    await raw('PUT', '/api/data/a', note: note, body: bytes);
+    await call('PUT', '/api/items/session/a', body: {'id': 'a'});
+    expect(await index(), isNot(contains('removed')));
+
+    await call(
+      'PUT',
+      '/api/items/session/a',
+      body: {'id': 'a', 'cloud': false},
+    );
+    // Older phones look at data only, and must not send it again.
+    expect(await index(), containsPair('data', true));
+    expect(await index(), containsPair('removed', true));
+    expect(await index(), containsPair('deleted', false));
+    expect((await raw('GET', '/api/data/a', note: note)).$1, 404);
+    expect(Directory('${dir.path}/$vlad/data').listSync(), isEmpty);
+    expect((await call('GET', '/api/storage')).$2['used'], 0);
+
+    // An older phone changed something and does not know about it.
+    await call('PUT', '/api/items/session/a', body: {'id': 'a'});
+    expect(await index(), containsPair('data', false));
+    await raw('PUT', '/api/data/a', note: note, body: bytes);
+    expect((await raw('GET', '/api/data/a', note: note)).$2, bytes);
   });
 
   test('reads the storage limits from the settings', () {
@@ -691,7 +721,13 @@ void main() {
       'session': '1',
       'fromUs': 5,
       'toUs': null,
-      'info': {'id': id, 'device': 'RaceBox 123', 'shared': true, 'laps': 3},
+      'info': {
+        'id': id,
+        'device': 'RaceBox 123',
+        'shared': true,
+        'cloud': false,
+        'laps': 3,
+      },
     };
     Future<Map> list(String who) async =>
         (await call('GET', '/api/transfers', as: who)).$2 as Map;

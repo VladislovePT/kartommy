@@ -182,10 +182,22 @@ class Archive {
       key: {
         'rev': item.rev,
         'deleted': item.value == null,
-        if (key.startsWith('session/'))
-          'data': _recordings.containsKey(key.split('/').last),
+        if (key.startsWith('session/')) ...{
+          // Phones from before 1.46 would send it again if this were false.
+          'data':
+              _recordings.containsKey(key.split('/').last) ||
+              _keptOut(item.value),
+          if (_keptOut(item.value) &&
+              !_recordings.containsKey(key.split('/').last))
+            'removed': true,
+        },
       },
   };
+
+  /// The person wants this session on their phones only. The summary stays here,
+  /// so that all of them know.
+  static bool _keptOut(Object? session) =>
+      session is Map && session['cloud'] == false;
 
   /// Saves [value], or deletes when it is null. Returns the new revision.
   Future<int> put(String key, Object? value) => _inOrder(() async {
@@ -197,7 +209,7 @@ class Archive {
       'value': value,
     });
     _items[key] = item;
-    if (value == null && key.startsWith('session/')) {
+    if ((value == null || _keptOut(value)) && key.startsWith('session/')) {
       final id = key.split('/').last;
       await _deleteFiles(id);
       _recordings.remove(id);

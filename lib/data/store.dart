@@ -26,6 +26,7 @@ class SessionInfo {
     this.bestLapUs,
     this.simulated = false,
     this.shared = false,
+    this.inCloud = true,
     this.published,
     this.from,
     this.event,
@@ -54,6 +55,10 @@ class SessionInfo {
   /// Friends on the same server may see and download it.
   final bool shared;
 
+  /// False when the user keeps the recording on their phones only. Friends can
+  /// then not have it either, so it is neither shared nor published.
+  final bool inCloud;
+
   /// Its fastest laps, when they are on the leaderboard of the track.
   final PublishedLaps? published;
 
@@ -70,6 +75,7 @@ class SessionInfo {
     required int lapCount,
     required int? bestLapUs,
     required bool shared,
+    required bool inCloud,
     required PublishedLaps? published,
   }) => SessionInfo(
     id: id,
@@ -82,6 +88,7 @@ class SessionInfo {
     bestLapUs: bestLapUs,
     simulated: simulated,
     shared: shared,
+    inCloud: inCloud,
     published: published,
     from: from,
     event: event,
@@ -94,6 +101,7 @@ class SessionInfo {
     lapCount: timer?.laps.length ?? 0,
     bestLapUs: timer?.best?.durationUs,
     shared: shared,
+    inCloud: inCloud,
     // Those were timed with the lines from before.
     published: null,
   );
@@ -105,6 +113,7 @@ class SessionInfo {
     lapCount: lapCount,
     bestLapUs: bestLapUs,
     shared: shared,
+    inCloud: inCloud || shared,
     published: published,
   );
 
@@ -115,6 +124,7 @@ class SessionInfo {
     lapCount: lapCount,
     bestLapUs: bestLapUs,
     shared: shared,
+    inCloud: inCloud,
     published: published,
   );
 
@@ -125,6 +135,7 @@ class SessionInfo {
     lapCount: lapCount,
     bestLapUs: bestLapUs,
     shared: shared,
+    inCloud: inCloud,
     published: published,
   );
 
@@ -135,7 +146,19 @@ class SessionInfo {
     lapCount: lapCount,
     bestLapUs: bestLapUs,
     shared: shared,
+    inCloud: inCloud || published != null,
     published: published,
+  );
+
+  SessionInfo withCloud(bool inCloud) => _copy(
+    track: track,
+    kart: kart,
+    weather: weather,
+    lapCount: lapCount,
+    bestLapUs: bestLapUs,
+    shared: shared && inCloud,
+    inCloud: inCloud,
+    published: inCloud ? published : null,
   );
 
   /// A part of this session, or what remains of it, as a session of its own.
@@ -172,6 +195,7 @@ class SessionInfo {
     'kart': ?kart,
     'weather': ?weather?.name,
     if (shared) 'shared': true,
+    if (!inCloud) 'cloud': false,
     'published': ?published?.toJson(),
     'from': ?from,
     'event': ?event,
@@ -187,6 +211,7 @@ class SessionInfo {
     kart: tidyKart(j['kart']),
     weather: Weather.parse(j['weather']),
     lapCount: j['laps'] as int,
+    inCloud: j['cloud'] != false,
     bestLapUs: j['bestUs'] as int?,
     // Sessions from before version 1.2 only have the device name to go by.
     simulated:
@@ -401,6 +426,11 @@ class Store {
 
   File _data(String id) => File('${_session(id).path}/data.rbx');
   File dataFile(String id) => _data(id);
+
+  /// Leaves only what the list shows.
+  Future<void> deleteData(String id) async {
+    if (await _data(id).exists()) await _data(id).delete();
+  }
 
   /// In bytes. Null when there is no recording.
   int? dataSize(String id) {

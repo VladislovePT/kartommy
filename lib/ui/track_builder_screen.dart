@@ -360,7 +360,7 @@ class _TrackBuilderScreenState extends State<TrackBuilderScreen> {
   List<SessionInfo> get _drives {
     final finish = _draft.finish;
     return [
-      for (final s in widget.app.sessions)
+      for (final s in widget.app.sessions.where(widget.app.isHere))
         if (finish == null ||
             s.track == null ||
             toMetres(

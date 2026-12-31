@@ -449,6 +449,13 @@ server unless you type another address in the settings. To run your own, see
 
 - **Smaller in the cloud:** the app packs a session before it uploads it and unpacks it after
   a download, on its own. Nothing in it is lost.
+- **Delete** in the menu of a session asks from where:
+  - **From the cloud:** it stays on your phones that have it, and a grey crossed-out cloud marks
+    it. "Put in the cloud" sends it up again, and so does sharing it. Without a copy in the
+    cloud, a lost phone can mean a lost session.
+  - **From this phone:** it stays in the list, and a tap downloads it again. Until then your
+    ghost and the comparison with your best lap use the sessions that are on the phone.
+  - **Everywhere:** from the cloud and from all your phones, for good.
 - **When the cloud is full,** new sessions stay on your phone and everything else goes on
   syncing. Nothing is deleted. They go up by themselves once there is room.
 

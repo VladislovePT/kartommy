@@ -10,16 +10,28 @@ import 'access_login.dart';
 
 /// What the server has under one key.
 class RemoteItem {
-  const RemoteItem(this.rev, {this.deleted = false, this.hasData = false});
+  const RemoteItem(
+    this.rev, {
+    this.deleted = false,
+    this.hasData = false,
+    this.removed = false,
+  });
 
   final int rev;
   final bool deleted, hasData;
+
+  /// The user took the recording off the server, and keeps it on their phones.
+  final bool removed;
 }
 
 /// The room that the user's recordings take on the server.
 class CloudStorage {
-  CloudStorage({required this.used, this.limit, Map<String, int>? sizes})
-    : sizes = sizes ?? {};
+  CloudStorage({
+    required this.used,
+    this.limit,
+    Map<String, int>? sizes,
+    this.canRemove = false,
+  }) : sizes = sizes ?? {};
 
   /// In bytes.
   int used;
@@ -29,6 +41,9 @@ class CloudStorage {
 
   /// By session. A recording is packed there, so it takes less than here.
   final Map<String, int> sizes;
+
+  /// Whether it can keep a session without its recording. Not before 1.46.
+  final bool canRemove;
 
   bool fits(int size) => limit == null || used + size <= limit!;
 
@@ -44,11 +59,13 @@ class CloudStorage {
     'used': used,
     'limit': limit,
     'sizes': sizes,
+    'canRemove': canRemove,
   };
 
   factory CloudStorage.fromJson(Map<String, dynamic> j) => CloudStorage(
     used: j['used'] as int,
     limit: j['limit'] as int?,
+    canRemove: j['canRemove'] == true,
     sizes: {
       for (final MapEntry(:key, :value) in (j['sizes'] as Map).entries)
         key as String: value as int,
@@ -101,7 +118,8 @@ class SyncServer {
       key: RemoteItem(
         value['rev'] as int,
         deleted: value['deleted'] as bool,
-        hasData: value['data'] as bool? ?? false,
+        hasData: value['data'] == true && value['removed'] != true,
+        removed: value['removed'] == true,
       ),
   };
 
@@ -130,7 +148,8 @@ class SyncServer {
       return CloudStorage.fromJson(
         await _json(await _open('GET', '/api/storage', item: 'storage')),
       );
-    } on ItemRefused {
+    } on ItemRefused catch (e) {
+      if (e.status != HttpStatus.notFound) rethrow;
       return null;
     }
   }

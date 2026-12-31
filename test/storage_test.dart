@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +10,8 @@ import 'package:kartommy/core/race_simulator.dart';
 import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/sync/sync_controller.dart';
+import 'package:kartommy/ui/delete_dialog.dart';
+import 'package:kartommy/ui/session_screen.dart';
 import 'package:kartommy/ui/storage.dart';
 import 'package:kartommy/ui/sync_screen.dart';
 import 'package:kartommy/ui/theme.dart';
@@ -89,6 +92,7 @@ void main() {
         jsonEncode({
           'account': 'https://127.0.0.1:9 kart.driver@example.com',
           'cloud': {
+            'canRemove': true,
             'used': 151000 + 226000 + 90 * 1104000,
             'limit': limit,
             'sizes': {
@@ -156,12 +160,94 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('takes a session out of the cloud and puts it back', (
+    tester,
+  ) async {
+    await open(tester);
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    SessionInfo first() => app.sessions.firstWhere((s) => s.id == 's0');
+    Future<void> tap(String text) async {
+      await tester.tap(find.text(text));
+      await settle();
+    }
+
+    Future<void> menu(String action) async {
+      await tester.tap(find.byTooltip('Show menu'));
+      await settle();
+      await tap(action);
+    }
+
+    await show(tester, SessionScreen(app, first()));
+    await settle();
+    await menu('Delete');
+    for (final choice in ['From the cloud', 'From this phone', 'Everywhere']) {
+      expect(find.text(choice), findsOneWidget);
+    }
+    await shot('storage_delete');
+    await tap('Cancel');
+    expect(first().inCloud, isTrue);
+
+    // The server does not answer, so nobody knows if the cloud has it.
+    await menu('Delete');
+    await tap('From this phone');
+    await settle();
+    expect(app.isHere(first()), isTrue);
+    expect(find.byType(SnackBar), findsOneWidget);
+
+    await menu('Delete');
+    await tap('From the cloud');
+    expect(first().inCloud, isFalse);
+    await menu('Put in the cloud');
+    expect(first().inCloud, isTrue);
+    await close(tester);
+  });
+
+  testWidgets('a session without a cloud can only go for good', (tester) async {
+    await open(tester);
+    final last = app.sessions.firstWhere((s) => s.id == 's2');
+    await show(tester, const Scaffold());
+    unawaited(
+      DeleteDialog.show(tester.element(find.byType(Scaffold)), app, last),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Everywhere'), findsOneWidget);
+    expect(find.text('From this phone'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a session that is only in the cloud can be downloaded', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.runAsync(() => app.store.deleteData('s0'));
+    await show(tester, TrackDetailScreen(app, batalha));
+    await tester.dragUntilVisible(
+      find.byIcon(Icons.download),
+      find.byType(Scrollable).first,
+      const Offset(0, -200),
+    );
+    expect(find.text('151 kB'), findsOneWidget);
+    expect(find.byIcon(Icons.smartphone), findsNWidgets(2));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 60));
+    await tester.pump(const Duration(milliseconds: 500));
+    await shot('storage_cloud_only');
+    await close(tester);
+  });
+
   testWidgets('the sync page shows how full the cloud is', (tester) async {
     await open(tester);
     await show(tester, SyncScreen(app.sync!));
     expect(find.text('99.7 of 100 MB used'), findsOneWidget);
     expect(find.text('92 sessions'), findsOneWidget);
-    expect(find.textContaining('Nothing is deleted'), findsOneWidget);
+    expect(find.textContaining('From the cloud'), findsOneWidget);
     await shot('storage_sync');
     await close(tester);
   });
