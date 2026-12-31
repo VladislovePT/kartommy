@@ -24,6 +24,7 @@ import 'theme.dart';
 import 'track_list.dart';
 import 'tracks_screen.dart';
 import 'transfer_tiles.dart';
+import 'weather_picker.dart';
 
 String formatDate(DateTime utc) {
   final d = utc.toLocal();
@@ -415,6 +416,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                       formatLap(best),
                                       style: Kt.time(30, color: Kt.best),
                                     ),
+                            ),
+                            Divider(
+                              height: low ? 1 : 6,
+                              indent: 16,
+                              endIndent: 16,
+                            ),
+                            WeatherTile(
+                              app.weather,
+                              onChanged: app.selectWeather,
                             ),
                           ],
                           Divider(

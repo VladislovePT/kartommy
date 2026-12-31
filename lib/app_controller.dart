@@ -30,6 +30,7 @@ import 'core/race_simulator.dart';
 import 'core/track.dart';
 import 'core/track_draft.dart';
 import 'core/venues.dart';
+import 'core/weather.dart';
 import 'data/backup.dart';
 import 'data/racechrono.dart';
 import 'data/store.dart';
@@ -154,6 +155,10 @@ class AppController extends ChangeNotifier implements SyncLocal {
         if (tidyKart(value) case final kart?) _karts['$key'] = kart;
       }
     }
+    _wetOn = switch (settings['wetOn']) {
+      final String day => day,
+      _ => null,
+    };
     _boardNames.clear();
     if (settings['boardNames'] case final Map names) {
       for (final MapEntry(:key, :value) in names.entries) {
@@ -197,6 +202,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'liveStyle': _liveStyle.name,
     'dashboards': _dashboards.toJson(),
     'karts': _karts,
+    'wetOn': ?_wetOn,
     'boardNames': _boardNames,
     'liveBoard': _liveBoard,
     'boardByServerName': _boardByServerName,
@@ -335,6 +341,24 @@ class AppController extends ChangeNotifier implements SyncLocal {
     final track = _selected;
     if (track == null) return;
     kart == null ? _karts.remove(_site(track)) : _karts[_site(track)] = kart;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  /// The day on which the user said that it is wet.
+  String? _wetOn;
+
+  static String _today() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month}-${now.day}';
+  }
+
+  /// The weather for the next session. Clear again the day after, because a
+  /// forgotten "wet" is worse than choosing it twice.
+  Weather get weather => _wetOn == _today() ? Weather.wet : Weather.clear;
+
+  Future<void> selectWeather(Weather weather) async {
+    _wetOn = weather == Weather.wet ? _today() : null;
     notifyListeners();
     await _saveSettings();
   }
@@ -625,15 +649,27 @@ class AppController extends ChangeNotifier implements SyncLocal {
   }
 
   /// Corrects the kart of saved sessions.
-  Future<void> setKart(Iterable<SessionInfo> which, String? kart) async {
+  Future<void> setKart(Iterable<SessionInfo> which, String? kart) =>
+      _correct(which, (s) => s.kart == kart ? s : s.withKart(kart));
+
+  /// Corrects the weather of a saved session.
+  Future<void> setWeather(SessionInfo session, Weather weather) => _correct([
+    session,
+  ], (s) => s.weather == weather ? s : s.withWeather(weather));
+
+  /// [change] gives the same session back when there is nothing to change.
+  Future<void> _correct(
+    Iterable<SessionInfo> which,
+    SessionInfo Function(SessionInfo session) change,
+  ) async {
     final ids = {for (final s in which) s.id};
     final changed = <SessionInfo>[];
     sessions = [
       for (final s in sessions)
-        if (ids.contains(s.id) && s.kart != kart)
-          (changed..add(s.withKart(kart))).last
-        else
-          s,
+        if (!ids.contains(s.id))
+          s
+        else if (change(s) case final next)
+          if (identical(next, s)) s else (changed..add(next)).last,
     ];
     notifyListeners();
     for (final s in changed) {
@@ -807,6 +843,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
         deviceName: device?.name ?? '',
         track: event?.track ?? _selected,
         kart: event == null ? selectedKart : event.kart,
+        weather: weather,
         simulated: simulated,
         event: event?.id,
       ),
@@ -892,6 +929,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       deviceName: old.info.deviceName,
       track: old.info.track,
       kart: old.info.kart,
+      weather: old.info.weather,
       simulated: old.info.simulated,
       event: old.info.event,
     );
@@ -1267,6 +1305,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       deviceName: 'Example with simulated laps',
       track: batalha.layouts.first,
       kart: batalha.karts.last,
+      weather: Weather.clear,
       simulated: true,
     );
     final recorder = await store.record(info);

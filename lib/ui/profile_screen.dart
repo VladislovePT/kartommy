@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../core/kart.dart';
 import '../core/lap_timer.dart';
+import '../core/weather.dart';
 import '../data/store.dart';
 import '../sync/friends.dart';
 import '../sync/sync_controller.dart';
@@ -313,6 +314,7 @@ class _PersonSessionsState extends State<PersonSessions> {
       subtitle: Text(
         [
           count(s.lapCount, 'lap', 'laps'),
+          if (s.weather == Weather.wet) 'wet',
           if (s.simulated) 'simulated',
           if (friend == null && s.shared) 'shared',
           if (friend == null && s.from != null) 'from ${s.from}',
