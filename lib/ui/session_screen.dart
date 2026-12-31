@@ -7,6 +7,7 @@ import '../app_controller.dart';
 import '../core/lap_timer.dart';
 import '../core/sample.dart';
 import '../core/track.dart';
+import '../core/weather.dart';
 import '../data/store.dart';
 import '../sync/friends.dart';
 import 'all_laps_screen.dart';
@@ -22,6 +23,7 @@ import 'track_edit_screen.dart';
 import 'track_map.dart';
 import 'transfer_screen.dart';
 import 'transfer_tiles.dart';
+import 'weather_picker.dart';
 
 class SessionScreen extends StatefulWidget {
   const SessionScreen(this.app, this.session, {super.key, this.friend});
@@ -117,6 +119,11 @@ class _SessionScreenState extends State<SessionScreen> {
     if (chosen == null) return;
     await widget.app.setKart([_session], chosen.name);
     if (mounted) setState(() => _session = _session.withKart(chosen.name));
+  }
+
+  Future<void> _setWeather(Weather weather) async {
+    setState(() => _session = _session.withWeather(weather));
+    await widget.app.setWeather(_session, weather);
   }
 
   Future<void> _removeDownload() async {
@@ -327,19 +334,25 @@ class _SessionScreenState extends State<SessionScreen> {
         '${formatDate(_session.startedAt)}, '
         '${widget.friend?.name ?? _session.deviceName}'
         '${_session.from == null ? '' : 'from ${_session.from}'}'
-        '${widget.friend != null && _session.kart != null ? ', ${_session.kart}' : ''}',
+        '${widget.friend != null && _session.kart != null ? ', ${_session.kart}' : ''}'
+        '${widget.friend != null && _session.weather == Weather.wet ? ', wet' : ''}',
         style: Kt.label,
       ),
       const SizedBox(height: 16),
       if (widget.friend == null) ...[
         Card(
           clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            leading: const Icon(Icons.sports_motorsports),
-            title: Text(_session.kart ?? 'Kart not set'),
-            subtitle: const Text('Best laps are kept for each kart'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _chooseKart,
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.sports_motorsports),
+                title: Text(_session.kart ?? 'Kart not set'),
+                subtitle: const Text('Best laps are kept for each kart'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _chooseKart,
+              ),
+              WeatherTile(_session.weather, onChanged: _setWeather),
+            ],
           ),
         ),
         const SizedBox(height: 16),
@@ -530,6 +543,7 @@ class _SessionScreenState extends State<SessionScreen> {
         [
           formatDate(ref.info.startedAt),
           ?ref.info.kart,
+          if (ref.info.weather == Weather.wet) 'wet',
           if (ref.info.simulated) 'simulated',
         ].join(', '),
       ),

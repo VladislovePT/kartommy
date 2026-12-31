@@ -11,6 +11,7 @@ import '../core/racebox_protocol.dart';
 import '../core/sample.dart';
 import '../core/track.dart';
 import '../core/venues.dart';
+import '../core/weather.dart';
 
 class SessionInfo {
   const SessionInfo({
@@ -19,6 +20,7 @@ class SessionInfo {
     required this.deviceName,
     this.track,
     this.kart,
+    this.weather,
     this.lapCount = 0,
     this.bestLapUs,
     this.simulated = false,
@@ -36,6 +38,9 @@ class SessionInfo {
 
   /// The kind of kart, such as "390 cc". Null when nobody said.
   final String? kart;
+
+  /// Null when nobody said, as in sessions from before 1.40.
+  final Weather? weather;
 
   /// Summary for the list. Laps themselves are worked out from the recording.
   final int lapCount;
@@ -56,6 +61,7 @@ class SessionInfo {
   SessionInfo _copy({
     required Track? track,
     required String? kart,
+    required Weather? weather,
     required int lapCount,
     required int? bestLapUs,
     required bool shared,
@@ -65,6 +71,7 @@ class SessionInfo {
     deviceName: deviceName,
     track: track,
     kart: kart,
+    weather: weather,
     lapCount: lapCount,
     bestLapUs: bestLapUs,
     simulated: simulated,
@@ -76,6 +83,7 @@ class SessionInfo {
   SessionInfo withLaps(Track? track, LapTimer? timer) => _copy(
     track: track,
     kart: kart,
+    weather: weather,
     lapCount: timer?.laps.length ?? 0,
     bestLapUs: timer?.best?.durationUs,
     shared: shared,
@@ -84,6 +92,7 @@ class SessionInfo {
   SessionInfo withShared(bool shared) => _copy(
     track: track,
     kart: kart,
+    weather: weather,
     lapCount: lapCount,
     bestLapUs: bestLapUs,
     shared: shared,
@@ -92,6 +101,16 @@ class SessionInfo {
   SessionInfo withKart(String? kart) => _copy(
     track: track,
     kart: kart,
+    weather: weather,
+    lapCount: lapCount,
+    bestLapUs: bestLapUs,
+    shared: shared,
+  );
+
+  SessionInfo withWeather(Weather? weather) => _copy(
+    track: track,
+    kart: kart,
+    weather: weather,
     lapCount: lapCount,
     bestLapUs: bestLapUs,
     shared: shared,
@@ -109,6 +128,7 @@ class SessionInfo {
     deviceName: deviceName,
     track: track,
     kart: kart,
+    weather: weather,
     lapCount: timer?.laps.length ?? 0,
     bestLapUs: timer?.best?.durationUs,
     simulated: simulated,
@@ -127,6 +147,7 @@ class SessionInfo {
     // Left out otherwise, so that sessions from before these existed stay the
     // same and are not all sent to the server again.
     'kart': ?kart,
+    'weather': ?weather?.name,
     if (shared) 'shared': true,
     'from': ?from,
     'event': ?event,
@@ -140,6 +161,7 @@ class SessionInfo {
         ? null
         : Track.fromJson(j['track'] as Map<String, dynamic>),
     kart: tidyKart(j['kart']),
+    weather: Weather.parse(j['weather']),
     lapCount: j['laps'] as int,
     bestLapUs: j['bestUs'] as int?,
     // Sessions from before version 1.2 only have the device name to go by.

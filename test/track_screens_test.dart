@@ -9,6 +9,7 @@ import 'package:kartommy/core/map_style.dart';
 import 'package:kartommy/core/race_simulator.dart';
 import 'package:kartommy/core/racebox_protocol.dart';
 import 'package:kartommy/core/venues.dart';
+import 'package:kartommy/core/weather.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/leaderboard/leaderboard.dart';
 import 'package:kartommy/live_session.dart';
@@ -40,6 +41,21 @@ class _Vault implements LoginVault {
   @override
   Future<void> write(String? v) async => value = v;
 }
+
+/// The list of a session only builds what is near the screen.
+Future<void> scrollTo(WidgetTester tester, Finder what) =>
+    tester.scrollUntilVisible(
+      what,
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(SessionScreen),
+            matching: find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axis == Axis.vertical,
+            ),
+          )
+          .first,
+    );
 
 void main() {
   late Directory dir;
@@ -714,6 +730,13 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('390 cc'));
     await settle(tester);
+    expect(find.text('Weather not set'), findsOneWidget);
+    await tester.tap(find.text('Wet'));
+    await settle(tester);
+    expect(find.text('Weather not set'), findsNothing);
+    expect(app.sessions.single.weather, Weather.wet);
+    expect(app.sessions.single.kart, '390 cc');
+    await shot(tester, 'session_weather');
     expect(find.text('Only you can see this session.'), findsOneWidget);
     await tester.tap(find.text('Share with friends'));
     await waitFor(tester, find.textContaining('can download it'));
@@ -722,7 +745,8 @@ void main() {
     expect(find.textContaining('can download it'), findsOneWidget);
     await shot(tester, 'share');
     // Only the one in the same direction. The list builds it once it is near.
-    await bring(find.text('See all laps together'));
+    await scrollTo(tester, find.text('See all laps together'));
+    await settle(tester);
     expect(find.text('Ana'), findsOneWidget);
     await tester.ensureVisible(find.text('Ana'));
     await tester.pump();
@@ -846,8 +870,8 @@ void main() {
       ),
     );
     await settle(tester);
-    await tester.ensureVisible(find.text('Compare laps on the track'));
-    await tester.pump();
+    await scrollTo(tester, find.text('Compare laps on the track'));
+    await settle(tester);
     await tester.tap(find.text('Compare laps on the track'));
     await settle(tester);
     expect(find.byType(LapMapScreen), findsOneWidget);

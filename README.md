@@ -39,7 +39,7 @@ sessions. From 1.20.0 on, you get them [in the app](#settings-and-updates).
 
 ## Get ready to drive
 
-Choose a track and your kart, connect the RaceBox, and start.
+Choose a track, your kart and the weather, connect the RaceBox, and start.
 
 <table>
   <tr>
@@ -315,6 +315,8 @@ These tracks are included, with details, layout, numbered corners and satellite 
 
 - **Karts are kept apart:** choose the kart before you start, or set it on a saved
   session. The best lap ever, the ghost and the list of sessions are for that kart only.
+- **Clear or wet:** say so before you start, or later on the page of the session. "Wet" goes
+  back to clear by itself the next day. The list of sessions shows which were wet.
 
 ## Euroindy's leaderboard
 

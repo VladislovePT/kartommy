@@ -16,6 +16,7 @@ import 'package:kartommy/core/racebox_protocol.dart';
 import 'support/kart_simulator.dart';
 
 import 'package:kartommy/core/track.dart';
+import 'package:kartommy/core/weather.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/device/kart_device.dart';
 import 'package:kartommy/leaderboard/leaderboard.dart';
@@ -102,6 +103,38 @@ void main() {
       [for (final l in replay.laps) l.durationUs],
       [for (final l in live) l.durationUs],
     );
+  });
+
+  test('the weather goes with the session, and "wet" ends with the day', () async {
+    await app.connect(kart);
+    await app.saveTrack(KartSimulator.track);
+    expect(app.weather, Weather.clear);
+    await app.selectWeather(Weather.wet);
+    await app.startSession();
+    kart.drive(0, 110);
+    final info = (await app.stopSession())!;
+    expect(info.weather, Weather.wet);
+
+    final again = AppController(Store(dir));
+    await again.load();
+    expect(again.weather, Weather.wet);
+    expect(again.sessions.single.weather, Weather.wet);
+    expect(
+      again.sessions.single.part('x', startedAt: DateTime(2027), timer: null),
+      isA<SessionInfo>().having((s) => s.weather, 'weather', Weather.wet),
+    );
+    await again.setWeather(again.sessions.single, Weather.clear);
+    expect(again.sessions.single.bestLapUs, info.bestLapUs);
+    await again.store.saveSettings({'wetOn': '2026-12-1'});
+    await again.load();
+    expect(again.weather, Weather.clear);
+    expect(again.sessions.single.weather, Weather.clear);
+
+    // An older session stays as it was, so it is not sent to the server again.
+    final old = info.toJson()..remove('weather');
+    expect(SessionInfo.fromJson(old).weather, isNull);
+    expect(SessionInfo.fromJson(old).toJson(), old);
+    expect(SessionInfo.fromJson({...old, 'weather': 'fog'}).weather, isNull);
   });
 
   test('the map look is saved, and nonsense in the file is ignored', () async {
