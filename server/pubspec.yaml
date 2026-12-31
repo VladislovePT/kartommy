@@ -9,6 +9,8 @@ environment:
 dependencies:
   crypto: ^3.0.8
   dart_jsonwebtoken: ^3.4.2
+  kartommy_recording:
+    path: recording
 
 dev_dependencies:
   lints: ^6.0.0

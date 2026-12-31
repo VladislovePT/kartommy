@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../sync/sync_controller.dart';
 import 'glass.dart';
+import 'storage.dart';
 import 'theme.dart';
 
 /// Signs in with Google when nobody is, and syncs otherwise.
@@ -18,7 +19,15 @@ class SyncButton extends StatelessWidget {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text(sync.problem ?? 'Everything is synced.')),
+        SnackBar(
+          content: Text(
+            sync.problem ??
+                [
+                  'Everything is synced.',
+                  if (sync.cloud case final cloud?) '${storageUsed(cloud)}.',
+                ].join(' '),
+          ),
+        ),
       );
   }
 

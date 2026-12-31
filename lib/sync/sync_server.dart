@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:kartommy_recording/recording.dart';
 
 import 'access_login.dart';
 
@@ -10,6 +14,46 @@ class RemoteItem {
 
   final int rev;
   final bool deleted, hasData;
+}
+
+/// The room that the user's recordings take on the server.
+class CloudStorage {
+  CloudStorage({required this.used, this.limit, Map<String, int>? sizes})
+    : sizes = sizes ?? {};
+
+  /// In bytes.
+  int used;
+
+  /// Null when there is none.
+  final int? limit;
+
+  /// By session. A recording is packed there, so it takes less than here.
+  final Map<String, int> sizes;
+
+  bool fits(int size) => limit == null || used + size <= limit!;
+
+  void add(String session, int size) {
+    remove(session);
+    sizes[session] = size;
+    used += size;
+  }
+
+  void remove(String session) => used -= sizes.remove(session) ?? 0;
+
+  Map<String, dynamic> toJson() => {
+    'used': used,
+    'limit': limit,
+    'sizes': sizes,
+  };
+
+  factory CloudStorage.fromJson(Map<String, dynamic> j) => CloudStorage(
+    used: j['used'] as int,
+    limit: j['limit'] as int?,
+    sizes: {
+      for (final MapEntry(:key, :value) in (j['sizes'] as Map).entries)
+        key as String: value as int,
+    },
+  );
 }
 
 /// The server did not want one particular item. The others can still go on.
@@ -79,23 +123,67 @@ class SyncServer {
   Future<void> delete(String key) async =>
       (await _open('DELETE', '/api/items/$key', item: key)).drain<void>();
 
-  Future<Stream<List<int>>> data(String id) =>
-      _open('GET', '/api/data/$id', item: 'session/$id');
+  /// Null when the server is from before 1.45. It also cannot take packed
+  /// recordings then.
+  Future<CloudStorage?> storage() async {
+    try {
+      return CloudStorage.fromJson(
+        await _json(await _open('GET', '/api/storage', item: 'storage')),
+      );
+    } on ItemRefused {
+      return null;
+    }
+  }
 
-  Future<void> putData(String id, File file) async => (await _open(
+  Future<Stream<List<int>>> data(String id) async => _unpacked(
+    await _open('GET', '/api/data/$id?as=packed', item: 'session/$id'),
+  );
+
+  /// Sends the recording as it is on the phone.
+  Future<void> putData(String id, File file) async =>
+      _putData(id, await file.length(), file.openRead);
+
+  Future<void> putPacked(String id, Uint8List packed) =>
+      _putData(id, packed.length, () => Stream.value(packed));
+
+  Future<void> _putData(
+    String id,
+    int length,
+    Stream<List<int>> Function() body,
+  ) async => (await _open(
     'PUT',
     '/api/data/$id',
     item: 'session/$id',
-    length: await file.length(),
-    body: file.openRead,
+    length: length,
+    body: body,
   )).drain<void>();
+
+  /// An older server sends the recording as it was.
+  static Future<Stream<List<int>>> _unpacked(HttpClientResponse r) async {
+    if (r.headers.contentType?.mimeType != 'application/x-kartommy-packed') {
+      return r;
+    }
+    final packed = BytesBuilder(copy: false);
+    await r.forEach(packed.add);
+    return Stream.value(await _unpack(packed.takeBytes()));
+  }
+
+  /// Beside the app, because a long session takes a moment.
+  static Future<Uint8List> _unpack(Uint8List packed) =>
+      Isolate.run(() => unpack(packed));
 
   /// Everyone on the server with what they share, and the user's own name.
   Future<Map<String, dynamic>> people() async =>
       _json(await _open('GET', '/api/people', item: 'people'));
 
-  Future<Stream<List<int>>> sharedData(String person, String id) =>
-      _open('GET', '/api/people/$person/data/$id', item: 'session/$id');
+  Future<Stream<List<int>>> sharedData(String person, String id) async =>
+      _unpacked(
+        await _open(
+          'GET',
+          '/api/people/$person/data/$id?as=packed',
+          item: 'session/$id',
+        ),
+      );
 
   /// The leaderboards of published laps for one layout of a track.
   Future<Map<String, dynamic>> lapBoards(String track) async => _json(

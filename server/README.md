@@ -95,11 +95,31 @@ You can still update by hand with `bash install.sh`, or without the installer wi
 
 ## Your data
 
-It is in the Docker volume `kartommy`, in one folder per email address. An hour of
-driving takes about 8 MB. To make a copy:
+It is in the Docker volume `kartommy`, in one folder per email address. Recordings are kept
+small: 46 minutes of a RaceChrono import went from 6.0 MB to 0.28 MB, and real RaceBox drives,
+which also have shaking sensors in them, should take 1 to 2 MB an hour. Nothing is lost by it.
+Recordings from before 1.45 are made small the first time that version starts. To make a copy:
 
     cd /opt/kartommy/server
     docker compose cp kartommy:/data ./backup
+
+## Storage limit
+
+Each person can keep 100 MB of recordings. What does not fit any more stays on their phone,
+and nothing is deleted. To change that, add these lines to `.env`, or edit them:
+
+    cd /opt/kartommy/server
+    nano .env
+
+    STORAGE_MB=250
+    STORAGE_MB_FOR=you@example.com=0,ana@example.com=1000
+
+The first is for everybody, in MB, and 0 means no limit. The second is for some people. Then:
+
+    docker compose up -d --no-build
+
+A lower limit deletes nothing either: it only stops new recordings. Only the recordings of
+someone's sessions count, not tracks, events or offers to friends.
 
 ## Supported tracks
 

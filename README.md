@@ -430,6 +430,28 @@ server unless you type another address in the settings. To run your own, see
   out of a saved session afterwards, from one pit stop to the next. Your friend accepts
   or declines it in their own app, and until then it stays with you.
 
+### Room in the cloud
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>What a session takes</b><br>
+      <img src="docs/screenshots/storage_sessions.png" width="230" alt="Three sessions of Batalha, each with its size on the phone and in the cloud, and one that is not in the cloud"><br>
+      In every list of your sessions: on the phone, and in the cloud. The yellow cloud means that there was no room.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>How full it is</b><br>
+      <img src="docs/screenshots/storage_sync.png" width="230" alt="Sync page with a red bar, 99.7 of 100 MB used by 92 sessions"><br>
+      Under Settings > Sync.
+    </td>
+  </tr>
+</table>
+
+- **Smaller in the cloud:** the app packs a session before it uploads it and unpacks it after
+  a download, on its own. Nothing in it is lost.
+- **When the cloud is full,** new sessions stay on your phone and everything else goes on
+  syncing. Nothing is deleted. They go up by themselves once there is room.
+
 ## Sport
 
 Set up a team for a race and watch each other live. Everyone signs in to the same server,

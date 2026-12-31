@@ -1,0 +1,7 @@
+name: kartommy_recording
+description: Makes KarTommy recordings small for the server, and brings them back.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.8.0

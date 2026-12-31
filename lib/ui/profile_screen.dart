@@ -11,6 +11,7 @@ import 'home_screen.dart';
 import 'kart_picker.dart';
 import 'pages.dart';
 import 'session_screen.dart';
+import 'storage.dart';
 import 'theme.dart';
 
 /// All sessions of one person at one track with one kind of kart.
@@ -307,11 +308,31 @@ class _PersonSessionsState extends State<PersonSessions> {
     ),
   );
 
+  /// With how much room the user's own sessions take, here and on the server.
+  Widget _details(SessionInfo s, Friend? friend, String text) {
+    final here = friend == null ? app.sizeHere(s) : null;
+    if (here == null) return Text(text);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(text),
+        const SizedBox(height: 3),
+        SessionSizes(
+          here: here,
+          cloud: _sync?.cloud?.sizes[s.id],
+          noRoom: _sync?.withoutRoom.contains(s.id) ?? false,
+        ),
+      ],
+    );
+  }
+
   Widget _session(SessionInfo s, Friend? friend, int? best) {
     final downloaded = friend == null || _sync!.friends.isDownloaded(friend, s);
     return ListTile(
       title: Text(formatDate(s.startedAt)),
-      subtitle: Text(
+      subtitle: _details(
+        s,
+        friend,
         [
           count(s.lapCount, 'lap', 'laps'),
           if (s.weather == Weather.wet) 'wet',

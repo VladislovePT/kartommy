@@ -13,6 +13,42 @@ import 'live.dart';
 import 'tracks.dart';
 import 'transfers.dart';
 
+/// How many bytes of recordings each person can keep. Null is without a limit.
+class StorageLimits {
+  const StorageLimits([this.standard, this.others = const {}]);
+
+  final int? standard;
+
+  /// For those with another limit, by email address in small letters.
+  final Map<String, int?> others;
+
+  int? of(String email) => others.containsKey(email) ? others[email] : standard;
+
+  /// From the settings: [standard] is a number of MB, and [others] is like
+  /// "a@example.com=500, b@example.com=0", where 0 is without a limit.
+  static StorageLimits parse(String standard, String others) {
+    int? bytes(String text) {
+      final mb = int.parse(text.trim());
+      if (mb < 0) throw FormatException('Not a size', text);
+      return mb == 0 ? null : mb * 1000 * 1000;
+    }
+
+    final some = <String, int?>{};
+    for (final part in others.toLowerCase().split(RegExp(r'[\s,;]+'))) {
+      if (part.isEmpty) continue;
+      if (part.split('=') case [final email, final size]) {
+        some[email] = bytes(size);
+      } else {
+        throw FormatException('Not like a@example.com=500', part);
+      }
+    }
+    return StorageLimits(
+      standard.trim().isEmpty ? null : bytes(standard),
+      some,
+    );
+  }
+}
+
 class _Refusal implements Exception {
   const _Refusal(this.status, this.message);
 
@@ -29,7 +65,10 @@ class _Refusal implements Exception {
 ///   PUT    /api/items/KIND/ID       {rev}
 ///   DELETE /api/items/KIND/ID       {rev}
 ///   GET    /api/data/ID             the recording of a session
-///   PUT    /api/data/ID
+///   PUT    /api/data/ID             as it is, or packed (recording/), and 409
+///                                   when the person has no room left
+///   GET    /api/storage             {used, limit, sizes: {ID: bytes}}: the room
+///                                   that recordings take. No limit is null
 ///   GET    /api/tracks              {tracks}: the officially supported ones, in short
 ///   GET    /api/tracks/ID           one of them
 ///   DELETE /api/tracks/ID           an admin takes it off the list
@@ -85,6 +124,9 @@ class _Refusal implements Exception {
 ///   DELETE /api/events/ID/photos/ID
 ///   PUT    /api/events/ID/results/ID      a drive: {driver, laps, bestUs, at}
 ///
+/// With ?as=packed a recording may come packed, which its content type says.
+/// Phones from before 1.45 do not ask for that and get it as it was.
+///
 /// Admins are the email addresses in ADMINS. For anyone else their addresses do
 /// not exist.
 ///
@@ -101,6 +143,7 @@ class KartommyServer {
     this.version = '',
     this.tracks,
     this.admins = const {},
+    this.storage = const StorageLimits(),
   });
 
   /// The address that opens the app on the phone, at the end of a sign-in.
@@ -118,6 +161,9 @@ class KartommyServer {
   /// The email addresses, in small letters, of those who approve tracks.
   final Set<String> admins;
 
+  /// How much room each person has.
+  final StorageLimits storage;
+
   // Never mistaken for a person's folder, because these have no @.
   late final Future<SupportedTracks> _tracks = SupportedTracks.load(
     tracks ?? Directory('tracks'),
@@ -134,8 +180,9 @@ class KartommyServer {
   static const maxName = 40;
   static const maxItem = 1024 * 1024;
 
-  /// About twelve hours of driving, and the most Cloudflare lets through.
-  static const maxData = 100 * 1000 * 1000;
+  /// About twelve hours of driving when it is not packed, and the most that
+  /// Cloudflare lets through.
+  static const maxData = Archive.maxLength;
 
   final Map<String, Future<Archive>> _archives = {};
   final _live = LiveStreams();
@@ -144,7 +191,19 @@ class KartommyServer {
     final server = await HttpServer.bind(address, port);
     server.idleTimeout = const Duration(minutes: 2);
     server.listen((request) => unawaited(_handle(request)));
+    unawaited(_packAll());
     return server;
+  }
+
+  /// What came in before the server could pack.
+  Future<void> _packAll() async {
+    try {
+      for (final email in await _emails()) {
+        await (await _open(email)).packAll();
+      }
+    } catch (e) {
+      stderr.writeln('Not everything could be packed: $e');
+    }
   }
 
   Future<void> _handle(HttpRequest request) async {
@@ -216,7 +275,13 @@ class KartommyServer {
           when Archive.kinds.contains(kind) && Archive.validId(id):
         await _item(method, archive, '$kind/$id', request);
       case (final method, ['api', 'data', final id]) when Archive.validId(id):
-        await _data(method, archive, id, request);
+        await _data(method, archive, id, email, request);
+      case ('GET', ['api', 'storage']):
+        _json(response, {
+          'used': archive.used,
+          'limit': storage.of(email),
+          'sizes': archive.sizes,
+        });
       case ('GET', ['api', 'tracks']):
         _json(response, {'tracks': (await _tracks).list});
       case ('GET', ['api', 'tracks', final id]):
@@ -247,7 +312,7 @@ class KartommyServer {
         await _rename(archive, request);
       case ('GET', ['api', 'people', final person, 'data', final id])
           when Archive.validId(id):
-        await _sharedData(person, id, response);
+        await _sharedData(person, id, request);
       case ('GET', ['api', 'laps', final track]):
         _json(response, await _lapBoards(track, email));
       case (
@@ -784,12 +849,12 @@ class KartommyServer {
   Future<void> _sharedData(
     String person,
     String id,
-    HttpResponse response,
+    HttpRequest request,
   ) async {
     for (final email in await _emails()) {
       if (_personId(email) != person) continue;
-      final file = (await _open(email)).sharedData(id);
-      if (file != null) return _send(file, response);
+      final recording = (await _open(email)).sharedData(id);
+      if (recording != null) return _sendRecording(recording, request);
     }
     throw const _Refusal(404, 'Not shared');
   }
@@ -844,12 +909,12 @@ class KartommyServer {
             _personId(l.email) != person) {
           continue;
         }
+        final recording = (await _open(l.email)).data(l.session);
+        if (recording == null) break;
         response.headers
           ..contentType = ContentType.binary
           ..contentLength = l.to - l.from;
-        return response.addStream(
-          l.read((await _open(l.email)).data(l.session)),
-        );
+        return response.addStream(l.read(recording));
       }
     }
     throw const _Refusal(404, 'Not on the leaderboard');
@@ -914,7 +979,19 @@ class KartommyServer {
         final from = all[id]?.from;
         if (from == null) throw gone;
         final sender = _name(from, await _open(from));
-        if (!await all.accept(id, email, archive, sender)) throw gone;
+        final bool done;
+        try {
+          done = await all.accept(
+            id,
+            email,
+            archive,
+            sender,
+            limit: storage.of(email),
+          );
+        } on StorageFull {
+          throw _full;
+        }
+        if (!done) throw gone;
       case ('POST', 'decline'):
         if (!await all.decline(id, email)) throw gone;
       case ('DELETE', null):
@@ -935,19 +1012,52 @@ class KartommyServer {
     await response.addStream(file.openRead());
   }
 
+  /// What it says when a packed recording comes.
+  static final packedType = ContentType('application', 'x-kartommy-packed');
+
+  static Future<void> _sendRecording(
+    Recording recording,
+    HttpRequest request,
+  ) async {
+    final asIs =
+        !recording.packed || request.uri.queryParameters['as'] == 'packed';
+    request.response.headers
+      ..contentType = recording.packed && asIs ? packedType : ContentType.binary
+      ..contentLength = asIs ? recording.size : recording.length;
+    await request.response.addStream(
+      asIs ? recording.file.openRead() : recording.read(),
+    );
+  }
+
+  static const _full = _Refusal(
+    409,
+    'Your cloud storage is full. Delete sessions to make room.',
+  );
+
   Future<void> _data(
     String method,
     Archive archive,
     String id,
+    String email,
     HttpRequest request,
   ) async {
     switch (method) {
       case 'GET':
-        final file = archive.data(id);
-        if (!await file.exists()) throw const _Refusal(404, 'Not here');
-        await _send(file, request.response);
+        final recording = archive.data(id);
+        if (recording == null) throw const _Refusal(404, 'Not here');
+        await _sendRecording(recording, request);
       case 'PUT':
-        await archive.putData(id, _limited(request, maxData));
+        try {
+          await archive.putData(
+            id,
+            _limited(request, maxData),
+            limit: storage.of(email),
+          );
+        } on StorageFull {
+          throw _full;
+        } on FormatException {
+          throw const _Refusal(400, 'The recording is damaged');
+        }
         _json(request.response, {'ok': true});
       default:
         throw const _Refusal(405, 'Not possible here');
