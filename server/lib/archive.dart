@@ -69,6 +69,16 @@ class Archive {
     await tmp.rename(file.path);
   }
 
+  /// Every session that is not deleted, by ID.
+  Iterable<(String, Map<dynamic, dynamic>)> get sessions sync* {
+    for (final MapEntry(:key, value: item) in _items.entries) {
+      if (item.value case final Map<dynamic, dynamic> value
+          when key.startsWith('session/')) {
+        yield (key.split('/').last, value);
+      }
+    }
+  }
+
   /// The sessions that the person shares, complete with their recording.
   Iterable<Map<dynamic, dynamic>> get shared sync* {
     for (final MapEntry(:key, value: item) in _items.entries) {

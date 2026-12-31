@@ -7,6 +7,7 @@ import '../core/analysis.dart';
 import '../core/cut.dart';
 import '../core/kart.dart';
 import '../core/lap_timer.dart';
+import '../core/published.dart';
 import '../core/racebox_protocol.dart';
 import '../core/sample.dart';
 import '../core/track.dart';
@@ -25,6 +26,7 @@ class SessionInfo {
     this.bestLapUs,
     this.simulated = false,
     this.shared = false,
+    this.published,
     this.from,
     this.event,
   });
@@ -52,6 +54,9 @@ class SessionInfo {
   /// Friends on the same server may see and download it.
   final bool shared;
 
+  /// Its fastest laps, when they are on the leaderboard of the track.
+  final PublishedLaps? published;
+
   /// The friend whose phone recorded it and who handed it over.
   final String? from;
 
@@ -65,6 +70,7 @@ class SessionInfo {
     required int lapCount,
     required int? bestLapUs,
     required bool shared,
+    required PublishedLaps? published,
   }) => SessionInfo(
     id: id,
     startedAt: startedAt,
@@ -76,6 +82,7 @@ class SessionInfo {
     bestLapUs: bestLapUs,
     simulated: simulated,
     shared: shared,
+    published: published,
     from: from,
     event: event,
   );
@@ -87,6 +94,8 @@ class SessionInfo {
     lapCount: timer?.laps.length ?? 0,
     bestLapUs: timer?.best?.durationUs,
     shared: shared,
+    // Those were timed with the lines from before.
+    published: null,
   );
 
   SessionInfo withShared(bool shared) => _copy(
@@ -96,6 +105,7 @@ class SessionInfo {
     lapCount: lapCount,
     bestLapUs: bestLapUs,
     shared: shared,
+    published: published,
   );
 
   SessionInfo withKart(String? kart) => _copy(
@@ -105,6 +115,7 @@ class SessionInfo {
     lapCount: lapCount,
     bestLapUs: bestLapUs,
     shared: shared,
+    published: published,
   );
 
   SessionInfo withWeather(Weather? weather) => _copy(
@@ -114,10 +125,22 @@ class SessionInfo {
     lapCount: lapCount,
     bestLapUs: bestLapUs,
     shared: shared,
+    published: published,
+  );
+
+  SessionInfo withPublished(PublishedLaps? published) => _copy(
+    track: track,
+    kart: kart,
+    weather: weather,
+    lapCount: lapCount,
+    bestLapUs: bestLapUs,
+    shared: shared,
+    published: published,
   );
 
   /// A part of this session, or what remains of it, as a session of its own.
-  /// The event has the whole one already.
+  /// The event has the whole one already. Its laps are not published, because
+  /// they are somewhere else in the recording.
   SessionInfo part(
     String id, {
     required DateTime startedAt,
@@ -149,6 +172,7 @@ class SessionInfo {
     'kart': ?kart,
     'weather': ?weather?.name,
     if (shared) 'shared': true,
+    'published': ?published?.toJson(),
     'from': ?from,
     'event': ?event,
   };
@@ -172,6 +196,7 @@ class SessionInfo {
           'Example with simulated laps',
         }.contains(j['device']),
     shared: j['shared'] == true,
+    published: PublishedLaps.parse(j['published']),
     from: j['from'] as String?,
     event: j['event'] as String?,
   );
@@ -186,6 +211,8 @@ class SessionInfo {
 ///   events.json                events of the user's teams
 ///   events/EVENT/PERSON.rbx    the best laps of teammates
 ///   events/EVENT/PHOTO-REV.jpg pictures of the pit plan
+///   boards.json                leaderboards of published laps
+///   boards/LAP.rbx             laps downloaded from them
 ///   friends/PERSON/ID.rbx      recordings downloaded from them
 ///   sessions/ID/session.json   summary and track
 ///   sessions/ID/data.rbx       the messages from the RaceBox, unchanged
@@ -313,6 +340,21 @@ class Store {
     Stream<List<int>> bytes,
   ) => _receive(eventPhoto(event, photo, rev), bytes);
 
+  File get _boards => File('${root.path}/boards.json');
+
+  Future<Map<String, dynamic>> loadBoards() async => await _boards.exists()
+      ? jsonDecode(await _boards.readAsString()) as Map<String, dynamic>
+      : {};
+
+  Future<void> saveBoards(Map<String, dynamic> b) => _write(_boards, b);
+
+  File boardLap(String key) => File('${root.path}/boards/$key.rbx');
+
+  Future<void> saveBoardLap(String key, Stream<List<int>> bytes) =>
+      _receive(boardLap(key), bytes);
+
+  Future<List<Sample>> loadBoardLap(String key) => _read(boardLap(key));
+
   File friendFile(String person, String session) =>
       File('${root.path}/friends/$person/$session.rbx');
 
@@ -389,6 +431,14 @@ class Store {
       return best == null ? null : LapTrace.build(samples, best, track.finish);
     },
   );
+
+  /// Where the fastest laps of a session are in its recording.
+  Future<List<LapSlice>> findLaps(String id, Track track) {
+    final path = _data(id).path;
+    return Isolate.run(
+      () async => PublishedLaps.find(await File(path).readAsBytes(), track),
+    );
+  }
 
   /// Only the recording of the best lap of a session, with its time.
   Future<({Uint8List recording, Lap lap})?> cutBestLap(String id, Track track) {

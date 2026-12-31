@@ -17,13 +17,14 @@ track you won or lost time. Made for personal use.
 3. [Live timing](#live-timing)
 4. [Compare your laps](#compare-your-laps)
 5. [Tracks and karts](#tracks-and-karts)
-6. [Euroindy's leaderboard](#euroindys-leaderboard)
-7. [Friends and sync](#friends-and-sync)
-8. [Sport](#sport)
-9. [Settings and updates](#settings-and-updates)
-10. [What comes next](#what-comes-next)
-11. [For developers](#for-developers)
-12. [License](#license)
+6. [Fastest laps](#fastest-laps)
+7. [Euroindy's leaderboard](#euroindys-leaderboard)
+8. [Friends and sync](#friends-and-sync)
+9. [Sport](#sport)
+10. [Settings and updates](#settings-and-updates)
+11. [What comes next](#what-comes-next)
+12. [For developers](#for-developers)
+13. [License](#license)
 
 The laps, drivers and friends in the pictures are made up.
 
@@ -317,6 +318,28 @@ These tracks are included, with details, layout, numbered corners and satellite 
   session. The best lap ever, the ghost and the list of sessions are for that kart only.
 - **Clear or wet:** say so before you start, or later on the page of the session. "Wet" goes
   back to clear by itself the next day. The list of sessions shows which were wet.
+
+## Fastest laps
+
+Every track has a top 20 of laps that you and your friends published, for each layout,
+kind of kart and weather. One driver can hold several places. Open it from the track page
+with "Fastest laps".
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <b>The top 20</b><br>
+      <img src="docs/screenshots/fastest_laps.png" width="230" alt="The fastest laps at Batalha with 390 cc karts in clear weather: Ana first and second, you third"><br>
+      Tap a lap to compare it with your best one on the map.
+    </td>
+  </tr>
+</table>
+
+- **Add your laps:** open a session, set its kart and weather, and turn on "Leaderboard".
+  If a friend drove, type their name. Turning it off takes the laps away again.
+- **What others see:** the time, line and speed of laps in the top 20. The rest of the
+  session stays private. Simulated laps do not count.
+- Needs a sign-in, see [Friends and sync](#friends-and-sync).
 
 ## Euroindy's leaderboard
 

@@ -17,6 +17,7 @@ import 'glass.dart';
 import 'kart_picker.dart';
 import 'lap_map_screen.dart';
 import 'pages.dart';
+import 'publish_dialog.dart';
 import 'theme.dart';
 import 'track_builder_screen.dart';
 import 'track_edit_screen.dart';
@@ -107,6 +108,32 @@ class _SessionScreenState extends State<SessionScreen> {
   Future<void> _share(bool shared) async {
     final updated = await widget.app.share(_session, shared);
     if (mounted) setState(() => _session = updated);
+  }
+
+  bool _publishing = false;
+
+  Future<void> _publish(bool on) async {
+    final app = widget.app;
+    final choice = on ? await PublishDialog.show(context, app) : null;
+    if (on && choice == null || !mounted) return;
+    setState(() => _publishing = true);
+    SessionInfo? updated;
+    try {
+      updated = choice == null
+          ? await app.unpublish(_session)
+          : await app.publish(_session, driver: choice.driver);
+    } on FileSystemException {
+      _say('This recording could not be read.');
+    }
+    if (!mounted) return;
+    setState(() {
+      _publishing = false;
+      _session = updated ?? _session;
+    });
+    if (updated == null) return;
+    if (on && updated.published == null) {
+      _say('No lap here was timed well enough.');
+    }
   }
 
   Future<void> _chooseKart() async {
@@ -435,27 +462,46 @@ class _SessionScreenState extends State<SessionScreen> {
               padding: const EdgeInsets.only(bottom: 16),
               child: Card(
                 clipBehavior: Clip.antiAlias,
-                child: SwitchListTile(
-                  title: const Text('Share with friends'),
-                  subtitle: Text(
-                    !_session.shared && !widget.app.canShare(_session)
-                        ? 'You already share '
-                              '${AppController.maxSharedSimulated} simulated '
-                              'sessions. Stop sharing one of them first.'
-                        : _session.shared
-                        ? 'Everyone on your server can download it. If you '
-                              'stop sharing, copies they have stay with them.'
-                        : 'Only you can see this session.',
-                  ),
-                  value: _session.shared,
-                  onChanged: _session.shared || widget.app.canShare(_session)
-                      ? _share
-                      : null,
-                ),
+                child: Column(children: [_shareSwitch(), _publishSwitch()]),
               ),
             ),
     );
   }
+
+  Widget _publishSwitch() {
+    final published = _session.published;
+    final why = widget.app.whyNotPublish(_session);
+    final driver = published?.driver;
+    return SwitchListTile(
+      title: const Text('Leaderboard'),
+      subtitle: Text(
+        published != null
+            ? 'The fastest laps${driver == null ? '' : ' of $driver'} count '
+                  'for the top 20 of this track.'
+            : why ?? 'Put the fastest laps in the top 20 of this track.',
+      ),
+      value: published != null,
+      onChanged: _publishing || published == null && why != null
+          ? null
+          : _publish,
+    );
+  }
+
+  Widget _shareSwitch() => SwitchListTile(
+    title: const Text('Share with friends'),
+    subtitle: Text(
+      !_session.shared && !widget.app.canShare(_session)
+          ? 'You already share '
+                '${AppController.maxSharedSimulated} simulated '
+                'sessions. Stop sharing one of them first.'
+          : _session.shared
+          ? 'Everyone on your server can download it. If you '
+                'stop sharing, copies they have stay with them.'
+          : 'Only you can see this session.',
+    ),
+    value: _session.shared,
+    onChanged: _session.shared || widget.app.canShare(_session) ? _share : null,
+  );
 
   /// For when a friend drove, and what was offered already.
   Widget _transfers() {

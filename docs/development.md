@@ -81,6 +81,11 @@ Press it before publishing an app that needs something new from the server. See 
 - Lap comparison (`lib/core/analysis.dart`) matches two laps by position, so the
   delta is between the same places on the track. Differences below 1.5 m sideways
   or 5 m in slowing down are left out, because GPS cannot show them reliably.
+- Leaderboards of published laps are not stored anywhere. A published session says where
+  its fastest laps are in its recording (`lib/core/published.dart`), and the server builds
+  the boards from all sessions and gives out only those bytes (`server/lib/laps.dart`).
+  `SyncController.refreshBoards` and `downloadLap` fetch them, and `LapBoards.read` gives
+  the readings of a lap, with position and speed.
 - Consistency (`lib/core/consistency.dart`) is the standard deviation of the time
   through each corner. Laps more than 7% off the best start switched off.
 - The grip circle (`lib/core/grip.dart`) works out g from speed and direction, not from
