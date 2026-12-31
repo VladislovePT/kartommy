@@ -171,11 +171,10 @@ class _RaceScreenState extends State<RaceScreen>
 
   static bool _onMap(RaceDriver d) => !d.hidden && !d.watcher.ended;
 
-  late final List<LatLng> _outline = switch (_event?.track.finish) {
-    final finish? => [
+  late final List<LatLng> _outline = switch (_event?.track) {
+    final track? => [
       for (final (lat, lon)
-          in venueAt(finish.latitude, finish.longitude)?.outline ??
-              const <(double, double)>[])
+          in venueOf(track)?.outline ?? const <(double, double)>[])
         LatLng(lat, lon),
     ],
     null => const [],

@@ -49,9 +49,9 @@ class _ArcadeRoadState extends State<ArcadeRoad>
   /// The middle of the track where it is built in. Elsewhere the lap to beat
   /// takes its place.
   late final List<Point<double>>? _outline = () {
-    final finish = _finish;
-    if (finish == null) return null;
-    final venue = venueAt(finish.latitude, finish.longitude);
+    final track = widget.session.info.track;
+    if (track == null) return null;
+    final finish = track.finish, venue = venueOf(track);
     return venue == null
         ? null
         : [

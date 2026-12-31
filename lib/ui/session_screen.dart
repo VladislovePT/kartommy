@@ -17,6 +17,7 @@ import 'kart_picker.dart';
 import 'lap_map_screen.dart';
 import 'pages.dart';
 import 'theme.dart';
+import 'track_builder_screen.dart';
 import 'track_edit_screen.dart';
 import 'track_map.dart';
 import 'transfer_screen.dart';
@@ -184,7 +185,7 @@ class _SessionScreenState extends State<SessionScreen> {
     final track = await Navigator.push<Track>(
       context,
       MaterialPageRoute(
-        builder: (_) => TrackEditScreen(widget.app, trace: _samples!),
+        builder: (_) => TrackBuilderScreen.fresh(widget.app, trace: _samples!),
       ),
     );
     if (track != null) await _retime(track);

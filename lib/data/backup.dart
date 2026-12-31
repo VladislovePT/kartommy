@@ -5,7 +5,7 @@ import 'dart:isolate';
 import 'package:archive/archive_io.dart';
 
 import '../core/pit_zone.dart';
-import '../core/track.dart';
+import '../core/venues.dart';
 import 'store.dart';
 
 /// Why a file cannot be restored, in words for the user.
@@ -46,7 +46,7 @@ class Backup {
   final List<SessionInfo> sessions;
 
   /// Tracks that the user drew, or whose lines they moved.
-  final List<Track> tracks;
+  final List<SavedTrack> tracks;
 
   /// Pit zones that the user drew, by place.
   final Map<String, PitZone> pitZones;
@@ -64,7 +64,7 @@ class Backup {
     required Store store,
     required List<SessionInfo> sessions,
     required bool complete,
-    List<Track> tracks = const [],
+    List<SavedTrack> tracks = const [],
     Map<String, PitZone> pitZones = const {},
     String? version,
   }) async {
@@ -145,7 +145,7 @@ class Backup {
             ..sort((a, b) => b.startedAt.compareTo(a.startedAt)),
           tracks: [
             for (final t in json['tracks'] as List? ?? const [])
-              Track.fromJson(t as Map<String, dynamic>),
+              SavedTrack.fromJson(t as Map<String, dynamic>),
           ],
           pitZones: {
             for (final MapEntry(:key, :value)

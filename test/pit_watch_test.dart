@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -17,7 +16,7 @@ import 'package:kartommy/ui/live_screen.dart';
 import 'package:kartommy/ui/message_banner.dart';
 import 'package:kartommy/ui/message_view.dart';
 import 'package:kartommy/ui/pit_dashboard.dart';
-import 'package:kartommy/ui/pit_zone_screen.dart';
+import 'package:kartommy/ui/track_builder_screen.dart';
 import 'package:kartommy/ui/theme.dart';
 import 'package:kartommy/ui/track_map.dart';
 import 'package:material_ui/material_ui.dart';
@@ -374,11 +373,13 @@ void main() {
       MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: karTommyTheme(),
-        home: PitZoneScreen(vlad, batalha.layouts.first),
+        home: TrackBuilderScreen.ofVenue(vlad, batalha),
       ),
     );
     await step();
     if (screenshots) await waitUntil(tester, () => false);
+    await tester.tap(find.text('Pit'));
+    await step();
     await shot('zone');
     final before = vlad.pitZone(batalha.layouts.first)!.corners;
     await tester.tap(find.text('Add a corner'));
@@ -391,18 +392,14 @@ void main() {
     expect(after, hasLength(before.length + 1));
     final kartAt = vlad.latest.value!;
     expect(after[1], (kartAt.latitude, kartAt.longitude));
-    final settings = File('${vlad.store.root.path}/settings.json');
-    await waitUntil(
-      tester,
-      () =>
-          ((jsonDecode(settings.readAsStringSync()) as Map)['pitZones'] as Map)
-              .isNotEmpty,
-    );
+    final tracks = File('${vlad.store.root.path}/tracks.json');
+    await waitUntil(tester, tracks.existsSync);
     final again = AppController(vlad.store);
     unawaited(again.load());
     await waitUntil(tester, () => again.detectPits);
     expect(again.pitZone(batalha.layouts.first)!.corners, after);
-    expect(again.ownPitZone(batalha.layouts.first), isTrue);
+    expect(again.isEdited(batalha), isTrue);
+    useOwnVenues(const []);
 
     await tester.pumpWidget(const SizedBox());
     unawaited(vlad.stopSession());

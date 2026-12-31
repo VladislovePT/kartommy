@@ -10,6 +10,7 @@ import '../core/lap_timer.dart';
 import '../core/racebox_protocol.dart';
 import '../core/sample.dart';
 import '../core/track.dart';
+import '../core/venues.dart';
 
 class SessionInfo {
   const SessionInfo({
@@ -197,15 +198,15 @@ class Store {
     return write;
   }
 
-  Future<List<Track>> loadTracks() async {
+  Future<List<SavedTrack>> loadTracks() async {
     if (!await _tracks.exists()) return [];
     return [
       for (final t in jsonDecode(await _tracks.readAsString()) as List)
-        Track.fromJson(t as Map<String, dynamic>),
+        SavedTrack.fromJson(t as Map<String, dynamic>),
     ];
   }
 
-  Future<void> saveTracks(List<Track> tracks) =>
+  Future<void> saveTracks(List<SavedTrack> tracks) =>
       _write(_tracks, [for (final t in tracks) t.toJson()]);
 
   Future<Map<String, dynamic>> loadSettings() async => await _settings.exists()

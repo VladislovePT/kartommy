@@ -384,11 +384,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             subtitle: Text(
                               track == null
                                   ? 'You can also record without one'
-                                  : venueAt(
-                                          track.finish.latitude,
-                                          track.finish.longitude,
-                                        )?.place ??
-                                        'Your own track',
+                                  : venueOf(track)?.place ?? 'Your own track',
                             ),
                             trailing: const Icon(Icons.chevron_right),
                           ),

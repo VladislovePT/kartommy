@@ -272,8 +272,28 @@ These tracks are included, with details, layout, numbered corners and satellite 
   Download one before you go, and it is on your track list, also without a connection.
   Corrections arrive with a sync. Needs a sign-in, see
   [server/README.md](server/README.md).
-- **Your own tracks:** place a start/finish line and any number of sector lines on a
-  map, at the kart's position, or on a drive you already recorded.
+- **Your own tracks:** "New track" opens the track builder. Only a name and a start line
+  are needed, placed on the map, at the kart's position, or on a drive you recorded.
+  Everything else is optional:
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>Outline</b><br>
+      <img src="docs/screenshots/builder_outline.png" width="230" alt="The track builder with the outline of Batalha, taken from the best lap of a drive"><br>
+      The best lap of a drive gives the shape. Pull it to the middle of the track where it is off, or draw it by hand.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>Corners</b><br>
+      <img src="docs/screenshots/builder_corners.png" width="230" alt="The track builder with ten numbered corners on the outline"><br>
+      Found along the outline. Move, add or remove them, and they are numbered again.
+    </td>
+  </tr>
+</table>
+
+- **Change a supported track:** "Edit the track" in its menu makes a version of your own,
+  and "Back to the official version" undoes it. "Add another layout" starts a second
+  track at the same place.
 - **Karts are kept apart:** choose the kart before you start, or set it on a saved
   session. The best lap ever, the ghost and the list of sessions are for that kart only.
 
@@ -433,7 +453,7 @@ shows you the time in the pit.
     <td width="50%" align="center" valign="top">
       <b>The pit zone</b><br>
       <img src="docs/screenshots/detect_zone.png" width="230" alt="The pit zone of Batalha on the satellite photo, with a dot at each corner"><br>
-      Under Tracks, in the menu of a track. Batalha has a zone, for other tracks draw one.
+      Under Tracks, "Edit the track" in the menu, then Pit. Batalha has a zone, for other tracks draw one.
     </td>
   </tr>
 </table>

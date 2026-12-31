@@ -364,7 +364,7 @@ class TrackBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final track = _track, finish = track.finish;
-    final venue = venueAt(finish.latitude, finish.longitude);
+    final venue = venueOf(track);
     final outline = [
       for (final (lat, lon) in venue?.outline ?? const <(double, double)>[])
         LatLng(lat, lon),
