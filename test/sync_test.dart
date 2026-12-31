@@ -399,6 +399,14 @@ void main() {
       lessThan(laps.last.us + 2100000),
     );
 
+    // Ana's laps show Vlad where to brake.
+    final [clear] = vlad.app.zoneBoards(KartSimulator.track);
+    final zones = await vlad.app.findBoardZones(KartSimulator.track, clear);
+    expect(
+      [for (final l in zones!.laps) l.lap.durationUs],
+      [for (final l in laps.take(zones.laps.length)) l.us],
+    );
+
     // Vlad has a recording that Rui drove.
     final ruis = await vlad.drive(110);
     await vlad.app.setKart([ruis], '390CC');

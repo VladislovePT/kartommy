@@ -39,6 +39,7 @@ import 'data/store.dart';
 import 'device/kart_device.dart';
 import 'device/phone_files.dart';
 import 'sync/friends.dart';
+import 'sync/lap_boards.dart';
 import 'sync/supported_tracks.dart';
 import 'sync/sync_controller.dart';
 import 'sync/sync_run.dart';
@@ -494,6 +495,38 @@ class AppController extends ChangeNotifier implements SyncLocal {
     ]..sort((a, b) => a.info.bestLapUs!.compareTo(b.info.bestLapUs!));
     final real = here.where((s) => !s.info.simulated).toList();
     return real.isEmpty ? here : real;
+  }
+
+  /// The leaderboards of [track] with enough laps for the brake zones, without
+  /// the wet ones.
+  List<LapBoard> zoneBoards(Track track) => [
+    for (final b in sync?.boards.of(track.id) ?? const <LapBoard>[])
+      if (b.weather != Weather.wet && b.laps.length >= BrakeZones.fewestLaps) b,
+  ];
+
+  /// Where the fastest laps on [board] brake. Null when too few of them can be
+  /// fetched or compared.
+  Future<BrakeZones?> findBoardZones(Track track, LapBoard board) async {
+    final laps = <LapTrace>[];
+    var failed = 0;
+    for (final lap in board.laps) {
+      // Without a connection there is no use in asking for every lap.
+      if (laps.length == BrakeZones.mostLaps || failed == 2) break;
+      try {
+        if (await sync!.downloadLap(track.id, lap) != null) {
+          failed++;
+          continue;
+        }
+        final read = await sync!.boards.read(lap, track);
+        if (read == null) continue;
+        final (timer, samples) = read;
+        final trace = LapTrace.build(samples, timer.best!, track.finish);
+        if (trace != null) laps.add(trace);
+      } catch (e) {
+        debugPrint('Could not read the published lap ${lap.key}: $e');
+      }
+    }
+    return BrakeZones.of(laps);
   }
 
   /// Where the fastest laps in [sources] brake, or null without enough laps.

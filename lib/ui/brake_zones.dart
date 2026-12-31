@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_map/flutter_map.dart';
@@ -9,6 +10,7 @@ import '../core/brake_zones.dart';
 import '../core/kart.dart';
 import '../core/lap_timer.dart';
 import '../core/track.dart';
+import '../sync/lap_boards.dart';
 import 'theme.dart';
 
 extension on ZoneKind {
@@ -37,8 +39,8 @@ class AssistanceTile extends StatelessWidget {
     child: SwitchListTile(
       title: const Text('Assistance'),
       subtitle: const Text(
-        'Shows on the page of a track where the fastest laps on this phone '
-        'brake, release and slow down.',
+        'Shows on the page of a track where the fastest published laps brake, '
+        'release and slow down. Without those it uses the laps on this phone.',
       ),
       value: app.assistance,
       onChanged: app.setAssistance,
@@ -63,21 +65,43 @@ class ZoneFinderState extends State<ZoneFinder> {
   BrakeZones? zones;
   bool searching = false;
 
+  /// The zones come from the leaderboard and not from laps on this phone.
+  bool published = false;
+
   /// The kart that the user tapped.
   ({String? name})? _picked;
-  String? _key;
+  String? _key, _asked;
   List<LapSource> _sources = const [];
+  List<LapBoard> _boards = const [];
+  late final LapBoards? _all = widget.app.sync?.boards;
+
+  @override
+  void initState() {
+    super.initState();
+    _all?.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    _all?.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() => setState(() {});
 
   /// The karts that were driven here.
   List<String?> get karts {
     final names = <String?, String?>{};
-    for (final s in _sources) {
-      names.putIfAbsent(kartKey(s.info.kart), () => s.info.kart);
+    for (final kart in [
+      for (final b in _boards) b.kart,
+      for (final s in _sources) s.info.kart,
+    ]) {
+      names.putIfAbsent(kartKey(kart), () => kart);
     }
     return names.values.toList();
   }
 
-  /// The one that was tapped, else the user's own, else the fastest one.
+  /// The one that was tapped, else the user's own, else the first one.
   String? get kart {
     final all = karts, picked = _picked;
     if (picked != null && all.any((k) => sameKart(k, picked.name))) {
@@ -88,32 +112,48 @@ class ZoneFinderState extends State<ZoneFinder> {
   }
 
   /// The laps come from the simulated kart.
-  bool get simulated => _sources.any((s) => s.info.simulated);
+  bool get simulated => !published && _sources.any((s) => s.info.simulated);
 
   void pick(String? kart) => setState(() => _picked = (name: kart));
 
   void _look() {
-    final app = widget.app, track = widget.track;
+    final app = widget.app, track = widget.track, sync = app.sync;
+    if (_asked != track.id && sync != null && sync.signedIn) {
+      _asked = track.id;
+      // Not while building. Tells through the listener when there is news.
+      Future(() => sync.refreshBoards(track.id));
+    }
     _sources = app.lapSources(track);
+    _boards = app.zoneBoards(track);
     final kart = this.kart;
     final from = [
       for (final s in _sources)
         if (sameKart(s.info.kart, kart)) s,
     ];
+    final board = _boards.where((b) => sameKart(b.kart, kart)).firstOrNull;
     final key = jsonEncode([
       track.toJson(),
+      kartKey(kart),
+      for (final l in board?.laps ?? const <BoardLap>[]) l.key,
       for (final s in from) [s.file.path, s.info.bestLapUs, s.info.lapCount],
     ]);
     if (key == _key) return;
     _key = key;
     zones = null;
     searching = true;
-    app.findZones(track, from).then((found) {
-      if (!mounted || _key != key) return;
-      setState(() {
-        zones = found;
-        searching = false;
-      });
+    unawaited(_find(key, board, from));
+  }
+
+  /// The published laps go first. The ones on this phone stand in for them.
+  Future<void> _find(String key, LapBoard? board, List<LapSource> from) async {
+    final app = widget.app, track = widget.track;
+    final best = board == null ? null : await app.findBoardZones(track, board);
+    final found = best ?? await app.findZones(track, from);
+    if (!mounted || _key != key) return;
+    setState(() {
+      zones = found;
+      published = best != null;
+      searching = false;
     });
   }
 
@@ -224,14 +264,14 @@ class BrakeZonesKey extends StatelessWidget {
       return finder.searching
           ? 'Reading the laps…'
           : 'This needs at least ${BrakeZones.fewestLaps} good laps with the '
-                'same kart in this direction, driven or downloaded on this '
-                'phone. Wet sessions do not count.';
+                'same kart in this direction, published or on this phone. '
+                'Wet laps do not count.';
     }
     final first = formatLap((zones.laps.first.time.last * 1e6).round());
     final last = formatLap((zones.laps.last.time.last * 1e6).round());
     return 'From the ${zones.laps.length} fastest '
-        '${finder.simulated ? 'simulated ' : ''}laps on this phone, $first to '
-        '$last. White lines show where each lap began to brake. In a yellow '
+        '${finder.published ? 'published laps' : '${finder.simulated ? 'simulated ' : ''}laps on this phone'}, '
+        '$first to $last. White lines show where each lap began to brake. In a yellow '
         'zone they lifted or braked lightly; GPS cannot tell which.';
   }
 }

@@ -322,7 +322,7 @@ These tracks are included, with details, layout, numbered corners and satellite 
 ### See where the fastest laps brake
 
 Turn on "Assistance" in the settings. The page of a track then shows where the five
-fastest laps on your phone slow down.
+fastest published laps slow down, or the fastest on your phone when there are none.
 
 <table>
   <tr>
@@ -334,8 +334,9 @@ fastest laps on your phone slow down.
   </tr>
 </table>
 
-- **Which laps:** yours and those of sessions you downloaded from friends, one kind of kart
-  at a time. Sessions marked as wet do not count. It needs at least three good laps.
+- **Which laps:** the five fastest [published laps](#fastest-laps), one kind of
+  kart at a time. With fewer than three there, it uses your own laps and those of sessions you
+  downloaded from friends. Wet laps do not count.
 - **How exact:** GPS can be a metre or more off. In a yellow zone it cannot tell lifting off
   from braking lightly.
 
