@@ -36,6 +36,7 @@ class Phones {
       AccessGuard(team: access.url, audience: FakeAccess.audience),
       Directory('${dir.path}/server'),
       tracks: tracks,
+      admins: const {'vlad@example.com'},
     ).start(InternetAddress.loopbackIPv4, port);
     access.origin = http.port;
   }

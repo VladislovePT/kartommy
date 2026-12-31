@@ -31,6 +31,15 @@ class _Refusal implements Exception {
 ///   PUT    /api/data/ID
 ///   GET    /api/tracks              {tracks}: the officially supported ones, in short
 ///   GET    /api/tracks/ID           one of them
+///   DELETE /api/tracks/ID           an admin takes it off the list
+///   POST   /api/tracks/ID/back      an admin brings the version before back
+///   GET    /api/submissions         {admin, mine, waiting}: tracks that were sent
+///                                   in. Only admins get those of others
+///   PUT    /api/submissions/TRACK   sends one in, or again: {track, note}
+///   DELETE /api/submissions/TRACK   takes it back
+///   POST   /api/submissions/ID/approve    an admin puts it on the list: {rev,
+///                                   track}, the track only when corrected
+///   POST   /api/submissions/ID/return     or sends it back: {rev, reason}
 ///   GET    /api/people              {name, people: [{id, name, sessions}]}
 ///   PUT    /api/name                {name}
 ///   GET    /api/people/ID/data/ID   the recording of a shared session
@@ -72,13 +81,22 @@ class _Refusal implements Exception {
 ///   DELETE /api/events/ID/photos/ID
 ///   PUT    /api/events/ID/results/ID      a drive: {driver, laps, bestUs, at}
 ///
+/// Admins are the email addresses in ADMINS. For anyone else their addresses do
+/// not exist.
+///
 /// Everything belongs to the person who is logged in, except what others share
 /// under /api/people, what is offered to that person under /api/transfers,
 /// live drives, and the events of their teams. A session is shared when it says
 /// so itself: "shared". A live drive that belongs to an event is only for its
 /// team, and only that team can send its driver messages.
 class KartommyServer {
-  KartommyServer(this.guard, this.folder, {this.version = '', this.tracks});
+  KartommyServer(
+    this.guard,
+    this.folder, {
+    this.version = '',
+    this.tracks,
+    this.admins = const {},
+  });
 
   /// The address that opens the app on the phone, at the end of a sign-in.
   static const appSignIn = 'pt.kartommy.kartommy://signin';
@@ -92,8 +110,20 @@ class KartommyServer {
   /// The officially supported tracks. They come with the server.
   final Directory? tracks;
 
+  /// The email addresses, in small letters, of those who approve tracks.
+  final Set<String> admins;
+
+  // Never mistaken for a person's folder, because these have no @.
   late final Future<SupportedTracks> _tracks = SupportedTracks.load(
     tracks ?? Directory('tracks'),
+    Directory('${folder.path}/supported'),
+  );
+  late final Future<Submissions> _submissions = _tracks.then(
+    (tracks) => Submissions.open(
+      Directory('${folder.path}/submissions'),
+      tracks,
+      _personId,
+    ),
   );
 
   static const maxName = 40;
@@ -188,6 +218,21 @@ class KartommyServer {
         final track = (await _tracks)[id];
         if (track == null) throw const _Refusal(404, 'Not supported');
         _json(response, track);
+      case (final method, ['api', 'tracks', final id, ...final rest])
+          when admins.contains(email) && Archive.validId(id):
+        final all = await _submissions;
+        final done = switch ((method, rest)) {
+          ('DELETE', []) => await all.takeOff(id),
+          ('POST', ['back']) => await all.goBack(id),
+          _ => throw const _Refusal(405, 'Not possible here'),
+        };
+        if (!done) throw const _Refusal(409, 'Not possible');
+        _json(response, {'ok': true});
+      case ('GET', ['api', 'submissions']):
+        _json(response, await _submissionList(email));
+      case (final method, ['api', 'submissions', final id, ...final rest])
+          when rest.length <= 1:
+        await _submission(method, id, rest.firstOrNull, email, request);
       case ('GET', ['api', 'people']):
         _json(response, {
           'name': _name(email, archive),
@@ -291,6 +336,95 @@ class KartommyServer {
       default:
         throw const _Refusal(404, 'No such address');
     }
+  }
+
+  Future<Map<String, Object>> _submissionList(String email) async {
+    final all = await _submissions, tracks = await _tracks;
+    final admin = admins.contains(email);
+    return {
+      'admin': admin,
+      'mine': [
+        for (final s in all.of(email).toList())
+          {
+            'track': s.track,
+            'note': s.note,
+            'at': s.at,
+            'state': s.state.name,
+            'reason': s.reason,
+          },
+      ],
+      if (admin)
+        'waiting': [
+          for (final MapEntry(:key, value: s) in all.waiting.toList())
+            {
+              'id': key,
+              'rev': s.rev,
+              'by': _name(s.by, await _open(s.by)),
+              'track': s.track,
+              'note': s.note,
+              'at': s.at,
+              // What it would replace.
+              'now': tracks[s.trackId],
+              'near': tracks.near(s.track),
+            },
+        ],
+    };
+  }
+
+  Future<void> _submission(
+    String method,
+    String id,
+    String? what,
+    String email,
+    HttpRequest request,
+  ) async {
+    final all = await _submissions;
+    String text(Object? value) {
+      final text = value is String ? value.trim() : '';
+      if (text.length > TrackCheck.maxNote) {
+        throw const _Refusal(400, 'The text is too long.');
+      }
+      return text;
+    }
+
+    Map<String, dynamic> checked(Object? json) {
+      final (track, problem) = TrackCheck.check(json);
+      return track ?? (throw _Refusal(400, problem!));
+    }
+
+    switch ((method, what)) {
+      case ('PUT', null):
+        final json = await _object(request);
+        final track = checked(json['track']);
+        if (track['id'] != id) throw const _Refusal(400, 'Another track');
+        final problem = await all.send(
+          '${_personId(email)}-$id',
+          email,
+          track,
+          text(json['note']),
+        );
+        if (problem != null) throw _Refusal(409, problem);
+      case ('DELETE', null) when Archive.validId(id):
+        await all.remove('${_personId(email)}-$id');
+      case ('POST', 'approve') when admins.contains(email):
+        final json = await _object(request);
+        final track = json['track'];
+        if (!await all.approve(
+          id,
+          json['rev'],
+          track == null ? null : checked(track),
+        )) {
+          throw const _Refusal(409, 'It changed just now.');
+        }
+      case ('POST', 'return') when admins.contains(email):
+        final json = await _object(request);
+        if (!await all.sendBack(id, json['rev'], text(json['reason']))) {
+          throw const _Refusal(409, 'It changed just now.');
+        }
+      default:
+        throw const _Refusal(404, 'No such address');
+    }
+    _json(request.response, {'ok': true});
   }
 
   late final Future<Events> _events = Events.open(

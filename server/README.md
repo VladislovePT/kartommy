@@ -109,6 +109,23 @@ without a new version of the app. Raise `version` in the file with every change:
 that have the track fetch the higher one at their next sync. `flutter test
 test/supported_tracks_test.dart` in the main folder checks the files.
 
+People can also build a track in the app and send it in. To be the one who approves
+those, put your email address in the settings on the server:
+
+    cd /opt/kartommy/server
+    grep -q '^ADMINS=' .env || echo 'ADMINS=you@example.com' >> .env
+    nano .env      # for more people, put a comma between the addresses
+    docker compose up -d --no-build
+
+Under Tracks, the app then shows an admin what is waiting. What is approved goes to every
+phone without an update of the server and is kept in `/data/supported`, with the earlier
+versions in `/data/supported/earlier`. Of a track that is also in `tracks`, the higher
+`version` counts. An admin can bring the version before back, or take a track off the
+list, in the menu of the track.
+
+A name is shown to the admin, not the email address. Links to live timing do not come
+from people, only from the files in `tracks`.
+
 ## Sharing with friends
 
 Everyone you let in through Cloudflare Access sees each other in the app: a name,

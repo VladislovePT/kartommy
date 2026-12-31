@@ -18,13 +18,24 @@ Future<void> main() async {
   if (!team.startsWith('https://')) team = 'https://$team';
   team = team.toLowerCase().replaceFirst(RegExp(r'/+$'), '');
 
+  final admins = {
+    for (final a in (env['ADMINS'] ?? '').toLowerCase().split(
+      RegExp(r'[\s,;]+'),
+    ))
+      if (a.isNotEmpty) a,
+  };
+
   final server = await KartommyServer(
     AccessGuard(team: team, audience: audience),
     Directory(env['DATA_DIR'] ?? '/data'),
     version: env['VERSION'] ?? '',
+    admins: admins,
     tracks: Directory(env['TRACKS_DIR'] ?? '/tracks'),
   ).start(InternetAddress.anyIPv4, int.parse(env['PORT'] ?? '8080'));
   stdout.writeln('KarTommy server on port ${server.port}, logins from $team');
+  if (admins.isEmpty) {
+    stdout.writeln('Nobody can approve tracks: ADMINS is not set.');
+  }
 
   Future<void> stop(ProcessSignal _) async {
     await server.close();

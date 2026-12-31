@@ -28,6 +28,7 @@ import 'core/racebox_protocol.dart';
 import 'core/sample.dart';
 import 'core/race_simulator.dart';
 import 'core/track.dart';
+import 'core/track_draft.dart';
 import 'core/venues.dart';
 import 'data/backup.dart';
 import 'data/racechrono.dart';
@@ -669,6 +670,39 @@ class AppController extends ChangeNotifier implements SyncLocal {
       isOwnVenue(venue) ||
       venue.layouts.any(isAdjusted) ||
       _pitZones.containsKey(venue.id);
+
+  /// The user's version of [venue] with everything they changed, for sending it
+  /// in. The other half is what is wrong with it.
+  (Venue?, String?) wholeVersion(Venue venue) {
+    final draft = TrackDraft.ofVenue(
+      venue,
+      layouts: layoutsOf(venue),
+      pit: pitZone(venue.layouts.first),
+    );
+    final problem = draft.problem;
+    if (problem != null) return (null, problem);
+    if (draft.place.trim().isEmpty) {
+      return (null, 'Add the town and country first, under Details.');
+    }
+    return (draft.venue, null);
+  }
+
+  @override
+  bool isUnchangedSince(Venue sent) {
+    final here = venues.where((v) => v.id == sent.id).firstOrNull;
+    if (here == null || !isEdited(here)) return false;
+    // The server sets the timing, and trims the texts.
+    String plain(Venue v) => jsonEncode(
+      v.toJson()
+        ..remove('timing')
+        ..remove('version'),
+    );
+    final mine = wholeVersion(here).$1;
+    return mine != null && plain(mine) == plain(sent);
+  }
+
+  @override
+  Future<void> useOfficial(Venue venue) => resetVenue(venue);
 
   /// Brings the official version of a supported track back, or deletes a track
   /// that the user built.

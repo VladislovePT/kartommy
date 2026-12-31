@@ -26,6 +26,7 @@ void main() {
     dir,
     version: '1.2.3 (abcdef0)',
     tracks: Directory('${dir.path}/tracks'),
+    admins: const {'boss@example.com'},
   ).start(InternetAddress.loopbackIPv4, 0);
 
   setUp(() async {
@@ -85,6 +86,176 @@ void main() {
       sent.headers.value('location'),
       'pt.kartommy.kartommy://signin?code=a%2Bb&state=c',
     );
+  });
+
+  group('tracks that people send in', () {
+    late Map<String, dynamic> batalha;
+    const boss = 'boss@example.com';
+
+    setUp(() async {
+      final folder = await Directory('${dir.path}/tracks').create();
+      final file = await File(
+        'tracks/batalha.json',
+      ).copy('${folder.path}/batalha.json');
+      batalha = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    });
+
+    Map<String, dynamic> copy(Map<String, dynamic> track) =>
+        jsonDecode(jsonEncode(track)) as Map<String, dynamic>;
+
+    /// A new track at the same place.
+    Map<String, dynamic> another(String id) {
+      final track = copy(batalha)..['id'] = id;
+      for (final (i, l) in (track['layouts'] as List).indexed) {
+        l['id'] = '$id$i';
+      }
+      return track..['name'] = 'Another';
+    }
+
+    Future<List<dynamic>> waiting() async =>
+        (await call('GET', '/api/submissions', as: boss)).$2['waiting'] as List;
+
+    Future<int> send(Map<String, dynamic> track, {String? as}) async =>
+        (await call(
+          'PUT',
+          '/api/submissions/${track['id']}',
+          as: as ?? 'vlad@example.com',
+          body: {'track': track, 'note': 'Look'},
+        )).$1;
+
+    test('an admin approves one and everybody gets it', () async {
+      final track = another('mine');
+      expect(await send(track), 200);
+      expect((await call('GET', '/api/tracks/mine')).$1, 404);
+      final mine = (await call('GET', '/api/submissions')).$2;
+      expect(mine['admin'], isFalse);
+      expect(mine.containsKey('waiting'), isFalse);
+      expect(mine['mine'].single['state'], 'waiting');
+      final other = await call('GET', '/api/submissions', as: 'a@example.com');
+      expect(other.$2, {'admin': false, 'mine': <Object>[]});
+
+      final s = (await waiting()).single;
+      expect(s['by'], 'vlad');
+      expect(jsonEncode(s), isNot(contains('vlad@example.com')));
+      expect(s['note'], 'Look');
+      expect(s['now'], isNull);
+      expect(s['near'], ['Euroindy Batalha']);
+      // Links to other websites do not come from people.
+      expect(s['track'].containsKey('timing'), isFalse);
+
+      final approve = '/api/submissions/${s['id']}/approve';
+      expect((await call('POST', approve, body: {'rev': s['rev']})).$1, 404);
+      expect((await call('POST', approve, as: boss, body: {'rev': 1})).$1, 409);
+      final body = {'rev': s['rev']};
+      expect((await call('POST', approve, as: boss, body: body)).$1, 200);
+      expect((await call('POST', approve, as: boss, body: body)).$1, 409);
+      expect(await waiting(), isEmpty);
+
+      await http.close(force: true);
+      await start();
+      expect((await call('GET', '/api/tracks/mine')).$2['name'], 'Another');
+      final after = (await call('GET', '/api/submissions')).$2['mine'];
+      expect(after.single['state'], 'approved');
+      expect((await call('DELETE', '/api/submissions/mine')).$1, 200);
+      expect((await call('GET', '/api/submissions')).$2['mine'], isEmpty);
+    });
+
+    test('an update can be corrected, undone and taken off', () async {
+      final change = copy(batalha)..['name'] = 'Euroindy';
+      change['timing'] = {'system': 'racefacer', 'address': 'x', 'owner': 'x'};
+      expect(await send(change), 200);
+      final s = (await waiting()).single;
+      expect(s['now']['name'], 'Euroindy Batalha');
+      expect(s['near'], isEmpty);
+      expect(s['track']['timing'], batalha['timing']);
+      final (status, _) = await call(
+        'POST',
+        '/api/submissions/${s['id']}/approve',
+        as: boss,
+        body: {
+          'rev': s['rev'],
+          'track': copy(batalha)..['name'] = 'Euroindy Kartódromo',
+        },
+      );
+      expect(status, 200);
+      Future<Map<String, dynamic>> now() async =>
+          (await call('GET', '/api/tracks/batalha')).$2 as Map<String, dynamic>;
+      expect((await now())['name'], 'Euroindy Kartódromo');
+      expect((await now())['version'], 2);
+
+      const back = '/api/tracks/batalha/back';
+      expect((await call('POST', back)).$1, 404);
+      expect((await call('POST', back, as: boss)).$1, 200);
+      expect((await now())['name'], 'Euroindy Batalha');
+      expect((await now())['version'], 3);
+
+      expect((await call('DELETE', '/api/tracks/batalha')).$1, 404);
+      expect((await call('DELETE', '/api/tracks/batalha', as: boss)).$1, 200);
+      await http.close(force: true);
+      await start();
+      expect((await call('GET', '/api/tracks')).$2['tracks'], isEmpty);
+      expect((await call('POST', back, as: boss)).$1, 200);
+      expect((await now())['version'], 4);
+    });
+
+    test('one is sent back with a reason, and sent again', () async {
+      expect(await send(another('mine')), 200);
+      final first = (await waiting()).single;
+      final path = '/api/submissions/${first['id']}';
+      // Sent again before the admin was done with the first.
+      expect(await send(another('mine')..['name'] = 'Better'), 200);
+      final body = {'rev': first['rev'], 'reason': 'The outline is off'};
+      expect((await call('POST', '$path/return', body: body)).$1, 404);
+      expect(
+        (await call('POST', '$path/return', as: boss, body: body)).$1,
+        409,
+      );
+      body['rev'] = (await waiting()).single['rev'];
+      expect(
+        (await call('POST', '$path/return', as: boss, body: body)).$1,
+        200,
+      );
+      final mine = (await call('GET', '/api/submissions')).$2['mine'].single;
+      expect(mine['state'], 'returned');
+      expect(mine['reason'], 'The outline is off');
+      expect(await send(another('mine')), 200);
+      expect(await waiting(), hasLength(1));
+      // Someone else can send the same one.
+      expect(await send(another('mine'), as: 'a@example.com'), 200);
+      expect(await waiting(), hasLength(2));
+    });
+
+    test('nothing gets in that a phone cannot show', () async {
+      Future<void> refused(void Function(Map<String, dynamic>) spoil) async {
+        final track = another('mine');
+        spoil(track);
+        final (status, answer) = await call(
+          'PUT',
+          '/api/submissions/mine',
+          body: {'track': track},
+        );
+        expect(status, anyOf(400, 409));
+        expect(answer['error'], isNotEmpty);
+      }
+
+      await refused((t) => t['format'] = 2);
+      await refused((t) => t['id'] = 'other');
+      await refused((t) => t['name'] = ' ');
+      await refused((t) => t['place'] = '');
+      await refused((t) => t['description'] = 'x' * 4000);
+      await refused((t) => t['outline'] = (t['outline'] as List).sublist(0, 5));
+      await refused((t) => t['outline'][3] = [10.0, 10.0]);
+      await refused((t) => t['outline'][3] = ['a', 'b']);
+      await refused((t) => t['layouts'][0]['finish']['lat'] = 39.5);
+      await refused((t) => t['layouts'][0]['finish'].remove('width'));
+      await refused((t) => t['layouts'] = <Object>[]);
+      await refused((t) => t['facts'] = [1]);
+      await refused((t) => t.remove('corners'));
+      // The layout of another track.
+      await refused((t) => t['layouts'][0]['id'] = 'batalha');
+      expect((await call('PUT', '/api/submissions/mine', body: {})).$1, 400);
+      expect(await waiting(), isEmpty);
+    });
   });
 
   test('offers the supported tracks, without damaged ones', () async {

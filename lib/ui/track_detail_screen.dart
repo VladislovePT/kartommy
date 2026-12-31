@@ -6,10 +6,13 @@ import '../app_controller.dart';
 import '../core/track.dart';
 import '../core/track_draft.dart';
 import '../core/venues.dart';
+import '../sync/track_review.dart';
+import 'event_parts.dart';
 import 'glass.dart';
 import 'leaderboard_screen.dart';
 import 'pages.dart';
 import 'profile_screen.dart';
+import 'send_track_dialog.dart';
 import 'theme.dart';
 import 'track_builder_screen.dart';
 import 'track_map.dart';
@@ -95,6 +98,40 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
     }
   }
 
+  TrackReview? get _review => widget.app.sync?.review;
+
+  /// Tells what went wrong, or [done].
+  Future<void> _tell(Future<String?> action, String done) async {
+    final messenger = ScaffoldMessenger.of(context);
+    say(messenger, await action ?? done);
+  }
+
+  Future<void> _takeOff() async {
+    if (await _ask(
+      'Take ${_venue.name} off the official list?',
+      'Nobody can download it any more. It stays on the phones that have it.',
+      'Take it off',
+    )) {
+      await _tell(
+        widget.app.sync!.takeOffTrack(_venue),
+        '${_venue.name} is off the official list.',
+      );
+    }
+  }
+
+  Future<void> _before() async {
+    if (await _ask(
+      'Bring the version before back?',
+      'Everyone who has this track gets it at the next sync.',
+      'Bring it back',
+    )) {
+      await _tell(
+        widget.app.sync!.trackBefore(_venue),
+        'The version before is the official one again.',
+      );
+    }
+  }
+
   Future<void> _delete() async {
     final yes = await _ask(
       'Delete ${_venue.name}?',
@@ -121,8 +158,10 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.app,
+    listenable: Listenable.merge([widget.app, _review]),
     builder: (context, _) {
+      final sent = _review?.of(widget.venue.id);
+      final waiting = sent?.state == SentState.waiting;
       final venue = _venue, track = _track, official = _official;
       final edited = official != null && widget.app.isEdited(venue);
       final outline = [
@@ -147,6 +186,32 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
                   value: _another,
                   child: const Text('Add another layout'),
                 ),
+                if (edited || official == null)
+                  PopupMenuItem(
+                    value: () =>
+                        TextActionDialog.sendIn(context, widget.app, venue),
+                    child: Text(
+                      sent == null ? 'Send in for review' : 'Send in again',
+                    ),
+                  ),
+                if (waiting)
+                  PopupMenuItem(
+                    value: () => _tell(
+                      widget.app.sync!.takeBackTrack(venue.id),
+                      'Taken back.',
+                    ),
+                    child: const Text('Take back from review'),
+                  ),
+                if (official != null && (_review?.admin ?? false)) ...[
+                  PopupMenuItem(
+                    value: _before,
+                    child: const Text('Undo the last official change'),
+                  ),
+                  PopupMenuItem(
+                    value: _takeOff,
+                    child: const Text('Take off the official list'),
+                  ),
+                ],
                 if (edited)
                   PopupMenuItem(
                     value: _reset,
@@ -201,6 +266,17 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
                   : 'You changed this track. The menu brings the official '
                         'version back.',
               style: Kt.label,
+            ),
+          ],
+          if (waiting || sent?.state == SentState.returned) ...[
+            const SizedBox(height: 8),
+            Text(
+              waiting
+                  ? 'Sent in. It waits for a review.'
+                  : 'Your track was sent back. '
+                        '${sent!.reason.isEmpty ? 'Change it and send it in '
+                                  'again.' : sent.reason}',
+              style: waiting ? Kt.label : const TextStyle(color: Kt.losing),
             ),
           ],
           if (venue.timing != null) ...[

@@ -44,6 +44,7 @@ class TrackBuilderScreen extends StatefulWidget {
     super.key,
     this.isNew = false,
     this.trace = const [],
+    this.keep,
   });
 
   final AppController app;
@@ -52,6 +53,10 @@ class TrackBuilderScreen extends StatefulWidget {
 
   /// A recorded drive to build the track from.
   final List<Sample> trace;
+
+  /// Gets the track instead of saving it on this phone. Needs one with an
+  /// outline.
+  final ValueChanged<Venue>? keep;
 
   /// A new track, from a drive if there is one.
   static Widget fresh(AppController app, {List<Sample> trace = const []}) =>
@@ -193,8 +198,13 @@ class _TrackBuilderScreenState extends State<TrackBuilderScreen> {
         : _draft.problem;
     if (problem != null) return _say(problem);
     if (_saving) return;
-    _saving = true;
     final app = widget.app, venue = _draft.venue;
+    if (widget.keep case final keep?) {
+      if (venue == null) return _say('The track needs an outline.');
+      keep(venue);
+      return Navigator.pop(context, venue.layouts.first);
+    }
+    _saving = true;
     final track = venue?.layouts.first ?? _draft.track;
     if (venue != null) {
       await app.saveVenue(venue);
