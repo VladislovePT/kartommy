@@ -390,6 +390,23 @@ class Store {
     },
   );
 
+  /// The [most] fastest laps of a recording, worked out with [track]. Runs
+  /// beside the app, like [loadBestLap].
+  Future<List<LapTrace>> loadFastLaps(File recording, Track track, int most) {
+    final path = recording.path;
+    return Isolate.run(() async {
+      final samples = await _read(File(path));
+      final laps = [
+        for (final lap in LapTimer.replay(track, samples).laps)
+          if (!lap.approximate) lap,
+      ]..sort((a, b) => a.durationUs.compareTo(b.durationUs));
+      return [
+        for (final lap in laps.take(most))
+          ?LapTrace.build(samples, lap, track.finish),
+      ];
+    });
+  }
+
   /// Only the recording of the best lap of a session, with its time.
   Future<({Uint8List recording, Lap lap})?> cutBestLap(String id, Track track) {
     final path = _data(id).path;

@@ -10,6 +10,7 @@ import 'competition/pit_watch.dart';
 import 'competition/plan_room.dart';
 import 'competition/team_event.dart';
 import 'core/analysis.dart';
+import 'core/brake_zones.dart';
 import 'core/cut.dart';
 import 'core/lap_timer.dart';
 import 'core/kart.dart';
@@ -42,6 +43,9 @@ import 'sync/sync_controller.dart';
 import 'sync/sync_run.dart';
 import 'sync/transfers.dart';
 import 'update/updater.dart';
+
+/// A session on this phone whose laps can be read.
+typedef LapSource = ({SessionInfo info, File file});
 
 class AppController extends ChangeNotifier implements SyncLocal {
   AppController(this.store);
@@ -173,6 +177,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     _liveUpright = settings['liveUpright'] == true;
     _watchable = settings['watchable'] == true;
     _detectPits = settings['detectPits'] == true;
+    _assistance = settings['assistance'] == true;
     _pitZones.clear();
     if (settings['pitZones'] case final Map zones) {
       for (final MapEntry(:key, :value) in zones.entries) {
@@ -210,6 +215,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'liveUpright': _liveUpright,
     'watchable': _watchable,
     'detectPits': _detectPits,
+    'assistance': _assistance,
     'pitZones': {
       for (final MapEntry(:key, :value) in _pitZones.entries)
         key: value.toJson(),
@@ -337,6 +343,9 @@ class AppController extends ChangeNotifier implements SyncLocal {
     null => null,
   };
 
+  /// The kart last chosen at the place of [track].
+  String? kartAt(Track track) => _karts[_site(track)];
+
   Future<void> selectKart(String? kart) async {
     final track = _selected;
     if (track == null) return;
@@ -448,6 +457,64 @@ class AppController extends ChangeNotifier implements SyncLocal {
     _detectPits = on;
     notifyListeners();
     await _saveSettings();
+  }
+
+  bool _assistance = false;
+
+  /// Shows where the fastest laps brake.
+  bool get assistance => _assistance;
+
+  Future<void> setAssistance(bool on) async {
+    _assistance = on;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  /// The sessions with laps on [track], the user's and those downloaded from
+  /// friends, with the fastest first. Wet ones brake elsewhere, so they are left
+  /// out. Simulated ones only count when there is nothing else.
+  List<LapSource> lapSources(Track track) {
+    final friends = sync?.friends;
+    final all = <String, LapSource>{
+      for (final f in friends?.people ?? const <Friend>[])
+        for (final s in f.sessions)
+          if (friends!.isDownloaded(f, s.info))
+            s.info.id: (info: s.info, file: store.friendFile(f.id, s.info.id)),
+      // Not the drive that is still going on.
+      for (final s in sessions)
+        if (s.id != live?.info.id) s.id: (info: s, file: store.dataFile(s.id)),
+    };
+    final here = [
+      for (final s in all.values)
+        if (s.info.track?.id == track.id &&
+            s.info.bestLapUs != null &&
+            s.info.weather != Weather.wet)
+          s,
+    ]..sort((a, b) => a.info.bestLapUs!.compareTo(b.info.bestLapUs!));
+    final real = here.where((s) => !s.info.simulated).toList();
+    return real.isEmpty ? here : real;
+  }
+
+  /// Where the fastest laps in [sources] brake, or null without enough laps.
+  /// They have to be of one kart, fastest first.
+  Future<BrakeZones?> findZones(Track track, List<LapSource> sources) async {
+    const most = BrakeZones.mostLaps;
+    var laps = <LapTrace>[];
+    for (final s in sources) {
+      // The rest is slower than what was found.
+      if (laps.length == most &&
+          laps.last.lap.durationUs <= s.info.bestLapUs!) {
+        break;
+      }
+      try {
+        laps.addAll(await store.loadFastLaps(s.file, track, most));
+      } catch (e) {
+        debugPrint('Could not read the laps of ${s.info.id}: $e');
+      }
+      laps.sort((a, b) => a.lap.durationUs.compareTo(b.lap.durationUs));
+      laps = laps.take(most).toList();
+    }
+    return BrakeZones.of(laps);
   }
 
   /// Pit zones that the user drew, by place like the karts.
