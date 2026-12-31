@@ -140,6 +140,13 @@ but copies already on a friend's phone stay there.
 Someone you no longer let in keeps their folder, so what they shared stays visible.
 Delete that folder in `/data` and restart the container to remove it.
 
+## Leaderboards of published laps
+
+Someone can put the fastest laps of a session on the leaderboard of its track. Everyone
+you let in sees those in the top 20, with the driver's name, and can download the
+recording of just that lap. The server keeps no copy: it reads them from the sessions,
+so a lap is gone as soon as its session is deleted or no longer published.
+
 ## Handing a session to the friend who drove
 
 A session, or a part of one, can be offered to someone else on the server. Only that

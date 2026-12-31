@@ -17,6 +17,7 @@ import 'core/kart.dart';
 import 'core/live_style.dart';
 import 'core/map_style.dart';
 import 'core/pit_zone.dart';
+import 'core/published.dart';
 import 'leaderboard/board_follower.dart';
 import 'leaderboard/leaderboard.dart';
 import 'leaderboard/board_source.dart';
@@ -1447,7 +1448,9 @@ class AppController extends ChangeNotifier implements SyncLocal {
       if (!unpacked.contains(s.id) || sessions.any((o) => o.id == s.id)) {
         continue;
       }
-      final session = s.shared && !canShare(s) ? s.withShared(false) : s;
+      var session = s.shared && !canShare(s) ? s.withShared(false) : s;
+      // A session from a friend's file is theirs to publish.
+      if (!backup.complete) session = session.withPublished(null);
       await store.saveSession(session);
       sessions = [...sessions, session]
         ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
@@ -1518,7 +1521,15 @@ class AppController extends ChangeNotifier implements SyncLocal {
     List<Sample> samples,
   ) async {
     final timer = track == null ? null : LapTimer.replay(track, samples);
-    final updated = session.withLaps(track, timer);
+    var updated = session.withLaps(track, timer);
+    if (session.published case final old? when track != null) {
+      final laps = await store.findLaps(session.id, track);
+      if (laps.isNotEmpty) {
+        updated = updated.withPublished(
+          PublishedLaps(laps, driver: old.driver),
+        );
+      }
+    }
     await store.saveSession(updated);
     sessions = [for (final s in sessions) s.id == updated.id ? updated : s];
     notifyListeners();
@@ -1551,6 +1562,45 @@ class AppController extends ChangeNotifier implements SyncLocal {
     sync?.changed();
     return updated;
   }
+
+  /// Why the laps of [session] cannot be on a leaderboard, for the user. Null
+  /// when they can.
+  String? whyNotPublish(SessionInfo session) => session.simulated
+      ? 'Simulated laps do not count.'
+      : session.track == null || session.bestLapUs == null
+      ? 'Only sessions with laps can be on it.'
+      : driverOf(session) != null
+      ? 'These laps are for the friend who drove them.'
+      : session.kart == null && session.weather == null
+      ? 'Choose the kart and the weather first.'
+      : session.kart == null
+      ? 'Choose the kart first.'
+      : session.weather == null
+      ? 'Choose the weather first.'
+      : null;
+
+  /// Puts the fastest laps of a session on the leaderboard of its track.
+  /// [driver] is who drove, when that was not the user.
+  Future<SessionInfo> publish(SessionInfo session, {String? driver}) async {
+    final track = session.track;
+    if (track == null || whyNotPublish(session) != null) return session;
+    final laps = await store.findLaps(session.id, track);
+    if (laps.isEmpty) return session;
+    return _publish(session, PublishedLaps(laps, driver: driver));
+  }
+
+  Future<SessionInfo> unpublish(SessionInfo session) => _publish(session, null);
+
+  Future<SessionInfo> _publish(SessionInfo session, PublishedLaps? laps) async {
+    await _correct([session], (s) => s.withPublished(laps));
+    return sessions.where((s) => s.id == session.id).firstOrNull ??
+        session.withPublished(laps);
+  }
+
+  /// The user's fastest real session on [track] with [kart], to compare a
+  /// published lap with.
+  SessionInfo? myBestSession(Track track, String? kart) =>
+      _fastestHere(track, kart);
 
   /// Sessions to compare [session] with: those of friends and, when it is a
   /// friend's itself, the user's own. The same kart comes first, then the

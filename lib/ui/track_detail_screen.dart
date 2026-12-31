@@ -11,6 +11,7 @@ import '../sync/track_review.dart';
 import 'brake_zones.dart';
 import 'event_parts.dart';
 import 'glass.dart';
+import 'lap_boards_screen.dart';
 import 'leaderboard_screen.dart';
 import 'pages.dart';
 import 'profile_screen.dart';
@@ -383,6 +384,19 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
                 ),
                 icon: const Icon(Icons.sync),
                 label: const Text('Sync with live timing'),
+              ),
+            ],
+            if (widget.app.sync?.signedIn ?? false) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => LapBoardsScreen(widget.app, track),
+                  ),
+                ),
+                icon: const Icon(Icons.emoji_events_outlined),
+                label: const Text('Fastest laps'),
               ),
             ],
             if (finder != null) ...[

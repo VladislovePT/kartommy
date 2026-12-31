@@ -88,6 +88,96 @@ void main() {
     );
   });
 
+  test('leaderboards leave out what does not fit', () async {
+    Future<void> put(
+      String id,
+      Map<String, Object?> change, {
+      String as = 'vlad@example.com',
+    }) async {
+      await call(
+        'PUT',
+        '/api/items/session/$id',
+        as: as,
+        body: {
+          'id': id,
+          'startedAt': '2026-12-31T10:00:00Z',
+          'track': {'id': 'batalha'},
+          'kart': '390 cc',
+          'weather': 'clear',
+          'simulated': false,
+          'published': {
+            'laps': [
+              [1, 50000000, 0, 4],
+            ],
+          },
+          ...change,
+        },
+      );
+      await raw(
+        'PUT',
+        '/api/data/$id',
+        note: access.note(email: as),
+        body: [1, 2, 3, 4, 5, 6, 7, 8],
+      );
+    }
+
+    Future<List<dynamic>> boards() async =>
+        (await call('GET', '/api/laps/batalha')).$2['boards'] as List;
+
+    await put('a', {'simulated': true});
+    await put('b', {'weather': 'fog'});
+    await put('c', {'kart': null});
+    await put('d', {'published': 'yes'});
+    await put('e', {'track': null});
+    await put('f', {
+      'published': {
+        'laps': [
+          [1, 50000000, 0, 9],
+          [2, 50000000, 4, 4],
+          [3, 50000000, -1, 4],
+          [4, 1000, 0, 4],
+          ['x'],
+          null,
+        ],
+      },
+    });
+    expect(await boards(), isEmpty);
+    // The same recording on two accounts counts once, for who drove it.
+    final shared = {
+      'laps': [
+        [1, 49000000, 2, 6],
+      ],
+    };
+    await put('g', {
+      'published': {...shared, 'driver': 'Ana'},
+    });
+    await put('g', {'published': shared}, as: 'ana@example.com');
+    final board = (await boards()).single as Map;
+    final lap = (board['laps'] as List).single as Map;
+    expect(lap['name'], 'ana');
+    expect(lap['mine'], false);
+    final path = '/api/laps/batalha/${lap['person']}/g';
+    final note = access.note(email: 'vlad@example.com');
+    final (status, bytes) = await raw('GET', '$path/2', note: note);
+    expect(status, 200);
+    expect(bytes, [3, 4, 5, 6]);
+    expect((await call('GET', '$path/0')).$1, 404);
+    expect((await call('GET', '$path/x')).$1, 404);
+    // Twenty places.
+    for (var s = 0; s < 3; s++) {
+      await put('many$s', {
+        'published': {
+          'laps': [
+            for (var i = 0; i < 7; i++) [i + 1, 60000000 + i, i, i + 2],
+          ],
+        },
+      });
+    }
+    final many = ((await boards()).single as Map)['laps'] as List;
+    expect(many, hasLength(20));
+    expect((many.first as Map)['us'], 49000000);
+  });
+
   group('tracks that people send in', () {
     late Map<String, dynamic> batalha;
     const boss = 'boss@example.com';

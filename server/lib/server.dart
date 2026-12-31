@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import 'access.dart';
 import 'archive.dart';
 import 'events.dart';
+import 'laps.dart';
 import 'live.dart';
 import 'tracks.dart';
 import 'transfers.dart';
@@ -43,6 +44,9 @@ class _Refusal implements Exception {
 ///   GET    /api/people              {name, people: [{id, name, sessions}]}
 ///   PUT    /api/name                {name}
 ///   GET    /api/people/ID/data/ID   the recording of a shared session
+///   GET    /api/laps/TRACK          {boards: [{kart, weather, laps}]}: the fastest
+///                                   published laps of a layout, up to 20 each
+///   GET    /api/laps/TRACK/PERSON/SESSION/FROM  the recording of one of them
 ///   GET    /api/transfers           {sent, received}
 ///   PUT    /api/transfers/ID        offers a session to a friend: {to, session,
 ///                                   fromUs, toUs, info}
@@ -87,7 +91,8 @@ class _Refusal implements Exception {
 /// Everything belongs to the person who is logged in, except what others share
 /// under /api/people, what is offered to that person under /api/transfers,
 /// live drives, and the events of their teams. A session is shared when it says
-/// so itself: "shared". A live drive that belongs to an event is only for its
+/// so itself: "shared". Its fastest laps are on the leaderboard while it says
+/// "published", with where they are in the recording. A live drive that belongs to an event is only for its
 /// team, and only that team can send its driver messages.
 class KartommyServer {
   KartommyServer(
@@ -243,6 +248,14 @@ class KartommyServer {
       case ('GET', ['api', 'people', final person, 'data', final id])
           when Archive.validId(id):
         await _sharedData(person, id, response);
+      case ('GET', ['api', 'laps', final track]):
+        _json(response, await _lapBoards(track, email));
+      case (
+            'GET',
+            ['api', 'laps', final track, final person, final id, final from],
+          )
+          when Archive.validId(id):
+        await _publishedLap(track, person, id, int.tryParse(from), response);
       case ('GET', ['api', 'transfers']):
         _json(response, await _transferList(email));
       case (final method, ['api', 'transfers', final id, ...final rest])
@@ -744,7 +757,8 @@ class KartommyServer {
           'name': _name(email, archive),
           'sessions': [
             // The device name holds the serial number of the RaceBox.
-            for (final s in archive.shared) {...s, 'device': ''},
+            for (final s in archive.shared)
+              {...s, 'device': ''}..remove('published'),
           ],
         });
       } catch (e) {
@@ -778,6 +792,67 @@ class KartommyServer {
       if (file != null) return _send(file, response);
     }
     throw const _Refusal(404, 'Not shared');
+  }
+
+  Future<List<LapBoard>> _boardsOf(String track) async {
+    final all = <PublishedLap>[];
+    for (final email in await _emails()) {
+      try {
+        all.addAll(PublishedLap.of(email, await _open(email)));
+      } catch (e) {
+        // One damaged folder must not hide everyone else.
+        stderr.writeln('Could not read the laps of $email: $e');
+      }
+    }
+    return LapBoard.build(all.where((l) => l.track == track));
+  }
+
+  Future<Map<String, Object>> _lapBoards(String track, String me) async => {
+    'boards': [
+      for (final b in await _boardsOf(track))
+        {
+          'kart': b.kart,
+          'weather': b.weather,
+          'laps': [
+            for (final l in b.laps)
+              {
+                'person': _personId(l.email),
+                'name': l.driver ?? _name(l.email, await _open(l.email)),
+                'mine': l.email == me && l.driver == null,
+                'session': l.session,
+                'from': l.from,
+                'us': l.us,
+                'at': l.at,
+              },
+          ],
+        },
+    ],
+  };
+
+  /// Only what is on a leaderboard, so the rest of the session stays private.
+  Future<void> _publishedLap(
+    String track,
+    String person,
+    String session,
+    int? from,
+    HttpResponse response,
+  ) async {
+    for (final board in await _boardsOf(track)) {
+      for (final l in board.laps) {
+        if (l.session != session ||
+            l.from != from ||
+            _personId(l.email) != person) {
+          continue;
+        }
+        response.headers
+          ..contentType = ContentType.binary
+          ..contentLength = l.to - l.from;
+        return response.addStream(
+          l.read((await _open(l.email)).data(l.session)),
+        );
+      }
+    }
+    throw const _Refusal(404, 'Not on the leaderboard');
   }
 
   late final Future<Transfers> _transfers = Transfers.open(

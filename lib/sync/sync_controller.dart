@@ -15,6 +15,7 @@ import '../core/venues.dart';
 import '../data/store.dart';
 import 'access_login.dart';
 import 'friends.dart';
+import 'lap_boards.dart';
 import 'supported_tracks.dart';
 import 'sync_run.dart';
 import 'sync_server.dart';
@@ -63,6 +64,7 @@ class SyncController extends ChangeNotifier {
   late final friends = FriendList(store);
   late final transfers = TransferList(store);
   late final events = EventList(store);
+  late final boards = LapBoards(store);
   final review = TrackReview();
   final LoginVault _vault;
   final OpenBrowser _browser;
@@ -111,6 +113,7 @@ class SyncController extends ChangeNotifier {
     await friends.load();
     await transfers.load();
     await events.load();
+    await boards.load();
     try {
       final saved = await _vault.read();
       if (saved != null) {
@@ -177,6 +180,7 @@ class SyncController extends ChangeNotifier {
     await friends.forget();
     await transfers.forget();
     await events.forget();
+    await boards.forget();
     review.forget();
   }
 
@@ -771,6 +775,25 @@ class SyncController extends ChangeNotifier {
     refused: '${friend.name} no longer shares this session.',
   );
 
+  /// Fetches the published laps of a layout. Returns what went wrong, for the
+  /// user.
+  Future<String?> refreshBoards(String track) => _ask(
+    (server) async => boards.update(track, await server.lapBoards(track)),
+    refused: 'Your server needs an update before it can show leaderboards.',
+  );
+
+  /// Puts the recording of a lap on this phone.
+  Future<String?> downloadLap(String track, BoardLap lap) async {
+    if (await store.boardLap(lap.key).exists()) return null;
+    return _ask(
+      (server) async => store.saveBoardLap(
+        lap.key,
+        await server.boardLap(track, lap.person, lap.session, lap.from),
+      ),
+      refused: 'This lap is no longer on the leaderboard.',
+    );
+  }
+
   /// Which version the server runs, such as "1.25.0 (089ac77)". Null when it
   /// does not say. The other half of the result is what went wrong.
   Future<(String?, String?)> serverVersion() async {
@@ -832,6 +855,7 @@ class SyncController extends ChangeNotifier {
     friends.dispose();
     transfers.dispose();
     events.dispose();
+    boards.dispose();
     review.dispose();
     super.dispose();
   }

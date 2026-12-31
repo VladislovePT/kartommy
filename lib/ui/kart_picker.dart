@@ -60,6 +60,42 @@ Future<({String? name})?> chooseKart(
   return (name: known.where((k) => sameKart(k, name)).firstOrNull ?? name);
 }
 
+/// Asks which of [karts] to look at.
+Future<String?> pickKart(
+  BuildContext context,
+  List<String> karts,
+  String? current,
+) => showModalBottomSheet<String>(
+  context: context,
+  isScrollControlled: true,
+  builder: (context) => SafeArea(
+    child: ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Text(
+            'Which kart?',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        for (final name in karts)
+          ListTile(
+            leading: Icon(
+              sameKart(name, current)
+                  ? Icons.check_circle
+                  : Icons.circle_outlined,
+              color: Kt.slow,
+            ),
+            title: Text(name),
+            onTap: () => Navigator.pop(context, name),
+          ),
+      ],
+    ),
+  ),
+);
+
 class _KartDialog extends StatefulWidget {
   const _KartDialog();
 

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'package:kartommy/core/lap_timer.dart';
 import 'package:kartommy/core/map_style.dart';
 import 'package:kartommy/core/race_simulator.dart';
 import 'package:kartommy/core/racebox_protocol.dart';
+import 'package:kartommy/core/published.dart';
 import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/core/weather.dart';
 import 'package:kartommy/data/store.dart';
@@ -17,6 +19,7 @@ import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/sync_controller.dart';
 import 'package:kartommy/ui/brake_zones.dart';
 import 'package:kartommy/ui/delta_chart.dart';
+import 'package:kartommy/ui/lap_boards_screen.dart';
 import 'package:kartommy/ui/lap_map_screen.dart';
 import 'package:kartommy/ui/glass.dart';
 import 'package:kartommy/ui/leaderboard_screen.dart';
@@ -822,6 +825,172 @@ void main() {
     await settle(tester);
     await tester.pageBack();
     await settle(tester);
+    app.sync = null;
+    await tester.pumpWidget(const SizedBox());
+    sync.dispose();
+  });
+
+  testWidgets('publish a session and compare with the fastest lap', (
+    tester,
+  ) async {
+    phone(tester, const Size(393, 852));
+    final vault = _Vault();
+    final sync = SyncController(app, app.store, vault: vault);
+    app.sync = sync;
+    final track = batalha.layouts.first;
+    List<int> drive(List<Mistake> mistakes) {
+      final sim = RaceSimulator(
+        batalha.outline,
+        startUs: DateTime.utc(2026, 12, 20, 15).microsecondsSinceEpoch,
+        laps: 4,
+        mistakes: mistakes,
+        noiseMetres: 0.05,
+      );
+      return [
+        for (var i = 0; i / 25 < sim.duration; i++)
+          ...RaceBoxProtocol.frame(
+            0xFF,
+            0x01,
+            encodeLiveData(sim.sampleAt(i / 25)),
+          ),
+      ];
+    }
+
+    final mine = drive(exampleMistakes), anas = drive(const []);
+    final fast = PublishedLaps.find(Uint8List.fromList(anas), track).first;
+    late SessionInfo info;
+    await tester.runAsync(() async {
+      final laps = PublishedLaps.find(Uint8List.fromList(mine), track);
+      info = SessionInfo(
+        id: '20',
+        startedAt: DateTime.utc(2026, 12, 20, 15),
+        deviceName: 'RaceBox Mini S',
+        track: track,
+        kart: '390 cc',
+        lapCount: laps.length,
+        bestLapUs: laps.first.us,
+      );
+      await app.store.saveSession(info);
+      await app.store.saveData(info.id, Stream.value(mine));
+      await app.load();
+      await sync.load();
+      Map<String, Object> lap(String name, int us, int day, bool me) => {
+        'person': name.toLowerCase(),
+        'name': name,
+        'mine': me,
+        'session': 's$day',
+        'from': fast.from,
+        'us': us,
+        'at': '2026-12-${day}T15:00:00Z',
+      };
+      await sync.boards.update(track.id, {
+        'boards': [
+          {
+            'kart': '390 cc',
+            'weather': 'clear',
+            'laps': [
+              lap('Ana', fast.us, 19, false),
+              lap('Ana', fast.us + 50000, 19, false),
+              lap('Vlad', laps.first.us, 20, true),
+              lap('Rui', laps.first.us + 310000, 12, false),
+            ],
+          },
+        ],
+      });
+      await app.store.saveBoardLap(
+        'ana-s19-${fast.from}',
+        Stream.value(anas.sublist(fast.from, fast.to)),
+      );
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: karTommyTheme(),
+        home: SessionScreen(app, info),
+      ),
+    );
+    await settle(tester);
+    // Only someone who is signed in can publish.
+    expect(find.text('Leaderboard'), findsNothing);
+    expect(app.whyNotPublish(info), 'Choose the weather first.');
+    await tester.tap(find.text('Clear'));
+    await settle(tester);
+    expect(app.whyNotPublish(app.sessions.single), isNull);
+
+    // The test refuses every request, but signed in is all that this needs.
+    vault.value = jsonEncode({
+      'server': 'https://kart.example.com',
+      'clientId': 'x',
+      'tokenEndpoint': 'https://kart.example.com/token',
+      'access': 'x',
+      'refresh': 'x',
+      'expires': '2099-01-01T00:00:00Z',
+      'email': 'vlad@example.com',
+    });
+    await tester.runAsync(sync.load);
+    await settle(tester);
+    await scrollTo(tester, find.text('Leaderboard'));
+    await settle(tester);
+    await tester.tap(find.text('Leaderboard'));
+    await settle(tester);
+    expect(find.text('Who drove?'), findsOneWidget);
+    await shot(tester, 'publish_ask');
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(app.sessions.single.published, isNull);
+    await tester.tap(find.text('Leaderboard'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'Rui');
+    await tester.tap(find.text('Publish'));
+    await waitUntil(tester, () => app.sessions.single.published != null);
+    await settle(tester);
+    expect(app.sessions.single.published!.driver, 'Rui');
+    expect(find.textContaining('laps of Rui count'), findsOneWidget);
+    await shot(tester, 'published');
+    await tester.tap(find.text('Leaderboard'));
+    await settle(tester);
+    expect(app.sessions.single.published, isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        debugShowCheckedModeBanner: false,
+        theme: karTommyTheme(),
+        home: LapBoardsScreen(app, track),
+      ),
+    );
+    await settle(tester);
+    // No connection here, so the laps are the ones from before.
+    expect(find.text('Ana'), findsNWidgets(2));
+    expect(find.text('Vlad (you)'), findsOneWidget);
+    await shot(tester, 'fastest_laps');
+    await tester.tap(find.text('390 cc'));
+    await settle(tester);
+    await tester.tap(find.text('270 cc'));
+    await settle(tester);
+    expect(find.text('Ana'), findsNothing);
+    await tester.tap(find.text('270 cc'));
+    await settle(tester);
+    await tester.tap(find.text('390 cc'));
+    await settle(tester);
+    expect(find.text('Ana'), findsNWidgets(2));
+    await tester.tap(find.text('Wet'));
+    await settle(tester);
+    expect(find.text('Ana'), findsNothing);
+    await tester.tap(find.text('Clear'));
+    await settle(tester);
+    await tester.tap(find.text('Ana').first);
+    await settle(tester);
+    expect(find.byType(LapMapScreen), findsOneWidget);
+    expect(find.textContaining('Ana, lap'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final size in const [Size(320, 568), Size(568, 320)]) {
+      phone(tester, size);
+      await settle(tester);
+    }
     app.sync = null;
     await tester.pumpWidget(const SizedBox());
     sync.dispose();

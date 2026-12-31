@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kartommy/sync/lap_boards.dart';
+import 'package:kartommy/core/weather.dart';
 import 'package:kartommy/app_controller.dart';
 import 'package:kartommy/core/lap_timer.dart';
 import 'package:kartommy/core/venues.dart';
@@ -351,6 +353,109 @@ void main() {
     expect(
       again.app.store.friendFile(friend.id, info.id).existsSync(),
       isFalse,
+    );
+  });
+
+  test('published laps make a leaderboard for each kart and weather', () async {
+    final track = KartSimulator.track.id;
+    access.email = 'ana@example.com';
+    final ana = await signedIn('ana');
+    final first = await ana.drive(260), wet = await ana.drive(110);
+    expect(ana.app.whyNotPublish(first), contains('Choose the kart'));
+    await ana.app.setKart([first, wet], '390 cc');
+    await ana.app.setWeather(first, Weather.clear);
+    await ana.app.setWeather(wet, Weather.wet);
+    SessionInfo of(Phone p, SessionInfo s) =>
+        p.app.sessions.firstWhere((o) => o.id == s.id);
+    final published = await ana.app.publish(of(ana, first));
+    await ana.app.publish(of(ana, wet));
+    expect(published.published!.laps.length, first.lapCount);
+    expect(published.published!.laps.first.us, first.bestLapUs);
+    await ana.sync.syncNow();
+    await ana.sync.rename('Ana');
+
+    access.email = 'vlad@example.com';
+    final vlad = await signedIn('vlad');
+    expect(await vlad.sync.refreshBoards(track), isNull);
+    List<LapBoard> boards() => vlad.sync.boards.of(track)!;
+    LapBoard board(Weather w) => boards().firstWhere((b) => b.weather == w);
+    expect(boards(), hasLength(2));
+    // One driver can have several places.
+    final laps = board(Weather.clear).laps;
+    expect(laps, hasLength(first.lapCount));
+    expect(laps.map((l) => l.name).toSet(), {'Ana'});
+    expect(laps.first.mine, isFalse);
+    expect([for (final l in laps) l.us], [for (final l in laps) l.us]..sort());
+    // Neither session is shared, and still the lap can be fetched, alone.
+    expect(vlad.sync.friends.people.single.sessions, isEmpty);
+    expect(await vlad.sync.downloadLap(track, laps.last), isNull);
+    final (timer, samples) = (await vlad.sync.boards.read(
+      laps.last,
+      KartSimulator.track,
+    ))!;
+    expect(timer.best!.durationUs, laps.last.us);
+    expect(
+      samples.last.timeUs - samples.first.timeUs,
+      lessThan(laps.last.us + 2100000),
+    );
+
+    // Vlad has a recording that Rui drove.
+    final ruis = await vlad.drive(110);
+    await vlad.app.setKart([ruis], '390CC');
+    await vlad.app.setWeather(of(vlad, ruis), Weather.clear);
+    await vlad.app.publish(of(vlad, ruis), driver: 'Rui');
+    await vlad.sync.syncNow();
+    await vlad.sync.refreshBoards(track);
+    expect(boards(), hasLength(2));
+    final rui = board(Weather.clear).laps.where((l) => l.name == 'Rui');
+    expect(rui, hasLength(ruis.lapCount));
+    expect(rui.first.mine, isFalse);
+
+    // Offline and after a restart they are still there.
+    final again = await phone('vlad', vault: vlad.vault);
+    expect(again.sync.boards.of(track), hasLength(2));
+
+    // The weather was wrong after all, and the other one comes off.
+    await ana.app.setWeather(of(ana, wet), Weather.clear);
+    await ana.app.unpublish(of(ana, first));
+    await ana.sync.syncNow();
+    await vlad.sync.refreshBoards(track);
+    expect(boards(), hasLength(1));
+    expect(
+      board(Weather.clear).laps.where((l) => l.name == 'Ana'),
+      hasLength(wet.lapCount),
+    );
+    // Its lap is private again.
+    await vlad.app.store.boardLap(laps.last.key).delete();
+    expect(
+      await vlad.sync.downloadLap(track, laps.last),
+      contains('no longer'),
+    );
+    await ana.app.deleteSession(of(ana, wet));
+    await ana.sync.syncNow();
+    await vlad.sync.refreshBoards(track);
+    expect(board(Weather.clear).laps.map((l) => l.name).toSet(), {'Rui'});
+  });
+
+  test('moved lines time published laps again', () async {
+    final a = await phone('a');
+    final info = await a.drive(150);
+    await a.app.setKart([info], '390 cc');
+    await a.app.setWeather(a.app.sessions.single, Weather.clear);
+    final before = await a.app.publish(a.app.sessions.single, driver: 'Rui');
+    final track = info.track!;
+    final after = await a.app.retime(
+      before,
+      track.copyWithFinish(track.finish.copyWith(width: 20)),
+      await a.app.store.loadSamples(info.id),
+    );
+    expect(after.published!.driver, 'Rui');
+    expect(after.published!.laps, hasLength(after.lapCount));
+    expect(SessionInfo.fromJson(after.toJson()).toJson(), after.toJson());
+    // A part of it that a friend gets is for the friend to publish.
+    expect(
+      after.part('x', startedAt: after.startedAt, timer: null).published,
+      isNull,
     );
   });
 

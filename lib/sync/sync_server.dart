@@ -97,6 +97,22 @@ class SyncServer {
   Future<Stream<List<int>>> sharedData(String person, String id) =>
       _open('GET', '/api/people/$person/data/$id', item: 'session/$id');
 
+  /// The leaderboards of published laps for one layout of a track.
+  Future<Map<String, dynamic>> lapBoards(String track) async => _json(
+    await _open('GET', '/api/laps/${Uri.encodeComponent(track)}', item: 'laps'),
+  );
+
+  Future<Stream<List<int>>> boardLap(
+    String track,
+    String person,
+    String session,
+    int from,
+  ) => _open(
+    'GET',
+    '/api/laps/${Uri.encodeComponent(track)}/$person/$session/$from',
+    item: 'laps',
+  );
+
   /// The officially supported tracks, in short.
   Future<Map<String, dynamic>> tracks() async =>
       _json(await _open('GET', '/api/tracks', item: 'tracks'));

@@ -81,6 +81,11 @@ Press it before publishing an app that needs something new from the server. See 
 - Lap comparison (`lib/core/analysis.dart`) matches two laps by position, so the
   delta is between the same places on the track. Differences below 1.5 m sideways
   or 5 m in slowing down are left out, because GPS cannot show them reliably.
+- Leaderboards of published laps are not stored anywhere. A published session says where
+  its fastest laps are in its recording (`lib/core/published.dart`), and the server builds
+  the boards from all sessions and gives out only those bytes (`server/lib/laps.dart`).
+  `SyncController.refreshBoards` and `downloadLap` fetch them, and `LapBoards.read` gives
+  the readings of a lap, with position and speed.
 - Brake zones (`lib/core/brake_zones.dart`) come from the speed of the five fastest laps.
   Slowing with more than 0.4 g is braking, and less than 0.12 g is only cornering. A zone counts
   when more than half of the laps have it. `BrakeZones.of` takes any laps of one layout.
