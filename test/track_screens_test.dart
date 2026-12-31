@@ -226,6 +226,72 @@ void main() {
     );
   });
 
+  testWidgets('brake zones come from the published laps first', (tester) async {
+    phone(tester, const Size(393, 852));
+    final track = batalha.layouts.first;
+    final sync = app.sync = SyncController(app, app.store, vault: _Vault());
+    final laps = <Map<String, Object>>[];
+    await tester.runAsync(() async {
+      final example = await app.addExampleSession();
+      final bytes = await app.store.dataFile(example.id).readAsBytes();
+      for (final lap in PublishedLaps.find(bytes, track)) {
+        laps.add({
+          'person': 'ana',
+          'name': 'Ana',
+          'mine': false,
+          'session': 's1',
+          'from': lap.from,
+          'us': lap.us,
+          'at': '2026-12-19T15:00:00Z',
+        });
+        await app.store.saveBoardLap(
+          'ana-s1-${lap.from}',
+          Stream.value(bytes.sublist(lap.from, lap.to)),
+        );
+      }
+      await app.setAssistance(true);
+    });
+    Future<void> publish(int count, [String weather = 'clear']) =>
+        tester.runAsync(
+          () => sync.boards.update(track.id, {
+            'boards': [
+              {
+                'kart': '390 cc',
+                'weather': weather,
+                'laps': laps.take(count).toList(),
+              },
+            ],
+          }),
+        );
+    Future<void> shows(String text) =>
+        waitFor(tester, find.textContaining(text, skipOffstage: false));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: karTommyTheme(),
+        home: SingleChildScrollView(
+          child: ZoneFinder(
+            app,
+            track,
+            builder: (_, finder) => BrakeZonesKey(finder!),
+          ),
+        ),
+      ),
+    );
+    await shows('fastest simulated laps on this phone');
+    await publish(5);
+    await shows('5 fastest published laps');
+    expect(find.textContaining('5 fastest published laps'), findsOneWidget);
+    // Too few, and wet ones never count.
+    await publish(2);
+    await shows('fastest simulated laps on this phone');
+    await publish(5, 'wet');
+    await settle(tester);
+    expect(find.textContaining('published laps,'), findsNothing);
+    app.sync = null;
+    await tester.pumpWidget(const SizedBox());
+    sync.dispose();
+  });
+
   testWidgets('a light runs round the track on the main page, once', (
     tester,
   ) async {

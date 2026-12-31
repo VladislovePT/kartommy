@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/app_controller.dart';
 import 'package:kartommy/core/lap_timer.dart';
+import 'package:kartommy/core/brake_cue.dart';
+import 'package:kartommy/core/brake_zones.dart';
 import 'package:kartommy/core/live_style.dart';
 import 'package:kartommy/core/map_style.dart';
 import 'package:kartommy/core/racebox_protocol.dart';
@@ -22,6 +24,7 @@ import 'package:kartommy/device/kart_device.dart';
 import 'package:kartommy/leaderboard/leaderboard.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/ui/close_up_map.dart';
+import 'package:kartommy/ui/cue_layer.dart';
 import 'package:kartommy/ui/live_screen.dart';
 import 'package:kartommy/ui/session_screen.dart';
 import 'package:kartommy/ui/theme.dart';
@@ -325,6 +328,80 @@ void main() {
     expect(saved.name, 'Home track');
     expect(saved.finish.heading, closeTo(app.latest.value!.heading, 0.01));
     await tester.runAsync(app.disconnect);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('brake cues over every dashboard', (tester) async {
+    phone(tester, const Size(852, 393));
+    final sim = RaceSimulator(
+      batalha.outline,
+      startUs: 1766000000000000,
+      laps: 3,
+    );
+    await tester.runAsync(() async {
+      await app.addExampleSession();
+      await app.setAssistance(true);
+      await app.connect(kart);
+      await app.selectTrack(batalha.layouts.first);
+      await app.selectKart('390 cc');
+      await app.startSession();
+      // Only real laps count for a real drive, and the example is not one.
+      await app.live!.prepared;
+      expect(app.live!.cue, isNull);
+      app.live!.cue = BrakeCue(
+        (await app.bestZones(batalha.layouts.first, '390 cc')).zones!,
+      );
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: karTommyTheme(),
+        home: LiveScreen(app),
+      ),
+    );
+    final layer = find.byType(CueLayer);
+    expect(layer, findsOneWidget);
+    var sent = 0;
+    Future<void> until(bool Function(Cue? cue) there) async {
+      while (sent / 25 < sim.duration) {
+        await tester.runAsync(
+          () async => kart.send([sim.sampleAt(sent++ / 25)]),
+        );
+        if (there(app.live!.cue!.now)) break;
+      }
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.takeException(), isNull);
+    }
+
+    await until(
+      (c) => c?.kind == ZoneKind.brake && c!.fill > 0.6 && c.fill < 1,
+    );
+    for (final style in [LiveStyle.map, LiveStyle.numbers, LiveStyle.white]) {
+      await tester.runAsync(() => app.setLiveStyle(style));
+      await tester.pump(const Duration(milliseconds: 50));
+      await shot(tester, 'cue_fill_${style.name}');
+    }
+    // The buttons below the cue still work.
+    await tester.tap(find.byTooltip('Dashboard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Big numbers'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 380));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => app.setLiveStyle(LiveStyle.numbers));
+    await until((c) => c?.kind == ZoneKind.brake && c!.fill == 1);
+    await shot(tester, 'cue_brake');
+    phone(tester, const Size(393, 852));
+    await tester.pump(const Duration(milliseconds: 50));
+    await shot(tester, 'cue_brake_upright');
+    phone(tester, const Size(852, 393));
+    await until((c) => c?.kind == ZoneKind.release);
+    await shot(tester, 'cue_release');
+    await tester.runAsync(() async {
+      await app.stopSession();
+      await app.disconnect();
+    });
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
   });

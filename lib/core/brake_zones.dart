@@ -15,6 +15,8 @@ class PaceZone {
     this.line, {
     required this.from,
     required this.to,
+    required this.fromSpeed,
+    required this.toSpeed,
     this.starts = const [],
   });
 
@@ -26,6 +28,9 @@ class PaceZone {
   /// Metres after the start line. [to] is the smaller one in a zone that goes
   /// across it.
   final double from, to;
+
+  /// Metres per second at both ends, the median of the laps.
+  final double fromSpeed, toSpeed;
 
   /// Where each of the laps began to brake, as a short line across the track.
   final List<((double, double), (double, double))> starts;
@@ -116,6 +121,8 @@ class BrakeZones {
     }
     final path = _Path(profiles, reference, n);
     double metres(double i) => (i + base) % n * reference.distance.last / n;
+    double speed(double i) =>
+        _median(profiles.map((p) => p.speed[(i.round() + base) % n]));
     PaceZone zone(
       ZoneKind kind,
       double from,
@@ -130,6 +137,8 @@ class BrakeZones {
       ],
       from: metres(from),
       to: metres(to),
+      fromSpeed: speed(from),
+      toSpeed: speed(to),
       starts: [for (final s in starts) path.across(s + base)],
     );
 

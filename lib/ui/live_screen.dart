@@ -7,6 +7,7 @@ import '../core/live_style.dart';
 import '../device/kart_device.dart';
 import '../live/live_sender.dart';
 import '../live_session.dart';
+import 'cue_layer.dart';
 import 'driver_picker.dart';
 import 'map_dashboard.dart';
 import 'message_view.dart';
@@ -177,7 +178,11 @@ class _LiveScreenState extends State<LiveScreen> {
         builder: (context, dashboard) => DriverMessages(
           widget.app.sender.inbox,
           pit: widget.app.pit,
-          child: PitLayer(widget.app.pit, onEnd: _stop, child: dashboard!),
+          child: PitLayer(
+            widget.app.pit,
+            onEnd: _stop,
+            child: CueLayer(widget.app, child: dashboard!),
+          ),
         ),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
