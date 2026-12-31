@@ -62,6 +62,11 @@ Press it before publishing an app that needs something new from the server. See 
 - A track that the user builds, or their version of a supported one, is saved and synced
   as `SavedTrack`: the lines in the old form, which older apps read, and the whole
   `Venue` beside them. Each layout of a place is a `Venue` of its own.
+- Tracks that people send in are checked in `server/lib/tracks.dart` (`TrackCheck`), so
+  that every phone can read what an admin approves. A new field of `Venue` has to be
+  added there too, or it gets lost. Admins are the addresses in `ADMINS` in the server's
+  `.env`. An approved track replaces the user's own one at the next sync, unless they
+  changed it after sending it in (`lib/sync/track_review.dart`).
 - Sessions store the RaceBox messages unchanged. Laps are worked out from them
   each time, so moving a line re-times old sessions.
 - A crossing between two readings (25 per second) is interpolated. Laps where

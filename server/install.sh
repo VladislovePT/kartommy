@@ -91,8 +91,8 @@ ask() {
 }
 
 configure() {
-  local team aud where bind
-  say 'Two values from Cloudflare. Neither is a secret.'
+  local team aud where bind admins
+  say 'First two values from Cloudflare. Neither is a secret.'
   while :; do
     team=$(ask 'Team address (for example my-team.cloudflareaccess.com): ')
     team=${team,,}
@@ -114,8 +114,9 @@ configure() {
       [nN]*) bind=0.0.0.0; break ;;
     esac
   done
-  printf 'ACCESS_TEAM=https://%s\nACCESS_AUD=%s\nBIND=%s\n' \
-    "$team" "$aud" "$bind" > .env
+  admins=$(ask 'Who approves tracks that people send in? Email addresses with a comma between, or nothing: ')
+  printf 'ACCESS_TEAM=https://%s\nACCESS_AUD=%s\nBIND=%s\nADMINS=%s\n' \
+    "$team" "$aud" "$bind" "${admins,,}" > .env
 }
 
 wait_until_up() {

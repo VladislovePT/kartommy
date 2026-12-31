@@ -14,10 +14,13 @@ class RemoteItem {
 
 /// The server did not want one particular item. The others can still go on.
 class ItemRefused implements Exception {
-  const ItemRefused(this.key, this.status);
+  const ItemRefused(this.key, this.status, [this.reason]);
 
   final String key;
   final int status;
+
+  /// Why, in the words of the server.
+  final String? reason;
 
   @override
   String toString() => '$key: status $status';
@@ -100,6 +103,19 @@ class SyncServer {
 
   Future<Map<String, dynamic>> track(String id) async =>
       _json(await _open('GET', '/api/tracks/$id', item: 'tracks'));
+
+  /// The tracks that were sent in: the user's own, and for an admin those that
+  /// wait for a review.
+  Future<Map<String, dynamic>> submissions() async =>
+      _json(await _open('GET', '/api/submissions', item: 'submissions'));
+
+  /// Sends a track in, answers one or changes the list, see
+  /// server/lib/server.dart.
+  Future<void> changeTracks(
+    String method,
+    String path, [
+    Object value = const <String, Object>{},
+  ]) async => (await _send(method, '/api/$path', value)).drain<void>();
 
   /// What the user offers to friends, and what friends offer to the user.
   Future<Map<String, dynamic>> transfers() async =>
@@ -245,15 +261,15 @@ class SyncServer {
   Future<Stream<List<int>>> eventPhoto(String event, String photo) =>
       _open('GET', '/api/events/$event/photos/$photo', item: 'photo');
 
-  /// Cloudflare answers with a page of its own, the server says why.
-  static String _refusal(String text) {
+  /// The server says why, Cloudflare answers with a page of its own.
+  static String? _reason(String text) {
     try {
       final reason = (jsonDecode(text) as Map)['error'];
-      if (reason is String) return 'Your server refused the login. $reason';
+      if (reason is String) return reason;
     } catch (_) {
       // Not from the server.
     }
-    return 'Cloudflare does not allow this account.';
+    return null;
   }
 
   static Future<Map<String, dynamic>> _json(HttpClientResponse r) async =>
@@ -287,10 +303,13 @@ class SyncServer {
       if (status == 401 && !renew) continue;
       if (status == 401 || status == 302) throw const SignInNeeded();
       if (status == 403) {
-        throw SyncProblem(_refusal(text));
+        throw SyncProblem(switch (_reason(text)) {
+          final reason? => 'Your server refused the login. $reason',
+          null => 'Cloudflare does not allow this account.',
+        });
       }
       if (item != null && status >= 400 && status < 500 && status != 429) {
-        throw ItemRefused(item, status);
+        throw ItemRefused(item, status, _reason(text));
       }
       throw SyncProblem(
         status == 502 || status == 503 || status == 530

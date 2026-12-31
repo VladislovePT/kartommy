@@ -294,6 +294,24 @@ These tracks are included, with details, layout, numbered corners and satellite 
 - **Change a supported track:** "Edit the track" in its menu makes a version of your own,
   and "Back to the official version" undoes it. "Add another layout" starts a second
   track at the same place.
+- **Share a track with everyone:** "Send in for review" in the menu of a track you built or
+  changed sends it to the admin of the server, who sees it on the map:
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>Send it in</b><br>
+      <img src="docs/screenshots/review_send.png" width="230" alt="Sending a changed track in for review, with a note about the new start line"><br>
+      With a note about what you changed. You keep using your own version meanwhile.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>Review</b><br>
+      <img src="docs/screenshots/review_track.png" width="230" alt="The admin's page with the changed track on the satellite photo and a list of what is different"><br>
+      The admin approves it, corrects it first, or sends it back with a reason. An approved track reaches the other phones at their next sync.
+    </td>
+  </tr>
+</table>
+
 - **Karts are kept apart:** choose the kart before you start, or set it on a saved
   session. The best lap ever, the ghost and the list of sessions are for that kart only.
 

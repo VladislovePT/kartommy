@@ -65,10 +65,15 @@ class SupportedTracks extends ChangeNotifier {
   /// Taken off the list by the user, so not to be downloaded by itself.
   final Set<String> _removed = {};
 
-  static Venue? _here(String id) => venues.where((v) => v.id == id).firstOrNull;
+  /// Not the user's own version of it.
+  static Venue? _here(String id) =>
+      officialVenues.where((v) => v.id == id).firstOrNull;
 
   /// On the user's track list.
   bool has(TrackOffer offer) => _here(offer.id) != null;
+
+  /// Whether the user took it off their list.
+  bool wasRemoved(TrackOffer offer) => _removed.contains(offer.id);
 
   /// Tracks that come with the app always stay.
   bool canRemove(Venue venue) =>

@@ -11,12 +11,14 @@ import '../competition/event_list.dart';
 import '../competition/pit_plan.dart';
 import '../competition/team_event.dart';
 import '../core/track.dart';
+import '../core/venues.dart';
 import '../data/store.dart';
 import 'access_login.dart';
 import 'friends.dart';
 import 'supported_tracks.dart';
 import 'sync_run.dart';
 import 'sync_server.dart';
+import 'track_review.dart';
 import 'transfers.dart';
 
 /// Where the login is kept.
@@ -61,6 +63,7 @@ class SyncController extends ChangeNotifier {
   late final friends = FriendList(store);
   late final transfers = TransferList(store);
   late final events = EventList(store);
+  final review = TrackReview();
   final LoginVault _vault;
   final OpenBrowser _browser;
 
@@ -174,6 +177,7 @@ class SyncController extends ChangeNotifier {
     await friends.forget();
     await transfers.forget();
     await events.forget();
+    review.forget();
   }
 
   /// Something on this phone changed. Waits a moment for more to come.
@@ -532,6 +536,10 @@ class SyncController extends ChangeNotifier {
           debugPrint('No track ${offer.id}: $e');
         }
       }
+      final submissions = await server.submissions();
+      if (_login != login) return;
+      review.update(submissions);
+      await _settleApproved(login, server);
     } on ItemRefused catch (e) {
       // The server is from before it had tracks.
       debugPrint('No tracks: $e');
@@ -540,6 +548,101 @@ class SyncController extends ChangeNotifier {
     } on TypeError catch (e) {
       debugPrint('No tracks: $e');
     }
+  }
+
+  /// A track of the user that was approved becomes the official one here too,
+  /// unless they went on changing it.
+  Future<void> _settleApproved(AccessLogin login, SyncServer server) async {
+    for (final s in review.mine) {
+      if (s.state != SentState.approved) continue;
+      final offer = local.supported.offers
+          .where((o) => o.id == s.id && o.readable)
+          .firstOrNull;
+      if (offer == null) continue;
+      // Also on their other phones, where it goes as their own track.
+      if (!local.supported.has(offer) && !local.supported.wasRemoved(offer)) {
+        await local.supported.keep(offer.id, await server.track(offer.id));
+      }
+      if (_login != login) return;
+      if (local.supported.has(offer) && local.isUnchangedSince(s.venue)) {
+        await local.useOfficial(s.venue);
+      }
+    }
+  }
+
+  static const _noReview =
+      'Your server needs an update before it can take in '
+      'tracks.';
+
+  Future<void> _fetchReview(SyncServer server) async =>
+      review.update(await server.submissions());
+
+  /// Fetches what waits for a review. Returns what went wrong, for the user.
+  Future<String?> refreshReview() => _ask(_fetchReview, refused: _noReview);
+
+  /// Sends a track in to become an officially supported one, or sends it again.
+  Future<String?> sendTrack(Venue venue, String note) => _ask(
+    (server) async {
+      await server.changeTracks('PUT', 'submissions/${venue.id}', {
+        'track': venue.toJson(),
+        'note': note,
+      });
+      await _fetchReview(server);
+    },
+    refused: _noReview,
+    explain: true,
+  );
+
+  /// Takes a track back from the review, or puts the answer away.
+  Future<String?> takeBackTrack(String id) => _ask((server) async {
+    await server.changeTracks('DELETE', 'submissions/$id');
+    await _fetchReview(server);
+  }, refused: _noReview);
+
+  Future<String?> _answerTrack(
+    TrackSubmission s,
+    String answer,
+    Map<String, Object> value,
+  ) async {
+    final problem = await _ask(
+      (server) async {
+        await server.changeTracks('POST', 'submissions/${s.id}/$answer', {
+          'rev': s.rev,
+          ...value,
+        });
+        await _fetchReview(server);
+      },
+      refused: 'This track changed just now. Look at it again.',
+      explain: true,
+    );
+    if (problem == null) unawaited(syncNow());
+    return problem;
+  }
+
+  /// Puts a track on the official list, as it is or [corrected].
+  Future<String?> approveTrack(TrackSubmission s, {Venue? corrected}) =>
+      _answerTrack(s, 'approve', {'track': ?corrected?.toJson()});
+
+  Future<String?> returnTrack(TrackSubmission s, String reason) =>
+      _answerTrack(s, 'return', {'reason': reason});
+
+  /// Takes a track off the official list. Phones that have it keep it.
+  Future<String?> takeOffTrack(Venue venue) =>
+      _changeOfficial('DELETE', 'tracks/${venue.id}');
+
+  /// Brings the version before this one back for everybody.
+  Future<String?> trackBefore(Venue venue) =>
+      _changeOfficial('POST', 'tracks/${venue.id}/back');
+
+  Future<String?> _changeOfficial(String method, String path) async {
+    final problem = await _ask(
+      (server) => server.changeTracks(method, path),
+      refused:
+          'There is nothing to change: the server has no earlier version, '
+          'or the track is not on its list.',
+    );
+    if (problem == null) await syncNow();
+    return problem;
   }
 
   /// Fetches the list of supported tracks for the page that shows them.
@@ -682,17 +785,19 @@ class SyncController extends ChangeNotifier {
     refused: 'The server did not accept this name.',
   );
 
+  /// With [explain] the reason of the server is told instead of [refused].
   Future<String?> _ask(
     Future<void> Function(SyncServer) request, {
     required String refused,
+    bool explain = false,
   }) async {
     final login = _login;
     if (login == null) return 'Sign in to your server first.';
     try {
       await request(SyncServer(login, _client));
       return null;
-    } on ItemRefused {
-      return refused;
+    } on ItemRefused catch (e) {
+      return explain && e.status != 404 ? e.reason ?? refused : refused;
     } on SignInNeeded catch (e) {
       needsSignIn = true;
       notifyListeners();
@@ -724,6 +829,7 @@ class SyncController extends ChangeNotifier {
     friends.dispose();
     transfers.dispose();
     events.dispose();
+    review.dispose();
     super.dispose();
   }
 }

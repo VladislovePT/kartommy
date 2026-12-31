@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 
 import '../competition/team_event.dart';
 import '../core/track.dart';
+import '../core/venues.dart';
 import '../data/store.dart';
 import 'supported_tracks.dart';
 import 'sync_server.dart';
@@ -48,6 +49,12 @@ abstract interface class SyncLocal {
 
   /// The officially supported tracks.
   SupportedTracks get supported;
+
+  /// Whether the user's version of a track is still the [sent] one.
+  bool isUnchangedSince(Venue sent);
+
+  /// Uses the official version of a track instead of the user's own.
+  Future<void> useOfficial(Venue venue);
 
   /// The IDs of the tracks that the sessions here were driven on.
   Set<String> get drivenTracks;

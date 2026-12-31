@@ -5,12 +5,14 @@ import '../core/lap_timer.dart';
 import '../core/track.dart';
 import '../core/venues.dart';
 import '../data/store.dart';
+import '../sync/track_review.dart';
 import 'pages.dart';
 import 'profile_screen.dart';
 import 'supported_tracks_screen.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
 import 'track_builder_screen.dart';
+import 'track_review_screen.dart';
 
 /// All tracks, each opening a page with the user's sessions there.
 class TrackList extends StatelessWidget {
@@ -30,7 +32,15 @@ class TrackList extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => switch (app.sync?.review) {
+    final review? => ListenableBuilder(
+      listenable: review,
+      builder: (context, _) => _list(context, review),
+    ),
+    null => _list(context, null),
+  };
+
+  Widget _list(BuildContext context, TrackReview? review) {
     final builtIn = {
       for (final v in venues)
         for (final t in v.layouts) t.id,
@@ -47,13 +57,54 @@ class TrackList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        for (final s in review?.mine ?? const <SentTrack>[])
+          if (s.state == SentState.approved)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Card(
+                child: ListTile(
+                  leading: const Icon(Icons.verified, color: Kt.good),
+                  title: Text('${s.venue.name} was approved'),
+                  subtitle: const Text(
+                    'Thank you! It is officially supported now.',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => app.sync!.takeBackTrack(s.id),
+                    icon: const Icon(Icons.close),
+                  ),
+                ),
+              ),
+            ),
+        if (review != null && review.admin) ...[
+          FilledButton.icon(
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(builder: (_) => TrackReviewsScreen(app)),
+            ),
+            icon: const Icon(Icons.rate_review_outlined),
+            label: Text(
+              review.waiting.isEmpty
+                  ? 'Review tracks'
+                  : 'Review tracks (${review.waiting.length})',
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         for (final v in venues)
           _tile(
             icon: officialVenues.any((o) => o.id == v.id)
                 ? Icons.flag_rounded
                 : Icons.flag_outlined,
             name: v.name,
-            place: v.place.isEmpty ? 'Your own track' : v.place,
+            place: [
+              v.place.isEmpty ? 'Your own track' : v.place,
+              ?switch (review?.of(v.id)?.state) {
+                SentState.waiting => 'Waiting for a review',
+                SentState.returned => 'Sent back, open it to see why',
+                _ => null,
+              },
+            ].join('\n'),
             where: (s) => v.layouts.any((t) => t.id == s.track?.id),
             onTap: () => _open(context, TrackDetailScreen(app, v)),
           ),
