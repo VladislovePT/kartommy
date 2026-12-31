@@ -30,9 +30,16 @@ class TrackDetailScreen extends StatefulWidget {
 }
 
 class _TrackDetailScreenState extends State<TrackDetailScreen> {
-  late int _layout = widget.venue.layouts
+  /// The layout that is shown, and in which direction.
+  late String _shown =
+      allLayouts(widget.venue).where(_isSelected).firstOrNull?.id ??
+      widget.venue.id;
+  late int _layout = _venue.layouts
       .indexWhere((t) => t.id == widget.app.selectedTrack?.id)
-      .clamp(0, widget.venue.layouts.length - 1);
+      .clamp(0, _venue.layouts.length - 1);
+
+  bool _isSelected(Venue v) =>
+      v.layouts.any((t) => t.id == widget.app.selectedTrack?.id);
   bool _drawing = true;
 
   Track get _track {
@@ -48,25 +55,69 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
 
   /// As it is now, also after the user changed it on this page.
   Venue get _venue =>
-      venues.where((v) => v.id == widget.venue.id).firstOrNull ?? widget.venue;
+      venues.where((v) => v.id == _shown).firstOrNull ??
+      venues.where((v) => v.id == widget.venue.id).firstOrNull ??
+      widget.venue;
+
+  bool get _isMain => mainOf(_venue).id == _venue.id;
+
+  void _show(Venue venue) => setState(() {
+    _shown = venue.id;
+    _layout = 0;
+  });
 
   /// The supported version, if there is one.
   Venue? get _official =>
-      officialVenues.where((v) => v.id == widget.venue.id).firstOrNull;
+      officialVenues.where((v) => v.id == _venue.id).firstOrNull;
 
-  Future<void> _build(Widget page) =>
-      Navigator.push<void>(context, MaterialPageRoute(builder: (_) => page));
+  Future<Track?> _build(Widget page) =>
+      Navigator.push<Track>(context, MaterialPageRoute(builder: (_) => page));
 
   Future<void> _edit() =>
       _build(TrackBuilderScreen.ofVenue(widget.app, _venue));
 
-  Future<void> _another() => _build(
-    TrackBuilderScreen(
-      widget.app,
-      TrackDraft.besides(_venue, TrackBuilderScreen.newId()),
-      isNew: true,
-    ),
-  );
+  /// Shows the new layout once it is saved.
+  Future<void> _another() async {
+    final app = widget.app;
+    final all = allLayouts(_venue);
+    final from = await showModalBottomSheet<(Venue?,)>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('Start the new layout from')),
+            for (final v in all)
+              ListTile(
+                leading: const Icon(Icons.copy_rounded),
+                title: Text('A copy of ${layoutName(v)}'),
+                onTap: () => Navigator.pop(context, (v,)),
+              ),
+            ListTile(
+              leading: const Icon(Icons.map_outlined),
+              title: const Text('An empty map'),
+              onTap: () => Navigator.pop(context, (null,)),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (from == null || !mounted) return;
+    final id = TrackBuilderScreen.newId();
+    final track = await _build(
+      TrackBuilderScreen(app, switch (from.$1) {
+        final v? => TrackDraft.copyOf(
+          v,
+          id,
+          layouts: app.layoutsOf(v),
+          pit: app.pitZone(v.layouts.first),
+        ),
+        null => TrackDraft.besides(_venue, id),
+      }, isNew: true),
+    );
+    final made = venues.where((v) => v.id == id).firstOrNull;
+    if (track != null && made != null && mounted) _show(made);
+  }
 
   Future<bool> _ask(String title, String text, String yes) async =>
       await showDialog<bool>(
@@ -139,8 +190,15 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
       'Delete',
     );
     if (!yes || !mounted) return;
-    Navigator.pop(context);
-    await widget.app.resetVenue(_venue);
+    await _gone(widget.app.resetVenue);
+  }
+
+  /// Goes back to the track when it was one of its layouts, else to the list.
+  Future<void> _gone(Future<void> Function(Venue) take) {
+    final venue = _venue, others = allLayouts(venue);
+    others.removeWhere((v) => v.id == venue.id);
+    _isMain ? Navigator.pop(context) : _show(others.first);
+    return take(venue);
   }
 
   Future<void> _remove() async {
@@ -152,24 +210,26 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
       'Remove',
     );
     if (!yes || !mounted) return;
-    Navigator.pop(context);
-    await widget.app.removeDownload(_venue);
+    await _gone(widget.app.removeDownload);
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([widget.app, _review]),
     builder: (context, _) {
-      final sent = _review?.of(widget.venue.id);
+      final sent = _review?.of(_venue.id);
       final waiting = sent?.state == SentState.waiting;
       final venue = _venue, track = _track, official = _official;
       final edited = official != null && widget.app.isEdited(venue);
+      final main = mainOf(venue), all = allLayouts(venue);
+      final what = _isMain ? 'track' : 'layout';
+      final timed = AppController.boardVenue(track);
       final outline = [
         for (final (lat, lon) in venue.outline) LatLng(lat, lon),
       ];
       return MapPage(
         bar: TopBar(
-          title: venue.name,
+          title: main.name,
           actions: [
             GlassMenu<VoidCallback>(
               onSelected: (action) => action(),
@@ -178,10 +238,7 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
                   value: () => setState(() => _drawing = !_drawing),
                   child: Text(_drawing ? 'Hide the layout' : 'Show the layout'),
                 ),
-                PopupMenuItem(
-                  value: _edit,
-                  child: const Text('Edit the track'),
-                ),
+                PopupMenuItem(value: _edit, child: Text('Edit the $what')),
                 PopupMenuItem(
                   value: _another,
                   child: const Text('Add another layout'),
@@ -218,7 +275,10 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
                     child: const Text('Back to the official version'),
                   ),
                 if (official == null)
-                  PopupMenuItem(value: _delete, child: const Text('Delete')),
+                  PopupMenuItem(
+                    value: _delete,
+                    child: Text(_isMain ? 'Delete' : 'Delete this layout'),
+                  ),
                 if (widget.app.supported.canRemove(venue))
                   PopupMenuItem(
                     value: _remove,
@@ -229,6 +289,8 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
           ],
         ),
         map: (context, covered) => TrackMap(
+          // Moves to the layout that was chosen.
+          key: ValueKey(venue.id),
           insets: covered,
           center: outline.first,
           fit: outline,
@@ -244,6 +306,25 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
               : const [],
         ),
         children: [
+          if (all.length > 1) ...[
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final v in all)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(layoutName(v)),
+                        selected: v.id == venue.id,
+                        onSelected: (_) => _show(v),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           if (venue.layouts.length > 1) ...[
             _Choice(
               Tabs(
@@ -279,13 +360,13 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
               style: waiting ? Kt.label : const TextStyle(color: Kt.losing),
             ),
           ],
-          if (venue.timing != null) ...[
+          if (timed != null) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: () => Navigator.push<void>(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => LeaderboardScreen(widget.app, venue),
+                  builder: (_) => LeaderboardScreen(widget.app, timed),
                 ),
               ),
               icon: const Icon(Icons.sync),
@@ -295,6 +376,7 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
           const SizedBox(height: 20),
           PersonSessions(
             widget.app,
+            key: ValueKey(venue.id),
             at: venue.name,
             where: (s) => venue.layouts.any((t) => t.id == s.track?.id),
           ),

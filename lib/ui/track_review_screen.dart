@@ -16,6 +16,12 @@ import 'track_builder_screen.dart';
 import 'track_detail_screen.dart';
 import 'track_map.dart';
 
+String _kind(TrackSubmission s) => s.now != null
+    ? 'Update'
+    : s.main != null
+    ? 'New layout'
+    : 'New track';
+
 /// The tracks that people sent in, for an admin.
 class TrackReviewsScreen extends StatefulWidget {
   const TrackReviewsScreen(this.app, {super.key});
@@ -74,7 +80,7 @@ class _TrackReviewsScreenState extends State<TrackReviewsScreen> {
                   child: ListTile(
                     title: Text(s.venue.name),
                     subtitle: Text(
-                      '${s.now == null ? 'New track' : 'Update'} from ${s.by}, '
+                      '${_kind(s)} from ${s.by}, '
                       '${formatDate(s.at)}',
                     ),
                     trailing: const Icon(Icons.chevron_right),
@@ -230,18 +236,22 @@ class _TrackReviewScreenState extends State<TrackReviewScreen> {
       ),
       children: [
         Text(
-          '${now == null ? 'New track' : 'Update'} from ${_sent.by}',
+          '${_kind(_sent)} from ${_sent.by}',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         if (_sent.note.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text(_sent.note, style: const TextStyle(fontSize: 16, height: 1.45)),
         ],
-        if (_sent.near.isNotEmpty) ...[
+        if (now == null && _sent.main != null) ...[
+          const SizedBox(height: 8),
+          Text('It becomes another layout of ${_sent.main}.', style: Kt.label),
+        ] else if (now == null && _sent.near.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
-            'Already supported at this place: ${_sent.near.join(', ')}. Only '
-            'approve it when it is another layout.',
+            'Already supported at this place: ${_sent.near.join(', ')}. If '
+            'the start lines are close together, this one is shown as another '
+            'layout.',
             style: const TextStyle(color: Kt.losing),
           ),
         ],

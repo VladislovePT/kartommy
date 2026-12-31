@@ -95,10 +95,11 @@ class _SupportedTracksScreenState extends State<SupportedTracksScreen> {
     body: (context, padding) => ListenableBuilder(
       listenable: Listenable.merge([widget.app.supported, _search]),
       builder: (context, _) {
-        final search = _search.text.trim(), all = widget.app.supported.offers;
+        final search = _search.text.trim(), tracks = widget.app.supported;
+        final all = tracks.mainOffers;
         final found = [
           for (final o in all)
-            if (o.matches(search)) o,
+            if ([o, ...tracks.layoutsOf(o)].any((t) => t.matches(search))) o,
         ];
         return ListView(
           padding: padding,
@@ -151,6 +152,8 @@ class _SupportedTracksScreenState extends State<SupportedTracksScreen> {
   Widget _tile(TrackOffer offer) {
     final here = widget.app.supported.has(offer);
     final busy = _busy.contains(offer.id);
+    final layouts = widget.app.supported.layoutsOf(offer).length + 1;
+    final place = [offer.place, if (layouts > 1) '$layouts layouts'].join('\n');
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Card(
@@ -159,8 +162,8 @@ class _SupportedTracksScreenState extends State<SupportedTracksScreen> {
           title: Text(offer.name),
           subtitle: Text(
             here || offer.readable
-                ? offer.place
-                : '${offer.place}\nNeeds a newer version of KarTommy',
+                ? place
+                : '$place\nNeeds a newer version of KarTommy',
           ),
           trailing: here
               ? const Icon(

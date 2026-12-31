@@ -130,6 +130,39 @@ void main() {
       expect(venues.map((v) => v.id), isNot(contains('77')));
     });
 
+    test('a layout that is approved stays in its track', () async {
+      // Also one from before layouts said which track they belong to.
+      for (final (id, old) in const [('88', false), ('89', true)]) {
+        var app = await open('ana', as: ana);
+        final draft = TrackDraft.copyOf(batalha, id)..name = 'Short $id';
+        final json = draft.venue!.toJson();
+        if (old) {
+          json
+            ..remove('layoutOf')
+            ..['name'] = 'Short $id';
+        }
+        await app.saveVenue(Venue.fromJson(json));
+        expect(await app.sync!.sendTrack(venues.last, ''), isNull);
+        app = await open('vlad');
+        final s = app.sync!.review.waiting.single;
+        expect((s.main, s.now), (old ? null : 'Euroindy Batalha', null));
+        expect(await app.sync!.approveTrack(s), isNull);
+        await app.sync!.syncNow();
+        // It comes to everyone who has the track.
+        expect(officialVenues.last.id, id);
+        expect(allLayouts(batalha).map(layoutName).last, 'Short $id');
+        expect(AppController.boardVenue(venues.last.layouts.first), batalha);
+        expect(mainVenues, hasLength(4));
+      }
+      await open('ana');
+      expect(allLayouts(batalha).map(layoutName), [
+        'Main layout',
+        'Short 88',
+        'Short 89',
+      ]);
+      expect(officialVenues, hasLength(6));
+    });
+
     test('changes made after sending it in are kept', () async {
       var app = await open('ana', as: ana);
       await app.saveVenue(changed(3));

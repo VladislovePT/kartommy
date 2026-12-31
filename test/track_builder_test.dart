@@ -308,9 +308,99 @@ void main() {
       expect(find.textContaining('You changed this track'), findsNothing);
 
       await menu('Add another layout');
-      expect(find.text('New track'), findsOneWidget);
+      await press(tester, 'An empty map');
+      await settle(tester);
+      expect(find.text('New layout'), findsOneWidget);
       await tester.pageBack();
       await settle(tester);
+      expect(find.text('Use this track'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('another layout goes in the track, as a copy or empty', (
+      tester,
+    ) async {
+      phone(tester, const Size(393, 852));
+      await tester.runAsync(app.load);
+      await tester.pumpWidget(KarTommyApp(app));
+      await tester.tap(find.text('Tracks'));
+      await settle(tester);
+      await tester.tap(find.text('Euroindy Batalha'));
+      await settle(tester);
+      Future<void> menu(String item) async {
+        await tester.tap(find.byTooltip('Show menu'));
+        await settle(tester);
+        await tester.tap(find.text(item));
+        await settle(tester);
+      }
+
+      await menu('Add another layout');
+      await shot(tester, 'layout_from');
+      await press(tester, 'A copy of Main layout');
+      await settle(tester);
+      expect(find.text('New layout'), findsOneWidget);
+      await press(tester, 'Save');
+      expect(find.text('Give the layout a name first.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'Short');
+      await press(tester, 'Save');
+      await waitFor(tester, find.widgetWithText(ChoiceChip, 'Short'));
+      await settle(tester);
+      final made = venues.last;
+      expect(made.name, 'Euroindy Batalha, Short');
+      expect(made.layoutOf, 'batalha');
+      expect(made.corners, hasLength(batalha.corners.length));
+      expect(made.outline.length, closeTo(batalha.outline.length, 2));
+      expect(made.layouts.map((t) => t.id), isNot(contains('batalha')));
+      expect(made.layouts, hasLength(2));
+      expect(made.pit!.corners, batalha.pit!.corners);
+      expect(app.selectedTrack!.id, made.id);
+      expect(isOwnVenue(venues.first), isFalse);
+      // The page shows the new layout, with the name of the track.
+      ChoiceChip chip(String name) =>
+          tester.widget(find.widgetWithText(ChoiceChip, name));
+      expect(chip('Short').selected, isTrue);
+      expect(find.text('Euroindy Batalha'), findsOneWidget);
+      expect(find.text('Sync with live timing'), findsOneWidget);
+      await shot(tester, 'layouts');
+
+      await menu('Edit the layout');
+      expect(find.widgetWithText(TextField, 'Short'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'Shorter');
+      await press(tester, 'Save');
+      await waitFor(tester, find.widgetWithText(ChoiceChip, 'Shorter'));
+      await settle(tester);
+
+      await menu('Add another layout');
+      await press(tester, 'An empty map');
+      await settle(tester);
+      await tester.enterText(find.byType(TextField).first, 'Long');
+      await press(tester, 'Save');
+      expect(
+        find.text('Draw the outline of this layout first.'),
+        findsOneWidget,
+      );
+      await tester.pageBack();
+      await settle(tester);
+      await tester.tap(find.text('Leave'));
+      await settle(tester);
+
+      // One entry in the list.
+      await tester.pageBack();
+      await settle(tester);
+      expect(find.textContaining('2 layouts'), findsOneWidget);
+      expect(find.textContaining('Shorter'), findsNothing);
+      await shot(tester, 'layouts_list');
+      await tester.tap(find.text('Euroindy Batalha'));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Shorter'));
+      await settle(tester);
+      await menu('Delete this layout');
+      await tester.tap(find.text('Delete').last);
+      await waitUntil(tester, () => venues.length == 4);
+      await settle(tester);
+      expect(find.byType(ChoiceChip), findsNothing);
       expect(find.text('Use this track'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

@@ -36,6 +36,7 @@ class TrackSubmission {
     required this.at,
     required this.now,
     required this.near,
+    this.main,
   });
 
   final String id, by, note;
@@ -51,6 +52,9 @@ class TrackSubmission {
   /// The names of other supported tracks at the same place.
   final List<String> near;
 
+  /// The supported track that this is another layout of.
+  final String? main;
+
   factory TrackSubmission.fromJson(Map<String, dynamic> j) => TrackSubmission(
     id: j['id'] as String,
     rev: j['rev'] as int,
@@ -63,6 +67,7 @@ class TrackSubmission {
       _ => null,
     },
     near: (j['near'] as List).cast<String>().toList(),
+    main: j['main'] as String?,
   );
 }
 

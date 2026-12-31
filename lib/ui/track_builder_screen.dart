@@ -184,6 +184,8 @@ class _TrackBuilderScreenState extends State<TrackBuilderScreen> {
   }
 
   Future<void> _save() async {
+    // The keyboard would cover what is said on the map.
+    FocusScope.of(context).unfocus();
     _draft
       ..name = _name.text
       ..place = _place.text
@@ -211,7 +213,11 @@ class _TrackBuilderScreenState extends State<TrackBuilderScreen> {
     } else {
       await app.saveTrack(track);
       final pit = _draft.pit;
-      if (!identical(pit, app.pitZone(track))) await app.setPitZone(track, pit);
+      // One nearby may already have a zone, which is not this one's.
+      if (!(widget.isNew && pit == null) &&
+          !identical(pit, app.pitZone(track))) {
+        await app.setPitZone(track, pit);
+      }
     }
     if (mounted) Navigator.pop(context, track);
   }
@@ -902,7 +908,9 @@ class _TrackBuilderScreenState extends State<TrackBuilderScreen> {
       // details are at the bottom and need the room above it.
       resizeToAvoidBottomInset: _part == _Part.details,
       appBar: TopBar(
-        title: widget.isNew ? 'New track' : 'Edit track',
+        title:
+            '${widget.isNew ? 'New' : 'Edit'} '
+            '${_draft.isLayout ? 'layout' : 'track'}',
         actions: [
           Glass(
             radius: 24,
@@ -926,9 +934,9 @@ class _TrackBuilderScreenState extends State<TrackBuilderScreen> {
             child: TextField(
               controller: _name,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Track name',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: _draft.isLayout ? 'Layout name' : 'Track name',
+                border: const OutlineInputBorder(),
               ),
             ),
           ),

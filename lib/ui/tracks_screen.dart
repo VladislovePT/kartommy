@@ -59,9 +59,13 @@ class TracksScreen extends StatelessWidget {
       officialVenues.any((v) => v.id == venue.id);
 
   Widget _venue(BuildContext context, Venue v) => _tile(
-    selected: v.layouts.any((t) => t.id == app.selectedTrack?.id),
+    selected: allLayouts(v)
+        .any((l) => l.layouts.any((t) => t.id == app.selectedTrack?.id)),
     title: v.name,
-    subtitle: v.place.isEmpty ? 'Your own track' : v.place,
+    subtitle: [
+      v.place.isEmpty ? 'Your own track' : v.place,
+      if (allLayouts(v).length case final n when n > 1) '$n layouts',
+    ].join('\n'),
     trailing: const Icon(Icons.chevron_right),
     onTap: () => _open(context, TrackDetailScreen(app, v)),
   );
@@ -107,7 +111,7 @@ class TracksScreen extends StatelessWidget {
         padding: padding + const EdgeInsets.only(bottom: 80),
         children: [
           const _Heading('Supported tracks'),
-          for (final v in venues)
+          for (final v in mainVenues)
             if (_supported(v)) _venue(context, v),
           OutlinedButton.icon(
             onPressed: () => _open(context, SupportedTracksScreen(app)),
@@ -125,7 +129,7 @@ class TracksScreen extends StatelessWidget {
                 style: Kt.label,
               ),
             ),
-          for (final v in venues)
+          for (final v in mainVenues)
             if (!_supported(v)) _venue(context, v),
           for (final t in app.ownTracks)
             _tile(
