@@ -258,6 +258,45 @@ class _SessionScreenState extends State<SessionScreen> {
     if (track != null) await _retime(track);
   }
 
+  /// Takes the recording out of the cloud, or puts it back.
+  Future<void> _cloud(bool on) async {
+    final app = widget.app;
+    if (!on && _inCloud) {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: const Text('Remove from the cloud?'),
+          content: Text(
+            [
+              'It stays on this phone, and on your other phones that have it.',
+              if (_session.shared || _session.published != null)
+                'Friends can no longer download it, and its laps leave the '
+                    'leaderboard.',
+              'If you lose this phone, the session can be lost with it.',
+            ].join('\n\n'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Remove'),
+            ),
+          ],
+        ),
+      );
+      if (!(yes ?? false) || !mounted) return;
+    }
+    final updated = await app.keepInCloud(_session, on);
+    if (mounted) setState(() => _session = updated);
+  }
+
+  bool get _inCloud =>
+      widget.app.sync?.cloud?.sizes.containsKey(_session.id) ?? false;
+
   Future<void> _delete() async {
     final yes = await showDialog<bool>(
       context: context,
@@ -315,6 +354,17 @@ class _SessionScreenState extends State<SessionScreen> {
                 value: () => exportSession(context, widget.app, _session),
                 child: const Text('Export to a file'),
               ),
+              if (widget.app.canChooseCloud(_session))
+                PopupMenuItem(
+                  value: () => _cloud(!_session.inCloud),
+                  child: Text(
+                    !_session.inCloud
+                        ? 'Put in the cloud'
+                        : _inCloud
+                        ? 'Remove from the cloud'
+                        : 'Keep out of the cloud',
+                  ),
+                ),
               PopupMenuItem(
                 value: _delete,
                 child: const Text('Delete session'),

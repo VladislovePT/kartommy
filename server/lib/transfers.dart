@@ -74,9 +74,10 @@ class Transfer {
       fromUs: fromUs,
       toUs: toUs,
       // The device name holds the serial number of the RaceBox.
-      // Both are for the new owner to decide.
+      // The rest is for the new owner to decide.
       info: {...info, 'device': ''}
         ..remove('shared')
+        ..remove('cloud')
         ..remove('published'),
     );
   }

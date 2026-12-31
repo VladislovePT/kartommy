@@ -239,6 +239,58 @@ void main() {
     expect(a.sync.cloud!.sizes.keys, containsAll([second.id, third.id]));
   });
 
+  test('a session can stay on the phones only, and go back', () async {
+    final a = await signedIn('a');
+    var info = await a.drive(110);
+    await a.sync.syncNow();
+    final b = await signedIn('b');
+    expect(b.sessions, [info.id]);
+    info = await a.app.share(info, true);
+    final recording = a.app.dataFile(info.id).readAsBytesSync();
+
+    expect(a.app.canChooseCloud(info), isTrue);
+    info = await a.app.keepInCloud(info, false);
+    expect((info.inCloud, info.shared), (false, false));
+    final data = Directory('${dir.path}/server/vlad@example.com/data');
+    // It must not go up again, from either phone or after a restart.
+    final again = await phone('a', vault: a.vault);
+    for (final p in [a, b, a, b, again]) {
+      await p.sync.syncNow();
+      expect(p.sync.problem, isNull);
+      expect(p.sync.cloud!.used, 0);
+      expect(data.listSync(), isEmpty);
+      expect(p.sessions, [info.id]);
+      expect(p.app.sessions.single.inCloud, isFalse);
+      expect(p.app.dataFile(info.id).readAsBytesSync(), recording);
+    }
+    // Other changes still reach the other phone.
+    await b.app.setKart(b.app.sessions, '390 cc');
+    await b.sync.syncNow();
+    await a.sync.syncNow();
+    expect(a.app.sessions.single.kart, '390 cc');
+    expect(data.listSync(), isEmpty);
+    // A new phone has nothing to show.
+    final c = await signedIn('c');
+    expect(c.sync.problem, isNull);
+    expect(c.sessions, isEmpty);
+
+    await a.app.keepInCloud(a.app.sessions.single, true);
+    for (final p in [a, b, c]) {
+      await p.sync.syncNow();
+      expect(p.sessions, [info.id]);
+      expect(p.app.sessions.single.inCloud, isTrue);
+      expect(p.app.dataFile(info.id).readAsBytesSync(), recording);
+    }
+    expect(a.sync.cloud!.used, greaterThan(0));
+
+    // Friends can only have what is in the cloud, so sharing puts it back.
+    await a.app.keepInCloud(a.app.sessions.single, false);
+    await a.sync.syncNow();
+    expect((await a.app.share(a.app.sessions.single, true)).inCloud, isTrue);
+    await a.sync.syncNow();
+    expect(data.listSync(), hasLength(1));
+  });
+
   test('a session and a track reach the other phone unchanged', () async {
     final a = await phone('a');
     // Recorded before there was a server.

@@ -321,6 +321,7 @@ class _PersonSessionsState extends State<PersonSessions> {
           here: here,
           cloud: _sync?.cloud?.sizes[s.id],
           noRoom: _sync?.withoutRoom.contains(s.id) ?? false,
+          keptOut: (_sync?.signedIn ?? false) && !s.inCloud,
         ),
       ],
     );

@@ -68,7 +68,9 @@ class _Refusal implements Exception {
 ///   PUT    /api/data/ID             as it is, or packed (recording/), and 409
 ///                                   when the person has no room left
 ///   GET    /api/storage             {used, limit, sizes: {ID: bytes}}: the room
-///                                   that recordings take. No limit is null
+///                                   that recordings take. No limit is null.
+///                                   "canRemove": a session with "cloud": false
+///                                   keeps its summary here, not its recording
 ///   GET    /api/tracks              {tracks}: the officially supported ones, in short
 ///   GET    /api/tracks/ID           one of them
 ///   DELETE /api/tracks/ID           an admin takes it off the list
@@ -281,6 +283,7 @@ class KartommyServer {
           'used': archive.used,
           'limit': storage.of(email),
           'sizes': archive.sizes,
+          'canRemove': true,
         });
       case ('GET', ['api', 'tracks']):
         _json(response, {'tracks': (await _tracks).list});

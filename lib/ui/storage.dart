@@ -26,6 +26,7 @@ class SessionSizes extends StatelessWidget {
     required this.here,
     this.cloud,
     this.noRoom = false,
+    this.keptOut = false,
   });
 
   final int here;
@@ -36,12 +37,17 @@ class SessionSizes extends StatelessWidget {
   /// It is not there because the storage is full.
   final bool noRoom;
 
+  /// The user took it out of the cloud.
+  final bool keptOut;
+
   @override
   Widget build(BuildContext context) => Wrap(
     spacing: 12,
     children: [
       _size(Icons.smartphone, formatSize(here), 'On this phone'),
-      if (cloud case final cloud?)
+      if (keptOut)
+        _size(Icons.cloud_off_outlined, null, 'Only on your phones')
+      else if (cloud case final cloud?)
         _size(Icons.cloud_outlined, formatSize(cloud), 'In the cloud')
       else if (noRoom)
         _size(
@@ -136,10 +142,10 @@ class StorageCard extends StatelessWidget {
             ],
             if (waiting > 0) ...[
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'New sessions stay on this phone until there is room again. '
-                'Nothing is deleted by itself. To make room, delete sessions '
-                'that you no longer need. You can export them to a file first.',
+                'Nothing is deleted by itself. To make room, '
+                '${cloud.canRemove ? 'open a session and choose "Remove from the cloud" in its menu. It stays on this phone.' : 'delete sessions that you no longer need. You can export them to a file first.'}',
                 style: Kt.label,
               ),
             ],

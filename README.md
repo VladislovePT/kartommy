@@ -449,6 +449,10 @@ server unless you type another address in the settings. To run your own, see
 
 - **Smaller in the cloud:** the app packs a session before it uploads it and unpacks it after
   a download, on its own. Nothing in it is lost.
+- **Free some room** with "Remove from the cloud" in the menu of a session. It stays on this
+  phone and on your others that have it, and a grey crossed-out cloud marks it. "Put in the
+  cloud" sends it up again, and so does sharing it. Take care: without a copy in the cloud, a
+  lost phone can mean a lost session.
 - **When the cloud is full,** new sessions stay on your phone and everything else goes on
   syncing. Nothing is deleted. They go up by themselves once there is room.
 

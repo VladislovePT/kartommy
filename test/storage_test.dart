@@ -9,6 +9,7 @@ import 'package:kartommy/core/race_simulator.dart';
 import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/sync/sync_controller.dart';
+import 'package:kartommy/ui/session_screen.dart';
 import 'package:kartommy/ui/storage.dart';
 import 'package:kartommy/ui/sync_screen.dart';
 import 'package:kartommy/ui/theme.dart';
@@ -89,6 +90,7 @@ void main() {
         jsonEncode({
           'account': 'https://127.0.0.1:9 kart.driver@example.com',
           'cloud': {
+            'canRemove': true,
             'used': 151000 + 226000 + 90 * 1104000,
             'limit': limit,
             'sizes': {
@@ -156,12 +158,51 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('takes a session out of the cloud and puts it back', (
+    tester,
+  ) async {
+    await open(tester);
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    SessionInfo first() => app.sessions.firstWhere((s) => s.id == 's0');
+    Future<void> choose(String action) async {
+      await tester.tap(find.byTooltip('Show menu'));
+      await settle();
+      if (action.startsWith('Remove')) await shot('storage_menu');
+      await tester.tap(find.text(action));
+      await settle();
+    }
+
+    await show(tester, SessionScreen(app, first()));
+    await settle();
+    await choose('Remove from the cloud');
+    expect(find.textContaining('stays on this phone'), findsOneWidget);
+    await shot('storage_remove');
+    await tester.tap(find.text('Cancel'));
+    await settle();
+    expect(first().inCloud, isTrue);
+    await choose('Remove from the cloud');
+    await tester.tap(find.text('Remove'));
+    await settle();
+    expect(first().inCloud, isFalse);
+    await choose('Put in the cloud');
+    expect(first().inCloud, isTrue);
+    await close(tester);
+  });
+
   testWidgets('the sync page shows how full the cloud is', (tester) async {
     await open(tester);
     await show(tester, SyncScreen(app.sync!));
     expect(find.text('99.7 of 100 MB used'), findsOneWidget);
     expect(find.text('92 sessions'), findsOneWidget);
-    expect(find.textContaining('Nothing is deleted'), findsOneWidget);
+    expect(find.textContaining('Remove from the cloud'), findsOneWidget);
     await shot('storage_sync');
     await close(tester);
   });

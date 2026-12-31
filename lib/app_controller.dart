@@ -1205,11 +1205,16 @@ class AppController extends ChangeNotifier implements SyncLocal {
       final parts = <SessionInfo>[];
       for (final (part, timer) in rest) {
         final first = part.firstUs!;
-        final info = s.part(
-          Transfer.partId(transfer.session, first, part.lastUs!),
-          startedAt: DateTime.fromMicrosecondsSinceEpoch(first, isUtc: true),
-          timer: timer,
-        );
+        final info = s
+            .part(
+              Transfer.partId(transfer.session, first, part.lastUs!),
+              startedAt: DateTime.fromMicrosecondsSinceEpoch(
+                first,
+                isUtc: true,
+              ),
+              timer: timer,
+            )
+            .withCloud(s.inCloud);
         await store.saveData(info.id, Stream.value(part.bytes));
         await store.saveSession(info);
         parts.add(info);
@@ -1537,7 +1542,9 @@ class AppController extends ChangeNotifier implements SyncLocal {
       }
       var session = s.shared && !canShare(s) ? s.withShared(false) : s;
       // A session from a friend's file is theirs to publish.
-      if (!backup.complete) session = session.withPublished(null);
+      if (!backup.complete) {
+        session = session.withPublished(null).withCloud(true);
+      }
       await store.saveSession(session);
       sessions = [...sessions, session]
         ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
@@ -1622,6 +1629,24 @@ class AppController extends ChangeNotifier implements SyncLocal {
     notifyListeners();
     sync?.changed();
     return updated;
+  }
+
+  /// Whether the user can choose if [session] is on the server. Simulated laps
+  /// are there only while they are shared.
+  bool canChooseCloud(SessionInfo session) =>
+      (sync?.cloud?.canRemove ?? false) &&
+      _synced(session) &&
+      (!session.simulated || session.from != null) &&
+      // Never the last copy.
+      (sizeHere(session) ?? 0) > 0 &&
+      driverOf(session) == null;
+
+  /// Takes the recording off the server while it stays on the phones that have
+  /// it, or puts it back there.
+  Future<SessionInfo> keepInCloud(SessionInfo session, bool on) async {
+    await _correct([session], (s) => s.withCloud(on));
+    return sessions.where((s) => s.id == session.id).firstOrNull ??
+        session.withCloud(on);
   }
 
   static const maxSharedSimulated = 2;

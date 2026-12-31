@@ -197,10 +197,13 @@ class SyncRun {
 
     final changedHere = here != null && hash(here) != agreed;
     if (here != null && (changedHere || there == null)) {
-      await _sendData(key, there);
+      await _sendData(key, there, here);
       final next = await server.put(key, here);
       state.items[key] = (next, hash(here));
       state.deleted.remove(key);
+      if (_session(key) case final id? when _keptOut(here)) {
+        state.cloud?.remove(id);
+      }
       sent++;
       return true;
     }
@@ -209,7 +212,7 @@ class SyncRun {
     if (there.rev == rev && here != null) {
       // The upload may have been cut off after the item itself.
       if (there.deleted) return false;
-      return _sendData(key, there);
+      return _sendData(key, there, here);
     }
 
     if (there.deleted) {
@@ -219,6 +222,9 @@ class SyncRun {
       }
       return state.items.remove(key) != null;
     }
+
+    // Only on the phones that have it. There would be nothing to look at here.
+    if (there.removed && here == null) return state.items.remove(key) != null;
 
     final value = await server.get(key);
     if (_session(key) case final id?) {
@@ -236,9 +242,13 @@ class SyncRun {
     return true;
   }
 
-  Future<bool> _sendData(String key, RemoteItem? there) async {
+  /// The user wants this session on their phones only.
+  static bool _keptOut(String item) =>
+      (jsonDecode(item) as Map)['cloud'] == false;
+
+  Future<bool> _sendData(String key, RemoteItem? there, String here) async {
     final id = _session(key);
-    if (id == null || (there?.hasData ?? false)) return false;
+    if (id == null || (there?.hasData ?? false) || _keptOut(here)) return false;
     final file = local.dataFile(id);
     if (!await file.exists()) return false;
     final cloud = state.cloud;
