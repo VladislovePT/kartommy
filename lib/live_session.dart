@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'data/store.dart';
+import 'core/brake_cue.dart';
 import 'core/grip.dart';
 import 'core/live_delta.dart';
 import 'core/lap_timer.dart';
@@ -25,6 +26,10 @@ class LiveSession {
   final LapTimer? timer;
   LiveDelta? delta;
 
+  /// Shows the driver when to brake. Null when that is off, and until the zones
+  /// have been found.
+  BrakeCue? cue;
+
   final grip = Grip();
 
   /// The highest speed so far, in metres per second.
@@ -37,6 +42,7 @@ class LiveSession {
   Lap? add(Sample sample) {
     final lap = timer?.add(sample);
     delta?.add(sample, lap);
+    cue?.add(sample, timer?.lapStartUs);
     grip.add(sample);
     if (sample.usable) topSpeed = max(topSpeed, sample.speed);
     return lap;

@@ -331,9 +331,17 @@ fastest published laps slow down, or the fastest on your phone when there are no
       <img src="docs/screenshots/brake_zones.png" width="230" alt="Track page of Euroindy Batalha with red, blue and yellow stretches on the line that was driven"><br>
       Red is braking, blue is releasing the brake down to the slowest point, and in yellow the kart slows down gently. White lines show where each lap began to brake. These are simulated laps.
     </td>
+    <td width="50%" align="center" valign="top">
+      <b>While you drive</b><br>
+      <img src="docs/screenshots/brake_cue.png" width="400" alt="Live timing with a red frame: bars at both sides that are full, joined at the top"><br>
+      Bars at both sides fill up from below. When the red frame closes at the top, brake. Yellow means slow down gently, and blue runs down while you release the brake.
+    </td>
   </tr>
 </table>
 
+- **The cue follows your speed:** arrive slower than the fast laps and it comes later. Brake
+  earlier and it disappears. It counts on 0.2 seconds of delay between kart and screen, which
+  is an estimate. Switch it off with "Brake cues while driving"; it is also off in the wet.
 - **Which laps:** the five fastest [published laps](#fastest-laps), one kind of
   kart at a time. With fewer than three there, it uses your own laps and those of sessions you
   downloaded from friends. Wet laps do not count.

@@ -10,6 +10,7 @@ import 'competition/pit_watch.dart';
 import 'competition/plan_room.dart';
 import 'competition/team_event.dart';
 import 'core/analysis.dart';
+import 'core/brake_cue.dart';
 import 'core/brake_zones.dart';
 import 'core/cut.dart';
 import 'core/lap_timer.dart';
@@ -180,6 +181,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     _watchable = settings['watchable'] == true;
     _detectPits = settings['detectPits'] == true;
     _assistance = settings['assistance'] == true;
+    _brakeCues = settings['brakeCues'] != false;
     _pitZones.clear();
     if (settings['pitZones'] case final Map zones) {
       for (final MapEntry(:key, :value) in zones.entries) {
@@ -218,6 +220,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     'watchable': _watchable,
     'detectPits': _detectPits,
     'assistance': _assistance,
+    'brakeCues': _brakeCues,
     'pitZones': {
       for (final MapEntry(:key, :value) in _pitZones.entries)
         key: value.toJson(),
@@ -470,6 +473,57 @@ class AppController extends ChangeNotifier implements SyncLocal {
     _assistance = on;
     notifyListeners();
     await _saveSettings();
+  }
+
+  bool _brakeCues = true;
+
+  /// With [assistance] live timing also shows when to brake.
+  bool get brakeCues => _brakeCues;
+
+  Future<void> setBrakeCues(bool on) async {
+    _brakeCues = on;
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  /// The brake zones of [track] for one kind of kart: from the leaderboard, and
+  /// without it from the laps on this phone.
+  Future<({BrakeZones? zones, bool published})> bestZones(
+    Track track,
+    String? kart, {
+    bool simulated = true,
+  }) async {
+    final board = zoneBoards(track)
+        .where((b) => sameKart(b.kart, kart))
+        .firstOrNull;
+    final best = board == null ? null : await findBoardZones(track, board);
+    if (best != null) return (zones: best, published: true);
+    final sources = lapSources(track).where(
+      (s) => sameKart(s.info.kart, kart) && (simulated || !s.info.simulated),
+    );
+    return (zones: await findZones(track, sources.toList()), published: false);
+  }
+
+  /// Gets the cues for the driver ready, while the session already runs.
+  Future<void> _loadCue(LiveSession session) async {
+    final SessionInfo(:track, :kart, :weather, :simulated) = session.info;
+    // In the wet everyone brakes elsewhere.
+    if (!_assistance ||
+        !_brakeCues ||
+        track == null ||
+        weather == Weather.wet) {
+      return;
+    }
+    try {
+      final sync = this.sync;
+      if (sync != null && sync.signedIn && sync.boards.of(track.id) == null) {
+        await sync.refreshBoards(track.id);
+      }
+      final found = await bestZones(track, kart, simulated: simulated);
+      if (found.zones case final zones?) session.cue = BrakeCue(zones);
+    } catch (e) {
+      debugPrint('Could not find the brake zones: $e');
+    }
   }
 
   /// The sessions with laps on [track], the user's and those downloaded from
@@ -974,7 +1028,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
     );
     live = session;
     // Not waited for: recording must start at once.
-    session.prepared = _loadBestEver(session);
+    session.prepared = Future.wait([_loadBestEver(session), _loadCue(session)]);
     notifyListeners();
   }
 

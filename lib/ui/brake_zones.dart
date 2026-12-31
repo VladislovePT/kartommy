@@ -13,7 +13,7 @@ import '../core/track.dart';
 import '../sync/lap_boards.dart';
 import 'theme.dart';
 
-extension on ZoneKind {
+extension ZoneLook on ZoneKind {
   Color get color => switch (this) {
     ZoneKind.brake => Kt.danger,
     ZoneKind.release => Kt.release,
@@ -27,7 +27,7 @@ extension on ZoneKind {
   };
 }
 
-/// Switches the brake zones on.
+/// Switches the brake zones on, and the cues while driving.
 class AssistanceTile extends StatelessWidget {
   const AssistanceTile(this.app, {super.key});
 
@@ -36,14 +36,29 @@ class AssistanceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     clipBehavior: Clip.antiAlias,
-    child: SwitchListTile(
-      title: const Text('Assistance'),
-      subtitle: const Text(
-        'Shows on the page of a track where the fastest published laps brake, '
-        'release and slow down. Without those it uses the laps on this phone.',
-      ),
-      value: app.assistance,
-      onChanged: app.setAssistance,
+    child: Column(
+      children: [
+        SwitchListTile(
+          title: const Text('Assistance'),
+          subtitle: const Text(
+            'Shows on the page of a track where the fastest published laps '
+            'brake, release and slow down. Without those it uses the laps on '
+            'this phone.',
+          ),
+          value: app.assistance,
+          onChanged: app.setAssistance,
+        ),
+        if (app.assistance)
+          SwitchListTile(
+            title: const Text('Brake cues while driving'),
+            subtitle: const Text(
+              'Bars at both sides of live timing fill up until it is time to '
+              'brake. From the next session on, not in the wet.',
+            ),
+            value: app.brakeCues,
+            onChanged: app.setBrakeCues,
+          ),
+      ],
     ),
   );
 }
@@ -141,18 +156,15 @@ class ZoneFinderState extends State<ZoneFinder> {
     _key = key;
     zones = null;
     searching = true;
-    unawaited(_find(key, board, from));
+    unawaited(_find(key, kart));
   }
 
-  /// The published laps go first. The ones on this phone stand in for them.
-  Future<void> _find(String key, LapBoard? board, List<LapSource> from) async {
-    final app = widget.app, track = widget.track;
-    final best = board == null ? null : await app.findBoardZones(track, board);
-    final found = best ?? await app.findZones(track, from);
+  Future<void> _find(String key, String? kart) async {
+    final found = await widget.app.bestZones(widget.track, kart);
     if (!mounted || _key != key) return;
     setState(() {
-      zones = found;
-      published = best != null;
+      zones = found.zones;
+      published = found.published;
       searching = false;
     });
   }

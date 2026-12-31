@@ -89,6 +89,8 @@ Press it before publishing an app that needs something new from the server. See 
 - Brake zones (`lib/core/brake_zones.dart`) come from the speed of the five fastest laps.
   Slowing with more than 0.4 g is braking, and less than 0.12 g is only cornering. A zone counts
   when more than half of the laps have it. `BrakeZones.of` takes any laps of one layout.
+- The cue while driving (`lib/core/brake_cue.dart`) moves the brake point of the fast laps for a
+  kart that arrives at another speed: the way to brake grows with the square of the speed.
 - Consistency (`lib/core/consistency.dart`) is the standard deviation of the time
   through each corner. Laps more than 7% off the best start switched off.
 - The grip circle (`lib/core/grip.dart`) works out g from speed and direction, not from
