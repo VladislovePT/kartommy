@@ -158,6 +158,7 @@ class SessionInfo {
 ///   settings.json, tracks.json
 ///   sync.json                  what the sync server last had
 ///   friends.json               friends on the server and their sessions
+///   supported.json             downloaded tracks, and the server's list
 ///   transfers.json             sessions handed from one driver to another
 ///   events.json                events of the user's teams
 ///   events/EVENT/PERSON.rbx    the best laps of teammates
@@ -241,6 +242,15 @@ class Store {
       : {};
 
   Future<void> saveTransfers(Map<String, dynamic> t) => _write(_transfers, t);
+
+  File get _supported => File('${root.path}/supported.json');
+
+  Future<Map<String, dynamic>> loadSupported() async =>
+      await _supported.exists()
+      ? jsonDecode(await _supported.readAsString()) as Map<String, dynamic>
+      : {};
+
+  Future<void> saveSupported(Map<String, dynamic> t) => _write(_supported, t);
 
   File get _events => File('${root.path}/events.json');
 

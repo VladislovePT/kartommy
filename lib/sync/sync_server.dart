@@ -94,6 +94,13 @@ class SyncServer {
   Future<Stream<List<int>>> sharedData(String person, String id) =>
       _open('GET', '/api/people/$person/data/$id', item: 'session/$id');
 
+  /// The officially supported tracks, in short.
+  Future<Map<String, dynamic>> tracks() async =>
+      _json(await _open('GET', '/api/tracks', item: 'tracks'));
+
+  Future<Map<String, dynamic>> track(String id) async =>
+      _json(await _open('GET', '/api/tracks/$id', item: 'tracks'));
+
   /// What the user offers to friends, and what friends offer to the user.
   Future<Map<String, dynamic>> transfers() async =>
       _json(await _open('GET', '/api/transfers', item: 'transfers'));

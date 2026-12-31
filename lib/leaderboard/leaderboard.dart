@@ -176,15 +176,15 @@ const lapTimeTolerance = Duration(milliseconds: 100);
           ? null
           : only(
               BoardMatch.name,
-              (r) => _words(r.name).join(' ') == _words(name).join(' '),
+              (r) => plainWords(r.name).join(' ') == plainWords(name).join(' '),
             )) ??
       (serverName == null
           ? null
           : only(BoardMatch.serverName, (r) => sameDriver(serverName, r.name)));
 }
 
-/// Lower case, and without the accents that people leave out.
-List<String> _words(String name) {
+/// The words of a name in lower case, without the accents that people leave out.
+List<String> plainWords(String name) {
   const accents = {
     'a': 'áàâãäå',
     'c': 'ç',
@@ -205,7 +205,7 @@ List<String> _words(String name) {
 /// Whether the name on the server and the one on the leaderboard can be the
 /// same person: "Vlad" fits "Vladislav A." and "VLAD ADAM".
 bool sameDriver(String server, String listed) {
-  final words = _words(server), on = _words(listed);
+  final words = plainWords(server), on = plainWords(listed);
   return words.isNotEmpty &&
       words.every(
         (w) => on.any((o) => o == w || w.length >= 3 && o.startsWith(w)),

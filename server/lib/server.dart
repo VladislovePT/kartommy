@@ -9,6 +9,7 @@ import 'access.dart';
 import 'archive.dart';
 import 'events.dart';
 import 'live.dart';
+import 'tracks.dart';
 import 'transfers.dart';
 
 class _Refusal implements Exception {
@@ -28,6 +29,8 @@ class _Refusal implements Exception {
 ///   DELETE /api/items/KIND/ID       {rev}
 ///   GET    /api/data/ID             the recording of a session
 ///   PUT    /api/data/ID
+///   GET    /api/tracks              {tracks}: the officially supported ones, in short
+///   GET    /api/tracks/ID           one of them
 ///   GET    /api/people              {name, people: [{id, name, sessions}]}
 ///   PUT    /api/name                {name}
 ///   GET    /api/people/ID/data/ID   the recording of a shared session
@@ -75,7 +78,7 @@ class _Refusal implements Exception {
 /// so itself: "shared". A live drive that belongs to an event is only for its
 /// team, and only that team can send its driver messages.
 class KartommyServer {
-  KartommyServer(this.guard, this.folder, {this.version = ''});
+  KartommyServer(this.guard, this.folder, {this.version = '', this.tracks});
 
   /// The address that opens the app on the phone, at the end of a sign-in.
   static const appSignIn = 'pt.kartommy.kartommy://signin';
@@ -85,6 +88,13 @@ class KartommyServer {
 
   /// Such as "1.25.0 (ea8d819)", empty when it was built by hand.
   final String version;
+
+  /// The officially supported tracks. They come with the server.
+  final Directory? tracks;
+
+  late final Future<SupportedTracks> _tracks = SupportedTracks.load(
+    tracks ?? Directory('tracks'),
+  );
 
   static const maxName = 40;
   static const maxItem = 1024 * 1024;
@@ -172,6 +182,12 @@ class KartommyServer {
         await _item(method, archive, '$kind/$id', request);
       case (final method, ['api', 'data', final id]) when Archive.validId(id):
         await _data(method, archive, id, request);
+      case ('GET', ['api', 'tracks']):
+        _json(response, {'tracks': (await _tracks).list});
+      case ('GET', ['api', 'tracks', final id]):
+        final track = (await _tracks)[id];
+        if (track == null) throw const _Refusal(404, 'Not supported');
+        _json(response, track);
       case ('GET', ['api', 'people']):
         _json(response, {
           'name': _name(email, archive),

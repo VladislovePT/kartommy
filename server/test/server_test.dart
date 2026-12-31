@@ -25,6 +25,7 @@ void main() {
     AccessGuard(team: access.url, audience: FakeAccess.audience),
     dir,
     version: '1.2.3 (abcdef0)',
+    tracks: Directory('${dir.path}/tracks'),
   ).start(InternetAddress.loopbackIPv4, 0);
 
   setUp(() async {
@@ -84,6 +85,32 @@ void main() {
       sent.headers.value('location'),
       'pt.kartommy.kartommy://signin?code=a%2Bb&state=c',
     );
+  });
+
+  test('offers the supported tracks, without damaged ones', () async {
+    await http.close(force: true);
+    final folder = await Directory('${dir.path}/tracks').create();
+    final own = await File('tracks/batalha.json').readAsString();
+    await File('${folder.path}/batalha.json').writeAsString(own);
+    await File('${folder.path}/other.json').writeAsString(own);
+    await File('${folder.path}/broken.json').writeAsString('{"id": "bro');
+    await start();
+    final (status, list) = await call('GET', '/api/tracks');
+    expect(status, 200);
+    expect(list['tracks'], [
+      {
+        'id': 'batalha',
+        'version': 1,
+        'format': 1,
+        'name': 'Euroindy Batalha',
+        'place': 'Batalha, Leiria, Portugal',
+        'layouts': ['batalha', 'batalha-reverse'],
+      },
+    ]);
+    expect((await call('GET', '/api/tracks/batalha')).$2, jsonDecode(own));
+    expect((await call('GET', '/api/tracks/other')).$1, 404);
+    expect((await call('GET', '/api/tracks/..%2Fbatalha')).$1, 404);
+    expect((await call('GET', '/api/tracks', as: null)).$1, 403);
   });
 
   test('lets nobody in without a valid note from Cloudflare', () async {

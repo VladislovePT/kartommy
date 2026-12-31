@@ -25,6 +25,9 @@ class Phones {
   late FakeAccess access;
   late Directory dir;
   late HttpServer http;
+
+  /// The supported tracks on the server, none unless a test says so.
+  Directory? tracks;
   final cleanUp = <Future<void> Function()>[];
   final _vaults = <String, MemoryVault>{};
 
@@ -32,6 +35,7 @@ class Phones {
     http = await KartommyServer(
       AccessGuard(team: access.url, audience: FakeAccess.audience),
       Directory('${dir.path}/server'),
+      tracks: tracks,
     ).start(InternetAddress.loopbackIPv4, port);
     access.origin = http.port;
   }

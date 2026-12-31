@@ -56,6 +56,9 @@ Press it before publishing an app that needs something new from the server. See 
 | `shaders` | The glass: it blurs what is behind it and bends it at the edges |
 | `server` | The sync server, for Docker |
 
+- Supported tracks are JSON files in `server/tracks`, in the form of `Venue` in
+  `lib/core/venues.dart`. Four of them also come with the app, so that it works without a
+  server. A phone uses whichever version is higher.
 - Sessions store the RaceBox messages unchanged. Laps are worked out from them
   each time, so moving a line re-times old sessions.
 - A crossing between two readings (25 per second) is interpolated. Laps where

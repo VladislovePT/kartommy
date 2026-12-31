@@ -35,6 +35,7 @@ import 'data/store.dart';
 import 'device/kart_device.dart';
 import 'device/phone_files.dart';
 import 'sync/friends.dart';
+import 'sync/supported_tracks.dart';
 import 'sync/sync_controller.dart';
 import 'sync/sync_run.dart';
 import 'sync/transfers.dart';
@@ -44,6 +45,11 @@ class AppController extends ChangeNotifier implements SyncLocal {
   AppController(this.store);
 
   final Store store;
+
+  /// The officially supported tracks, those on this phone and those that the
+  /// server offers.
+  @override
+  late final supported = SupportedTracks(store)..addListener(_tracksChanged);
 
   /// Set when the app can sync with a server.
   SyncController? sync;
@@ -71,8 +77,8 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   bool get simulated => device is SimulatedDevice;
 
-  /// Tracks that come with the app, with any lines the user moved, then the
-  /// user's own.
+  /// The supported tracks on this phone, with any lines the user moved, then
+  /// the user's own.
   List<Track> get tracks => [
     for (final v in venues)
       for (final t in v.layouts) _saved(t.id) ?? t,
@@ -86,10 +92,11 @@ class AppController extends ChangeNotifier implements SyncLocal {
 
   Track? _saved(String id) => _tracks.where((t) => t.id == id).firstOrNull;
 
+  /// A layout of a supported track.
   static bool isBuiltIn(Track track) =>
       venues.any((v) => v.layouts.any((t) => t.id == track.id));
 
-  /// A built-in track whose lines the user moved.
+  /// A supported track whose lines the user moved.
   bool isAdjusted(Track track) => isBuiltIn(track) && _saved(track.id) != null;
 
   Track? get selectedTrack => _selected;
@@ -99,6 +106,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
   bool get ready => receiving && (latest.value?.usable ?? false);
 
   Future<void> load() async {
+    await supported.load();
     _tracks = await store.loadTracks();
     sessions = await store.loadSessions();
     final settings = await store.loadSettings();
@@ -622,6 +630,28 @@ class AppController extends ChangeNotifier implements SyncLocal {
     await _removeTrack(track);
     sync?.changed();
   }
+
+  /// A supported track was downloaded, updated or removed.
+  void _tracksChanged() {
+    final id = _selected?.id;
+    if (id != null) {
+      _selected = tracks.where((t) => t.id == id).firstOrNull;
+    }
+    notifyListeners();
+  }
+
+  /// Takes a downloaded track off the list, with any lines the user moved.
+  Future<void> removeDownload(Venue venue) async {
+    for (final t in venue.layouts) {
+      if (isAdjusted(t)) await deleteTrack(t);
+    }
+    await supported.remove(venue);
+    await _saveSettings();
+  }
+
+  /// The tracks of the sessions on this phone.
+  @override
+  Set<String> get drivenTracks => {for (final s in sessions) ?s.track?.id};
 
   Future<void> _removeTrack(Track track) async {
     _tracks.removeWhere((t) => t.id == track.id);
