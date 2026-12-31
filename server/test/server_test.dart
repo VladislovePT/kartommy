@@ -1,19 +1,23 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
+import 'package:kartommy_recording/recording.dart';
 import 'package:kartommy_server/access.dart';
 import 'package:kartommy_server/archive.dart';
 import 'package:kartommy_server/server.dart';
 import 'package:test/test.dart';
 
 import 'fake_access.dart';
+import 'recordings.dart';
 
 void main() {
   late FakeAccess access;
   late Directory dir;
   late HttpServer http;
   final client = HttpClient();
+  var storage = const StorageLimits();
 
   setUpAll(() async => access = await FakeAccess.start());
   tearDownAll(() async {
@@ -27,6 +31,7 @@ void main() {
     version: '1.2.3 (abcdef0)',
     tracks: Directory('${dir.path}/tracks'),
     admins: const {'boss@example.com'},
+    storage: storage,
   ).start(InternetAddress.loopbackIPv4, 0);
 
   setUp(() async {
@@ -476,6 +481,140 @@ void main() {
     expect(left, containsPair('deleted', true));
     expect(left, containsPair('data', false));
     expect((await raw('GET', '/api/data/1', note: note)).$1, 404);
+  });
+
+  test('recordings take little room, and old phones do not notice', () async {
+    final note = access.note(email: 'vlad@example.com');
+    final bytes = drive(3000);
+    Future<HttpClientResponse> get(String path) async {
+      final q = await client.getUrl(
+        Uri.parse('http://127.0.0.1:${http.port}$path'),
+      );
+      q.headers.set(AccessGuard.header, note);
+      return q.close();
+    }
+
+    Future<Uint8List> body(HttpClientResponse r) async =>
+        Uint8List.fromList(await r.fold(<int>[], (a, b) => a..addAll(b)));
+
+    // One phone packs it, another is from before that.
+    final packed = pack(bytes);
+    expect((await raw('PUT', '/api/data/a', note: note, body: packed)).$1, 200);
+    expect((await raw('PUT', '/api/data/b', note: note, body: bytes)).$1, 200);
+    for (final id in ['a', 'b']) {
+      final old = await get('/api/data/$id');
+      expect(old.contentLength, bytes.length);
+      expect(await body(old), bytes);
+      final now = await get('/api/data/$id?as=packed');
+      expect(
+        now.headers.contentType?.mimeType,
+        'application/x-kartommy-packed',
+      );
+      expect(await body(now), packed);
+    }
+    final storage = (await call('GET', '/api/storage')).$2;
+    expect(storage['sizes'], {'a': packed.length, 'b': packed.length});
+    expect(storage['used'], 2 * packed.length);
+    expect(storage['limit'], isNull);
+
+    final damaged = Uint8List.fromList(packed)..[packed.length ~/ 2] ^= 1;
+    expect(
+      (await raw('PUT', '/api/data/a', note: note, body: damaged)).$1,
+      400,
+    );
+    expect((await raw('GET', '/api/data/a', note: note)).$2, bytes);
+  });
+
+  test('packs what an older server left, without losing any', () async {
+    const vlad = 'vlad@example.com';
+    final data = Directory('${dir.path}/$vlad/data');
+    final bytes = drive(3000), note = access.note(email: vlad);
+    await call('PUT', '/api/items/session/a', body: {'id': 'a'});
+    await http.close(force: true);
+    File('${data.path}/a.rbx').writeAsBytesSync(bytes);
+    // The server stopped just before it deleted the first one.
+    File('${data.path}/b.rbx').writeAsBytesSync(bytes);
+    File('${data.path}/b.ktr').writeAsBytesSync(pack(bytes));
+    await start();
+    for (var i = 0; File('${data.path}/a.rbx').existsSync(); i++) {
+      expect(i, lessThan(500), reason: 'It is not packed');
+      expect((await raw('GET', '/api/data/a', note: note)).$2, bytes);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect((await raw('GET', '/api/data/a', note: note)).$2, bytes);
+    expect((await raw('GET', '/api/data/b', note: note)).$2, bytes);
+    expect((await call('GET', '/api/storage')).$2['sizes'], {
+      'a': pack(bytes).length,
+      'b': pack(bytes).length,
+    });
+    await call('DELETE', '/api/items/session/b');
+    expect((await raw('GET', '/api/data/b', note: note)).$1, 404);
+    expect(File('${data.path}/b.rbx').existsSync(), isFalse);
+  });
+
+  test('a full storage takes no more, and loses nothing', () async {
+    const vlad = 'vlad@example.com', ana = 'ana@example.com';
+    final bytes = drive(3000), size = pack(bytes).length;
+    storage = StorageLimits(size * 2 + 10, const {ana: null});
+    addTearDown(() => storage = const StorageLimits());
+    await http.close(force: true);
+    await start();
+    Future<int> put(String id, {String as = vlad}) async => (await raw(
+      'PUT',
+      '/api/data/$id',
+      note: access.note(email: as),
+      body: bytes,
+    )).$1;
+    expect([await put('a'), await put('b'), await put('c')], [200, 200, 409]);
+    // The same one again takes no more room.
+    expect(await put('b'), 200);
+    expect((await call('GET', '/api/storage')).$2, {
+      'used': 2 * size,
+      'limit': 2 * size + 10,
+      'sizes': {'a': size, 'b': size},
+    });
+    for (final id in ['a', 'b', 'c']) {
+      expect(await put(id, as: ana), 200);
+    }
+    expect((await call('GET', '/api/storage', as: ana)).$2['limit'], isNull);
+
+    // What a friend hands over does not fit either, and stays with them.
+    final people = (await call('GET', '/api/people', as: ana)).$2['people'];
+    final offer = {
+      'to': (people as List).single['id'],
+      'session': 'a',
+      'info': {'id': 't'},
+    };
+    await call('PUT', '/api/transfers/t', as: ana, body: offer);
+    await raw(
+      'PUT',
+      '/api/transfers/t/data',
+      note: access.note(email: ana),
+      body: bytes,
+    );
+    final (status, answer) = await call('POST', '/api/transfers/t/accept');
+    expect(status, 409);
+    expect(answer['error'], contains('full'));
+    // Once there is room it does.
+    await call('PUT', '/api/items/session/a', body: {'id': 'a'});
+    await call('DELETE', '/api/items/session/a');
+    expect((await call('POST', '/api/transfers/t/accept')).$1, 200);
+    expect(
+      (await raw('GET', '/api/data/t', note: access.note(email: vlad))).$2,
+      bytes,
+    );
+  });
+
+  test('reads the storage limits from the settings', () {
+    final limits = StorageLimits.parse('100', 'Ana@example.com=500, b@x.y=0');
+    expect(limits.of('vlad@example.com'), 100000000);
+    expect(limits.of('ana@example.com'), 500000000);
+    expect(limits.of('b@x.y'), isNull);
+    expect(StorageLimits.parse('', '').of('b@x.y'), isNull);
+    expect(StorageLimits.parse('0', '').of('b@x.y'), isNull);
+    for (final (a, b) in [('x', ''), ('-1', ''), ('1', 'ana'), ('1', 'a=b')]) {
+      expect(() => StorageLimits.parse(a, b), throwsFormatException);
+    }
   });
 
   test('friends see only what is shared, and no email or serial', () async {

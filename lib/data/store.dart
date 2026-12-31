@@ -402,6 +402,12 @@ class Store {
   File _data(String id) => File('${_session(id).path}/data.rbx');
   File dataFile(String id) => _data(id);
 
+  /// In bytes. Null when there is no recording.
+  int? dataSize(String id) {
+    final file = _data(id).statSync();
+    return file.type == FileSystemEntityType.notFound ? null : file.size;
+  }
+
   /// Saves a recording made on another phone, whole or not at all.
   Future<void> saveData(String id, Stream<List<int>> bytes) =>
       _receive(_data(id), bytes);

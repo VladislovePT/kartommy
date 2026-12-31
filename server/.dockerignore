@@ -1,4 +1,5 @@
 .dart_tool
+**/.dart_tool
 .env
 data
 test

@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:kartommy_recording/recording.dart';
 
 import '../competition/team_event.dart';
 import '../core/track.dart';
@@ -79,6 +81,13 @@ class SyncState {
   /// Deleted on this phone, still to be told to the server.
   final Set<String> deleted = {};
 
+  /// Null when the server does not tell, because it is an older one.
+  CloudStorage? cloud;
+
+  /// The sessions that stay on this phone because the server has no room, with
+  /// what they would take there.
+  final Map<String, int> noRoom = {};
+
   Map<String, dynamic> toJson() => {
     'account': account,
     'items': {
@@ -86,6 +95,8 @@ class SyncState {
         key: [rev, hash],
     },
     'deleted': deleted.toList(),
+    'cloud': ?cloud?.toJson(),
+    if (noRoom.isNotEmpty) 'noRoom': noRoom,
   };
 
   factory SyncState.fromJson(Map<String, dynamic> j) {
@@ -95,6 +106,10 @@ class SyncState {
       state.items[key as String] = (value[0] as int, value[1] as String);
     }
     state.deleted.addAll((j['deleted'] as List? ?? const []).cast());
+    if (j['cloud'] case final Map<String, dynamic> cloud) {
+      state.cloud = CloudStorage.fromJson(cloud);
+    }
+    state.noRoom.addAll((j['noRoom'] as Map? ?? const {}).cast());
     return state;
   }
 
@@ -103,12 +118,18 @@ class SyncState {
     account = next;
     items.clear();
     deleted.clear();
+    cloud = null;
+    noRoom.clear();
   }
 
   /// To be called when the user deletes something.
   void markDeleted(String key) {
     if (items.containsKey(key)) deleted.add(key);
   }
+}
+
+class _NoRoom implements Exception {
+  const _NoRoom();
 }
 
 /// Brings phone and server to the same state. Whatever was changed on this
@@ -134,12 +155,20 @@ class SyncRun {
       sha256.convert(utf8.encode(json)).toString();
 
   Future<void> run() async {
+    state.cloud = await server.storage();
     final remote = await server.items();
-    final keys = {...local.syncKeys, ...remote.keys, ...state.deleted};
-    // Tracks first: they are small, and sessions may take a while.
-    for (final key in keys.toList()..sort((a, b) => b.compareTo(a))) {
+    final rest = {...local.syncKeys, ...remote.keys}.difference(state.deleted);
+    final full = <String>{};
+    for (final key in [
+      // First what makes room.
+      ...state.deleted,
+      // Then tracks: they are small, and sessions may take a while.
+      ...rest.toList()..sort((a, b) => b.compareTo(a)),
+    ]) {
       try {
         if (await _item(key, remote[key])) await save();
+      } on _NoRoom {
+        full.add(_session(key)!);
       } on ItemRefused catch (e) {
         failed[key] = e;
       } on FormatException catch (e) {
@@ -149,6 +178,8 @@ class SyncRun {
         failed[key] = e;
       }
     }
+    state.noRoom.removeWhere((id, _) => !full.contains(id));
+    await save();
   }
 
   /// Returns whether [state] changed.
@@ -158,6 +189,7 @@ class SyncRun {
 
     if (state.deleted.contains(key) && here == null) {
       if (there != null && !there.deleted) await server.delete(key);
+      if (_session(key) case final id?) state.cloud?.remove(id);
       state.items.remove(key);
       state.deleted.remove(key);
       return true;
@@ -209,9 +241,36 @@ class SyncRun {
     if (id == null || (there?.hasData ?? false)) return false;
     final file = local.dataFile(id);
     if (!await file.exists()) return false;
-    await server.putData(id, file);
-    return true;
+    final cloud = state.cloud;
+    if (cloud == null) {
+      await server.putData(id, file);
+      return true;
+    }
+    // Not packed again each time to find out the same.
+    if (state.noRoom[id] case final size? when !cloud.fits(size)) {
+      throw const _NoRoom();
+    }
+    final packed = await _pack(file.path);
+    if (cloud.fits(packed.length)) {
+      try {
+        await server.putPacked(id, packed);
+        cloud.add(id, packed.length);
+        return true;
+      } on ItemRefused catch (e) {
+        // Another phone was faster.
+        if (e.status != HttpStatus.conflict) rethrow;
+      }
+    }
+    state.noRoom[id] = packed.length;
+    throw const _NoRoom();
   }
+
+  /// Beside the app, because a long session takes a moment. If it would not come
+  /// back the same it goes as it is.
+  static Future<Uint8List> _pack(String path) => Isolate.run(() {
+    final recording = File(path).readAsBytesSync();
+    return tryPack(recording) ?? recording;
+  });
 
   static String? _session(String key) =>
       key.startsWith('session/') ? key.substring(8) : null;

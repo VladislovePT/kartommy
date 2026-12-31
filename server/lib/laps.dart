@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'archive.dart';
 
 /// A lap that somebody published. Its time and its place in the recording come
@@ -53,9 +51,8 @@ class PublishedLap {
       if (trackId is! String || kart is! String || at is! String) continue;
       if (!const ['clear', 'wet'].contains(weather) || laps is! List) continue;
       if (kartKey(kart).isEmpty || kart.length > 60 || at.length > 40) continue;
-      final file = archive.data(id);
-      if (!file.existsSync()) continue;
-      final size = file.lengthSync();
+      final size = archive.data(id)?.length;
+      if (size == null) continue;
       final driver = published['driver'];
       for (final lap in laps.take(maxPerSession)) {
         if (lap case [
@@ -87,7 +84,7 @@ class PublishedLap {
     }
   }
 
-  Stream<List<int>> read(File recording) => recording.openRead(from, to);
+  Stream<List<int>> read(Recording recording) => recording.read(from, to);
 }
 
 /// Like the app: "390 CC" and "390cc" are the same kart.

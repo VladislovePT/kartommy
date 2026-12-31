@@ -25,11 +25,23 @@ Future<void> main() async {
       if (a.isNotEmpty) a,
   };
 
+  final StorageLimits storage;
+  try {
+    storage = StorageLimits.parse(
+      env['STORAGE_MB'] ?? '',
+      env['STORAGE_MB_FOR'] ?? '',
+    );
+  } on FormatException catch (e) {
+    stderr.writeln('STORAGE_MB or STORAGE_MB_FOR is wrong: $e');
+    exit(64);
+  }
+
   final server = await KartommyServer(
     AccessGuard(team: team, audience: audience),
     Directory(env['DATA_DIR'] ?? '/data'),
     version: env['VERSION'] ?? '',
     admins: admins,
+    storage: storage,
     tracks: Directory(env['TRACKS_DIR'] ?? '/tracks'),
   ).start(InternetAddress.anyIPv4, int.parse(env['PORT'] ?? '8080'));
   stdout.writeln('KarTommy server on port ${server.port}, logins from $team');

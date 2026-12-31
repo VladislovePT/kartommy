@@ -162,20 +162,26 @@ class Transfers {
   }
 
   /// Puts the session among those of the receiver, whose name for the sender
-  /// is [sender]. Returns false when it is no longer offered.
-  Future<bool> accept(String id, String email, Archive into, String sender) =>
-      _inOrder(() async {
-        final t = _all[id];
-        if (t == null || t.to != email) return false;
-        // The answer to the first time may not have arrived.
-        if (t.state == TransferState.accepted) return true;
-        if (t.state != TransferState.waiting || !hasData(id)) return false;
-        // The recording first: a session never appears without one.
-        await into.putData(id, _data(id).openRead());
-        await into.put('session/$id', {...t.info, 'from': sender});
-        await _finish(t, TransferState.accepted);
-        return true;
-      });
+  /// is [sender]. Returns false when it is no longer offered. Throws
+  /// [StorageFull] when the receiver may not have more than [limit] bytes.
+  Future<bool> accept(
+    String id,
+    String email,
+    Archive into,
+    String sender, {
+    int? limit,
+  }) => _inOrder(() async {
+    final t = _all[id];
+    if (t == null || t.to != email) return false;
+    // The answer to the first time may not have arrived.
+    if (t.state == TransferState.accepted) return true;
+    if (t.state != TransferState.waiting || !hasData(id)) return false;
+    // The recording first: a session never appears without one.
+    await into.putData(id, _data(id).openRead(), limit: limit);
+    await into.put('session/$id', {...t.info, 'from': sender});
+    await _finish(t, TransferState.accepted);
+    return true;
+  });
 
   Future<bool> decline(String id, String email) => _inOrder(() async {
     final t = _all[id];

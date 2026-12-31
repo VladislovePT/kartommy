@@ -91,7 +91,7 @@ ask() {
 }
 
 configure() {
-  local team aud where bind admins
+  local team aud where bind admins storage
   say 'First two values from Cloudflare. Neither is a secret.'
   while :; do
     team=$(ask 'Team address (for example my-team.cloudflareaccess.com): ')
@@ -115,8 +115,10 @@ configure() {
     esac
   done
   admins=$(ask 'Who approves tracks that people send in? Email addresses with a comma between, or nothing: ')
-  printf 'ACCESS_TEAM=https://%s\nACCESS_AUD=%s\nBIND=%s\nADMINS=%s\n' \
-    "$team" "$aud" "$bind" "${admins,,}" > .env
+  # What was set by hand stays.
+  storage=$(grep '^STORAGE_' .env 2>/dev/null || true)
+  printf 'ACCESS_TEAM=https://%s\nACCESS_AUD=%s\nBIND=%s\nADMINS=%s\n%s\n' \
+    "$team" "$aud" "$bind" "${admins,,}" "$storage" > .env
 }
 
 wait_until_up() {

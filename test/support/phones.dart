@@ -28,6 +28,7 @@ class Phones {
 
   /// The supported tracks on the server, none unless a test says so.
   Directory? tracks;
+  StorageLimits storage = const StorageLimits();
   final cleanUp = <Future<void> Function()>[];
   final _vaults = <String, MemoryVault>{};
 
@@ -36,6 +37,7 @@ class Phones {
       AccessGuard(team: access.url, audience: FakeAccess.audience),
       Directory('${dir.path}/server'),
       tracks: tracks,
+      storage: storage,
       admins: const {'vlad@example.com'},
     ).start(InternetAddress.loopbackIPv4, port);
     access.origin = http.port;

@@ -55,6 +55,7 @@ Press it before publishing an app that needs something new from the server. See 
 | `lib/ui` | Screens |
 | `shaders` | The glass: it blurs what is behind it and bends it at the edges |
 | `server` | The sync server, for Docker |
+| `server/recording` | Makes recordings small for the server, used by both |
 
 - Supported tracks are JSON files in `server/tracks`, in the form of `Venue` in
   `lib/core/venues.dart`. Four of them also come with the app, so that it works without a
@@ -72,6 +73,12 @@ Press it before publishing an app that needs something new from the server. See 
   changed it after sending it in (`lib/sync/track_review.dart`).
 - Sessions store the RaceBox messages unchanged. Laps are worked out from them
   each time, so moving a line re-times old sessions.
+- On the server a recording is packed (`server/recording`). Each number of a reading is
+  guessed from the ones before it, only the difference is kept, and that is written with as
+  few bits as it needs. It comes back exactly the same. The phone packs before it uploads and
+  unpacks what it downloads; the server packs what an older app sends, and sends such an app
+  the recording as it was. The files on the phone and in a backup are not packed. A change to
+  how it packs needs a new version of the format, and the old one has to stay readable.
 - A crossing between two readings (25 per second) is interpolated. Laps where
   the GPS dropped out at a line are marked ≈ and never count as best.
 - Protocol: [RaceBox documentation](https://www.racebox.pro/products/mini-micro-protocol-documentation?k=67c166d0bda80de96505efba),

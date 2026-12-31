@@ -79,16 +79,20 @@ void main() {
   setUpAll(() async => access = await FakeAccess.start());
   tearDownAll(() => access.stop());
 
+  var storage = const StorageLimits();
+
   Future<void> startServer([int port = 0, String version = '']) async {
     http = await KartommyServer(
       AccessGuard(team: access.url, audience: FakeAccess.audience),
       Directory('${dir.path}/server'),
       version: version,
+      storage: storage,
     ).start(InternetAddress.loopbackIPv4, port);
     access.origin = http.port;
   }
 
   setUp(() async {
+    storage = const StorageLimits();
     dir = await Directory.systemTemp.createTemp('kartommy_sync');
     access
       ..email = 'vlad@example.com'
@@ -160,6 +164,79 @@ void main() {
     expect(problem, isNotNull);
     await startServer(port, '1.25.0 (089ac77)');
     expect(await a.sync.serverVersion(), ('1.25.0 (089ac77)', null));
+  });
+
+  test(
+    'sessions are small on the server, and the app knows how small',
+    () async {
+      final a = await signedIn('a');
+      final info = await a.drive(110);
+      await a.sync.syncNow();
+      final here = a.app.sizeHere(info)!, cloud = a.sync.cloud!;
+      expect(here, a.app.dataFile(info.id).lengthSync());
+      final file = File(
+        '${dir.path}/server/vlad@example.com/data/${info.id}.ktr',
+      );
+      expect(cloud.sizes, {info.id: file.lengthSync()});
+      expect(cloud.used, file.lengthSync());
+      expect(cloud.used, lessThan(here ~/ 4));
+      // Also known without a connection, and on the other phone.
+      final again = await phone('a', vault: a.vault);
+      expect(again.sync.cloud!.sizes, cloud.sizes);
+      final b = await signedIn('b');
+      expect(b.sync.cloud!.sizes, cloud.sizes);
+      expect(b.app.sizeHere(b.app.sessions.single), here);
+
+      await a.app.deleteSession(info);
+      await a.sync.syncNow();
+      expect(a.sync.cloud!.used, 0);
+      expect(file.existsSync(), isFalse);
+    },
+  );
+
+  test('sessions stay on the phone while the server is full', () async {
+    final a = await signedIn('a');
+    final first = await a.drive(110);
+    await a.sync.syncNow();
+    final port = http.port;
+    Future<void> restart(int limit) async {
+      await http.close(force: true);
+      storage = StorageLimits(limit);
+      await startServer(port);
+    }
+
+    await restart(a.sync.cloud!.used * 3 ~/ 2);
+    final second = await a.drive(111);
+    await a.sync.syncNow();
+    expect(
+      a.sync.problem,
+      'Your cloud storage is full. One session is only on this phone.',
+    );
+    expect(a.sync.withoutRoom, {second.id});
+    expect(a.sync.cloud!.sizes.keys, [first.id]);
+    expect(a.sessions, containsAll([first.id, second.id]));
+    // The rest still syncs.
+    await a.app.setKart([first], '390 cc');
+    await a.sync.syncNow();
+    final b = await signedIn('b');
+    expect(b.sessions, [first.id]);
+    expect(b.app.sessions.single.kart, '390 cc');
+
+    // Room for it, from a deleted session.
+    await a.app.deleteSession(first);
+    await a.sync.syncNow();
+    expect(a.sync.problem, isNull);
+    expect(a.sync.withoutRoom, isEmpty);
+    expect(a.sync.cloud!.sizes.keys, [second.id]);
+
+    // Or from a higher limit.
+    final third = await a.drive(112);
+    await a.sync.syncNow();
+    expect(a.sync.withoutRoom, {third.id});
+    await restart(100000000);
+    await a.sync.syncNow();
+    expect(a.sync.problem, isNull);
+    expect(a.sync.cloud!.sizes.keys, containsAll([second.id, third.id]));
   });
 
   test('a session and a track reach the other phone unchanged', () async {

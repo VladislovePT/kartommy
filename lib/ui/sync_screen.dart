@@ -4,6 +4,7 @@ import '../sync/access_login.dart';
 import '../sync/sync_controller.dart';
 import 'home_screen.dart';
 import 'pages.dart';
+import 'storage.dart';
 import 'theme.dart';
 
 /// Signing in to the user's own server, and how syncing is going.
@@ -108,6 +109,10 @@ class _SyncScreenState extends State<SyncScreen> {
         ),
       ),
       const SizedBox(height: 12),
+      if (sync.cloud case final cloud?) ...[
+        StorageCard(cloud, waiting: sync.withoutRoom.length),
+        const SizedBox(height: 12),
+      ],
       if (sync.needsSignIn)
         FilledButton(
           onPressed: sync.signingIn ? null : _signIn,
@@ -156,7 +161,12 @@ class SyncTile extends StatelessWidget {
               : Kt.good,
         ),
         title: const Text('Sync with your server'),
-        subtitle: Text(SyncScreen.status(sync)),
+        subtitle: Text(
+          [
+            SyncScreen.status(sync),
+            if (sync.cloud case final cloud?) '${storageUsed(cloud)}.',
+          ].join('\n'),
+        ),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push<void>(
           context,

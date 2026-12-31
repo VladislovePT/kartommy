@@ -1745,8 +1745,16 @@ class AppController extends ChangeNotifier implements SyncLocal {
     sync?.changed();
   }
 
+  final _sizes = <String, int?>{};
+
+  /// How much room the recording takes on this phone, in bytes. Asked once,
+  /// because a recording never changes.
+  int? sizeHere(SessionInfo session) =>
+      _sizes[session.id] ??= store.dataSize(session.id);
+
   Future<void> _removeSession(SessionInfo session) async {
     await store.deleteSession(session.id);
+    _sizes.remove(session.id);
     sessions = [
       for (final s in sessions)
         if (s.id != session.id) s,

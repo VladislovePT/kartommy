@@ -1,5 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:kartommy_recording/recording.dart';
 
 /// One track or session summary, or the mark that it was deleted.
 class Item {
@@ -12,19 +16,67 @@ class Item {
   final Object? value;
 }
 
+/// The recording of a session as it is on the server.
+class Recording {
+  const Recording(this.file, this.size, this.length);
+
+  final File file;
+
+  /// How much room it takes here.
+  final int size;
+
+  /// How long it is on the phone.
+  final int length;
+
+  bool get packed => file.path.endsWith(Archive._packed);
+
+  static Future<Recording> _of(File file) async {
+    final size = await file.length();
+    if (!file.path.endsWith(Archive._packed)) {
+      return Recording(file, size, size);
+    }
+    final start = BytesBuilder();
+    await file.openRead(0, packedStart).forEach(start.add);
+    return Recording(file, size, unpackedLength(start.takeBytes()));
+  }
+
+  /// All of it as the phone sent it, or only the bytes [from] up to [to].
+  Stream<List<int>> read([int from = 0, int? to]) async* {
+    if (!packed) {
+      yield* file.openRead(from, to);
+      return;
+    }
+    final path = file.path;
+    yield await Isolate.run(
+      () => unpack(File(path).readAsBytesSync(), from, to),
+    );
+  }
+}
+
+/// The person has no room left for a recording.
+class StorageFull implements Exception {
+  const StorageFull();
+}
+
 /// Everything of one person:
 ///   track/ID.json, session/ID.json   the item with its revision
-///   data/ID.rbx                      the recording of a session
+///   data/ID.ktr                      the recording of a session, made small
+///   data/ID.rbx                      one that is still as the phone sent it
 ///   profile.json                     the name that friends see
 class Archive {
-  Archive._(this.root, this._items, this._name);
+  Archive._(this.root, this._items, this._name, this._recordings);
 
   final Directory root;
   final Map<String, Item> _items;
+  final Map<String, Recording> _recordings;
   String? _name;
   Future<void> _last = Future.value();
 
   static const kinds = ['track', 'session'];
+
+  /// How long a recording can be, also when it comes packed.
+  static const maxLength = 100 * 1000 * 1000;
+  static const _packed = '.ktr', _plain = '.rbx';
   static final _id = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$');
 
   /// Whether an ID from outside is safe to use as a file name.
@@ -43,8 +95,24 @@ class Archive {
         items['$kind/$id'] = Item(json['rev'] as int, json['value']);
       }
     }
-    await Directory('${root.path}/data').create();
-    return Archive._(root, items, await _readName(_profile(root)));
+    final data = Directory('${root.path}/data');
+    await data.create();
+    final recordings = <String, Recording>{};
+    await for (final file in data.list()) {
+      if (file is! File) continue;
+      final name = file.uri.pathSegments.last;
+      if (!name.endsWith(_packed) && !name.endsWith(_plain)) continue;
+      final id = name.substring(0, name.length - _packed.length);
+      try {
+        final recording = await Recording._of(file);
+        // Both are there when the server stopped just before it deleted one.
+        if (recordings[id]?.packed ?? false) continue;
+        recordings[id] = recording;
+      } on FormatException catch (e) {
+        stderr.writeln('Could not read ${file.path}: $e');
+      }
+    }
+    return Archive._(root, items, await _readName(_profile(root)), recordings);
   }
 
   static File _profile(Directory root) => File('${root.path}/profile.json');
@@ -90,16 +158,24 @@ class Archive {
   }
 
   /// The recording of a session, if its owner shares it.
-  File? sharedData(String id) {
+  Recording? sharedData(String id) {
     final value = _items['session/$id']?.value;
     if (value is! Map || value['shared'] != true) return null;
-    final file = data(id);
-    return file.existsSync() ? file : null;
+    return _recordings[id];
   }
 
   Item? operator [](String key) => _items[key];
 
-  File data(String id) => File('${root.path}/data/$id.rbx');
+  Recording? data(String id) => _recordings[id];
+
+  File _file(String id, String kind) => File('${root.path}/data/$id$kind');
+
+  /// How much room each recording takes, by session.
+  Map<String, int> get sizes => {
+    for (final MapEntry(:key, :value) in _recordings.entries) key: value.size,
+  };
+
+  int get used => _recordings.values.fold(0, (sum, r) => sum + r.size);
 
   Map<String, dynamic> index() => {
     for (final MapEntry(:key, value: item) in _items.entries)
@@ -107,7 +183,7 @@ class Archive {
         'rev': item.rev,
         'deleted': item.value == null,
         if (key.startsWith('session/'))
-          'data': data(key.split('/').last).existsSync(),
+          'data': _recordings.containsKey(key.split('/').last),
       },
   };
 
@@ -122,17 +198,27 @@ class Archive {
     });
     _items[key] = item;
     if (value == null && key.startsWith('session/')) {
-      final recording = data(key.split('/').last);
-      if (await recording.exists()) await recording.delete();
+      final id = key.split('/').last;
+      await _deleteFiles(id);
+      _recordings.remove(id);
     }
     return item.rev;
   });
 
   static int _uploads = 0;
 
-  /// Saves a recording. A broken upload leaves nothing behind.
-  Future<void> putData(String id, Stream<List<int>> bytes) async {
-    final tmp = File('${root.path}/data/$id.${_uploads++}.tmp');
+  Future<void> _deleteFiles(String id, {String? except}) async {
+    for (final kind in const [_packed, _plain]) {
+      final file = _file(id, kind);
+      if (kind != except && await file.exists()) await file.delete();
+    }
+  }
+
+  /// Saves a recording, which the phone may have packed. A broken upload leaves
+  /// nothing behind. Throws [StorageFull] when the person would then use more
+  /// than [limit] bytes, and a [FormatException] when it is damaged.
+  Future<void> putData(String id, Stream<List<int>> bytes, {int? limit}) async {
+    final tmp = _file(id, '.${_uploads++}.tmp');
     try {
       final sink = tmp.openWrite();
       try {
@@ -141,10 +227,69 @@ class Archive {
       } finally {
         await sink.close();
       }
-      await _inOrder(() => tmp.rename(data(id).path));
-    } catch (_) {
+      final kind = await _pack(tmp) ? _packed : _plain;
+      final size = await tmp.length();
+      await _inOrder(() async {
+        final others = used - (_recordings[id]?.size ?? 0);
+        if (limit != null && others + size > limit) throw const StorageFull();
+        await _keep(id, tmp, kind);
+      });
+    } finally {
       if (await tmp.exists()) await tmp.delete();
-      rethrow;
+    }
+  }
+
+  Future<void> _keep(String id, File tmp, String kind) async {
+    final file = await tmp.rename(_file(id, kind).path);
+    _recordings[id] = await Recording._of(file);
+    await _deleteFiles(id, except: kind);
+  }
+
+  static Future<void> _lastPack = Future.value();
+
+  /// Makes a file small, or checks one that is. Returns false when it stays as
+  /// it is, because it did not come back the same. One at a time for everybody,
+  /// so that there is time for those who drive live.
+  static Future<bool> _pack(File file) {
+    final path = file.path;
+    final result = _lastPack.then(
+      (_) => Isolate.run(() {
+        final file = File(path), bytes = file.readAsBytesSync();
+        if (isPacked(bytes)) {
+          if (unpackedLength(bytes) > maxLength) {
+            throw const FormatException('Too long');
+          }
+          unpack(bytes);
+          return true;
+        }
+        final small = tryPack(bytes);
+        if (small == null) return false;
+        file.writeAsBytesSync(small, flush: true);
+        return true;
+      }),
+    );
+    _lastPack = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
+
+  /// Makes the recordings small that are still as a phone sent them.
+  Future<void> packAll() async {
+    for (final MapEntry(key: id, value: recording)
+        in _recordings.entries.toList()) {
+      if (recording.packed) continue;
+      final tmp = _file(id, '.${_uploads++}.tmp');
+      try {
+        await recording.file.copy(tmp.path);
+        if (!await _pack(tmp)) continue;
+        await _inOrder(() async {
+          // Unless it was deleted or sent again in the meantime.
+          if (_recordings[id] == recording) await _keep(id, tmp, _packed);
+        });
+      } catch (e) {
+        stderr.writeln('Could not pack ${recording.file.path}: $e');
+      } finally {
+        if (await tmp.exists()) await tmp.delete();
+      }
     }
   }
 

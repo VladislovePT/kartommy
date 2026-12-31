@@ -90,12 +90,22 @@ class SyncController extends ChangeNotifier {
     null => null,
   };
 
+  /// The room that recordings take on the server, as of the last sync. Null when
+  /// signed out, or when the server is from before it told.
+  CloudStorage? get cloud => signedIn ? _state.cloud : null;
+
+  /// The sessions that are only on this phone because the server has no room.
+  Set<String> get withoutRoom => signedIn ? _state.noRoom.keys.toSet() : {};
+
   bool _signingIn = false;
   bool get signingIn => _signingIn;
   bool get syncing => _running != null;
 
   /// When phone and server last matched completely.
   DateTime? lastSync;
+
+  /// The last sync went well, except that the server has no room for more.
+  bool _full = false;
 
   /// Why the last attempt did not work, for the user.
   String? problem;
@@ -215,7 +225,7 @@ class SyncController extends ChangeNotifier {
       if (_again) {
         _again = false;
         changed();
-      } else if (problem != null) {
+      } else if (problem != null && !_full) {
         // Perhaps there is a connection later.
         _soon(const Duration(minutes: 5));
       }
@@ -227,6 +237,7 @@ class SyncController extends ChangeNotifier {
 
   Future<void> _sync() async {
     final login = _login!;
+    _full = false;
     try {
       // Before sessions change hands, so that the event gets the whole ones.
       await _updateEvents(login);
@@ -243,7 +254,14 @@ class SyncController extends ChangeNotifier {
       await _updateFriends(login);
       if (_login != login) return;
       needsSignIn = false;
-      if (run.failed.isEmpty && !late) {
+      final waiting = _state.noRoom.length;
+      if (run.failed.isEmpty && !late && waiting > 0) {
+        _full = true;
+        problem =
+            'Your cloud storage is full. '
+            '${waiting == 1 ? 'One session is' : '$waiting sessions are'} only '
+            'on this phone.';
+      } else if (run.failed.isEmpty && !late) {
         problem = null;
         lastSync = DateTime.now();
       } else {
@@ -739,10 +757,14 @@ class SyncController extends ChangeNotifier {
 
   /// Accepts or declines what a friend offers.
   Future<String?> answer(OfferedSession offer, {required bool accept}) async {
-    final problem = await _ask((server) async {
-      await server.answer(offer.id, accept: accept);
-      await transfers.answered(offer.id);
-    }, refused: '${offer.from.name} took this session back.');
+    final problem = await _ask(
+      (server) async {
+        await server.answer(offer.id, accept: accept);
+        await transfers.answered(offer.id);
+      },
+      refused: '${offer.from.name} took this session back.',
+      explain: true,
+    );
     if (accept || problem != null) unawaited(syncNow());
     return problem;
   }
