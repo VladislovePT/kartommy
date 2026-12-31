@@ -7,6 +7,7 @@ import '../core/venues.dart';
 import '../data/store.dart';
 import 'pages.dart';
 import 'profile_screen.dart';
+import 'supported_tracks_screen.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
 import 'pit_zone_screen.dart';
@@ -72,6 +73,12 @@ class TrackList extends StatelessWidget {
             onTap: () => _open(context, OwnTrackScreen(app, null)),
           ),
         const SizedBox(height: 4),
+        OutlinedButton.icon(
+          onPressed: () => _open(context, SupportedTracksScreen(app)),
+          icon: const Icon(Icons.search),
+          label: const Text('Find more tracks'),
+        ),
+        const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: () => Navigator.push<void>(
             context,

@@ -22,6 +22,7 @@ Future<void> main() async {
     AccessGuard(team: team, audience: audience),
     Directory(env['DATA_DIR'] ?? '/data'),
     version: env['VERSION'] ?? '',
+    tracks: Directory(env['TRACKS_DIR'] ?? '/tracks'),
   ).start(InternetAddress.anyIPv4, int.parse(env['PORT'] ?? '8080'));
   stdout.writeln('KarTommy server on port ${server.port}, logins from $team');
 

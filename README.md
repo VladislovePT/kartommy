@@ -268,6 +268,10 @@ These tracks are included, with details, layout, numbered corners and satellite 
   </tr>
 </table>
 
+- **More tracks:** "Find more tracks" lists the officially supported tracks on the server.
+  Download one before you go, and it is on your track list, also without a connection.
+  Corrections arrive with a sync. Needs a sign-in, see
+  [server/README.md](server/README.md).
 - **Your own tracks:** place a start/finish line and any number of sector lines on a
   map, at the kart's position, or on a drive you already recorded.
 - **Karts are kept apart:** choose the kart before you start, or set it on a saved

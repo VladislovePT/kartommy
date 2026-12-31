@@ -14,6 +14,7 @@ import '../core/track.dart';
 import '../data/store.dart';
 import 'access_login.dart';
 import 'friends.dart';
+import 'supported_tracks.dart';
 import 'sync_run.dart';
 import 'sync_server.dart';
 import 'transfers.dart';
@@ -229,6 +230,8 @@ class SyncController extends ChangeNotifier {
       final run = SyncRun(local, SyncServer(login, _client), _state, _save);
       await run.run();
       if (_login != login) return;
+      await _updateTracks(login);
+      if (_login != login) return;
       await _updateFriends(login);
       if (_login != login) return;
       needsSignIn = false;
@@ -427,13 +430,21 @@ class SyncController extends ChangeNotifier {
     return (found, problem);
   }
 
-  Future<String?> joinEvent(String id, String code, {required bool shares}) =>
-      _changeEvent(
-        'POST',
-        '$id/join',
-        value: {'code': code, 'shares': shares},
-        refused: 'You cannot join this event any more.',
-      );
+  Future<String?> joinEvent(
+    String id,
+    String code, {
+    required bool shares,
+  }) async {
+    final problem = await _changeEvent(
+      'POST',
+      '$id/join',
+      value: {'code': code, 'shares': shares},
+      refused: 'You cannot join this event any more.',
+    );
+    // Its track may not be on this phone yet.
+    if (problem == null) changed();
+    return problem;
+  }
 
   /// Compares the whole team with the lap of [person], or with the fastest one.
   Future<String?> setBeat(TeamEvent event, String? person) =>
@@ -500,6 +511,50 @@ class SyncController extends ChangeNotifier {
         }
         await events.remove(event.id);
       }, refused: _eventChanged);
+
+  /// Fetches the list of supported tracks, newer versions of those on this
+  /// phone, and those that a session or an event here was driven on.
+  Future<void> _updateTracks(AccessLogin login) async {
+    final server = SyncServer(login, _client), tracks = local.supported;
+    try {
+      await tracks.update(await server.tracks());
+      final needed = {
+        ...local.drivenTracks,
+        for (final e in events.all) e.track.id,
+      };
+      for (final offer in tracks.due(needed)) {
+        if (_login != login) return;
+        try {
+          await tracks.keep(offer.id, await server.track(offer.id));
+        } on FormatException catch (e) {
+          debugPrint('No track ${offer.id}: $e');
+        } on TypeError catch (e) {
+          debugPrint('No track ${offer.id}: $e');
+        }
+      }
+    } on ItemRefused catch (e) {
+      // The server is from before it had tracks.
+      debugPrint('No tracks: $e');
+    } on FormatException catch (e) {
+      debugPrint('No tracks: $e');
+    } on TypeError catch (e) {
+      debugPrint('No tracks: $e');
+    }
+  }
+
+  /// Fetches the list of supported tracks for the page that shows them.
+  /// Returns what went wrong, for the user.
+  Future<String?> refreshTracks() => _ask(
+    (server) async => local.supported.update(await server.tracks()),
+    refused: 'Your server needs an update before it can offer tracks.',
+  );
+
+  /// Puts a supported track on the user's list. Returns what went wrong.
+  Future<String?> downloadTrack(TrackOffer offer) => _ask(
+    (server) async =>
+        local.supported.keep(offer.id, await server.track(offer.id)),
+    refused: '${offer.name} is no longer offered.',
+  );
 
   Future<void> _updateFriends(AccessLogin login) async {
     try {

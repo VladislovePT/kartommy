@@ -22,6 +22,26 @@ class TrackTiming {
 
   /// Whose leaderboard it is, for the user.
   final String owner;
+
+  Map<String, dynamic> toJson() => {
+    'system': system.name,
+    'address': address,
+    'owner': owner,
+  };
+
+  /// Null when this app cannot read that timing system.
+  static TrackTiming? parse(Object? json) => switch (json) {
+    {
+      'system': final String system,
+      'address': final String address,
+      'owner': final String owner,
+    } =>
+      switch (TimingSystem.values.asNameMap()[system]) {
+        final known? => TrackTiming(known, address, owner: owner),
+        null => null,
+      },
+    _ => null,
+  };
 }
 
 class Corner {
@@ -31,10 +51,12 @@ class Corner {
   final double latitude, longitude;
 }
 
-/// A real kart track that comes with the app.
+/// A real kart track that KarTommy supports: it comes with the app or was
+/// downloaded from the server.
 class Venue {
   const Venue({
     required this.id,
+    this.version = 1,
     required this.name,
     required this.place,
     required this.description,
@@ -50,6 +72,9 @@ class Venue {
   });
 
   final String id, name, place, description, note;
+
+  /// Goes up with every change, so that phones know which one is newer.
+  final int version;
 
   /// Label and value, for the track page.
   final List<(String, String)> facts;
@@ -74,10 +99,114 @@ class Venue {
 
   /// The closest zoom that has satellite photos here.
   final int imageryZoom;
+
+  /// Whether the usual way round is clockwise.
+  bool get clockwise {
+    final (lat, lon) = outline.first;
+    var area = 0.0;
+    var from = toMetres(outline.last.$1, outline.last.$2, lat, lon);
+    for (final (a, o) in outline) {
+      final to = toMetres(a, o, lat, lon);
+      area += from.x * to.y - to.x * from.y;
+      from = to;
+    }
+    return area < 0;
+  }
+
+  /// The form that this app reads. Raise it when an older app would show a
+  /// track wrongly: it then asks for an update instead.
+  static const format = 1;
+
+  Map<String, dynamic> toJson() => {
+    'format': format,
+    'id': id,
+    'version': version,
+    'name': name,
+    'place': place,
+    'description': description,
+    'facts': [
+      for (final (label, value) in facts) [label, value],
+    ],
+    'note': note,
+    'outline': [
+      for (final (lat, lon) in outline) [lat, lon],
+    ],
+    'corners': [
+      for (final c in corners) [c.name, c.latitude, c.longitude],
+    ],
+    'layouts': [for (final t in layouts) t.toJson()],
+    'imageryZoom': imageryZoom,
+    'karts': karts,
+    'timing': ?timing?.toJson(),
+    'pit': ?pit?.toJson(),
+  };
+
+  /// Throws a [FormatException] or a [TypeError] for something that is not a
+  /// track, or one for a newer app.
+  factory Venue.fromJson(Map<String, dynamic> j) {
+    if (j['format'] != format) throw const FormatException('Another format');
+    final venue = Venue(
+      id: j['id'] as String,
+      version: j['version'] as int,
+      name: j['name'] as String,
+      place: j['place'] as String,
+      description: j['description'] as String,
+      facts: [
+        for (final f in j['facts'] as List) (f[0] as String, f[1] as String),
+      ],
+      note: j['note'] as String,
+      outline: [
+        for (final p in j['outline'] as List)
+          ((p[0] as num).toDouble(), (p[1] as num).toDouble()),
+      ],
+      corners: [
+        for (final c in j['corners'] as List)
+          Corner(
+            c[0] as String,
+            (c[1] as num).toDouble(),
+            (c[2] as num).toDouble(),
+          ),
+      ],
+      layouts: [
+        for (final t in j['layouts'] as List)
+          Track.fromJson(t as Map<String, dynamic>),
+      ],
+      imageryZoom: j['imageryZoom'] as int,
+      karts: (j['karts'] as List).cast<String>().toList(),
+      timing: TrackTiming.parse(j['timing']),
+      pit: PitZone.parse(j['pit']),
+    );
+    // Two layouts are the two directions. More need another format.
+    if (venue.outline.length < 3 ||
+        venue.layouts.isEmpty ||
+        venue.layouts.length > 2) {
+      throw const FormatException('Not a track that this app can show');
+    }
+    return venue;
+  }
 }
 
-/// Tracks that come with the app.
-final List<Venue> venues = [batalha, leiria, alcanede, fatima];
+/// Tracks that come with the app, so that it works without a server.
+final List<Venue> includedVenues = [batalha, leiria, alcanede, fatima];
+
+List<Venue> _venues = includedVenues;
+
+/// The supported tracks on this phone: those that come with the app, or the
+/// newer version of them that was downloaded, and then the other downloads.
+List<Venue> get venues => _venues;
+
+/// Says which tracks were downloaded.
+void useDownloadedVenues(Iterable<Venue> downloaded) {
+  final byId = {for (final v in downloaded) v.id: v};
+  _venues = [
+    for (final own in includedVenues)
+      switch (byId.remove(own.id)) {
+        final newer? when newer.version > own.version => newer,
+        _ => own,
+      },
+    ...byId.values,
+  ];
+}
 
 /// The venue a track is at, also when somebody drew that track themselves.
 Venue? venueAt(double latitude, double longitude) {

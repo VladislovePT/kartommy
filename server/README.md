@@ -101,6 +101,14 @@ driving takes about 8 MB. To make a copy:
     cd /opt/kartommy/server
     docker compose cp kartommy:/data ./backup
 
+## Supported tracks
+
+The officially supported tracks are the files in `tracks`, one for each track. They are
+part of the server, so a new or changed one reaches the phones after "Update server",
+without a new version of the app. Raise `version` in the file with every change: phones
+that have the track fetch the higher one at their next sync. `flutter test
+test/supported_tracks_test.dart` in the main folder checks the files.
+
 ## Sharing with friends
 
 Everyone you let in through Cloudflare Access sees each other in the app: a name,

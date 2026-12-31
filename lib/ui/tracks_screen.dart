@@ -4,6 +4,7 @@ import '../app_controller.dart';
 import '../core/track.dart';
 import '../core/venues.dart';
 import 'pages.dart';
+import 'supported_tracks_screen.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
 import 'track_edit_screen.dart';
@@ -41,10 +42,10 @@ class TracksScreen extends StatelessWidget {
   }
 
   /// Closes this list too when a track was chosen on the track page.
-  Future<void> _open(BuildContext context, Venue venue) async {
+  Future<void> _open(BuildContext context, Widget page) async {
     final chosen = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => TrackDetailScreen(app, venue)),
+      MaterialPageRoute(builder: (_) => page),
     );
     if ((chosen ?? false) && context.mounted) Navigator.pop(context);
   }
@@ -89,17 +90,22 @@ class TracksScreen extends StatelessWidget {
       builder: (context, _) => ListView(
         padding: padding + const EdgeInsets.only(bottom: 80),
         children: [
-          const _Heading('Included tracks'),
+          const _Heading('Supported tracks'),
           for (final v in venues)
             _tile(
               selected: v.layouts.any((t) => t.id == app.selectedTrack?.id),
               title: v.name,
               subtitle: v.place,
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => _open(context, v),
+              onTap: () => _open(context, TrackDetailScreen(app, v)),
             ),
+          OutlinedButton.icon(
+            onPressed: () => _open(context, SupportedTracksScreen(app)),
+            icon: const Icon(Icons.search),
+            label: const Text('Find more tracks'),
+          ),
           const SizedBox(height: 16),
-          const _Heading('Your tracks'),
+          const _Heading('Your own tracks'),
           if (app.ownTracks.isEmpty)
             const Padding(
               padding: EdgeInsets.only(bottom: 16),

@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import '../competition/team_event.dart';
 import '../core/track.dart';
 import '../data/store.dart';
+import 'supported_tracks.dart';
 import 'sync_server.dart';
 import 'transfers.dart';
 
@@ -44,6 +45,12 @@ abstract interface class SyncLocal {
 
   /// The user's name on the leaderboard of [track], if they confirmed one.
   String? boardNameAt(Track track);
+
+  /// The officially supported tracks.
+  SupportedTracks get supported;
+
+  /// The IDs of the tracks that the sessions here were driven on.
+  Set<String> get drivenTracks;
 
   File dataFile(String sessionId);
   Future<void> saveData(String sessionId, Stream<List<int>> bytes);

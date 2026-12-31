@@ -34,7 +34,11 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
 
   Track get _track {
     final id = widget.venue.layouts[_layout].id;
-    return widget.app.tracks.firstWhere((t) => t.id == id);
+    return widget.app.tracks.firstWhere(
+      (t) => t.id == id,
+      // While the page of a track that was just removed closes.
+      orElse: () => widget.venue.layouts[_layout],
+    );
   }
 
   Future<void> _use() async {
@@ -48,6 +52,34 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
       builder: (_) => TrackEditScreen(widget.app, track: _track),
     ),
   );
+
+  Future<void> _remove() async {
+    final venue = widget.venue;
+    final moved = venue.layouts.any(widget.app.isAdjusted);
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Remove ${venue.name}?'),
+        content: Text(
+          'Sessions you recorded there keep their laps. You can download the '
+          'track again.${moved ? ' The lines you moved are deleted.' : ''}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Keep'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (!(yes ?? false) || !mounted) return;
+    Navigator.pop(context);
+    await widget.app.removeDownload(venue);
+  }
 
   Future<void> _pitZone() => Navigator.push<void>(
     context,
@@ -90,6 +122,11 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
                     value: () => widget.app.deleteTrack(track),
                     child: const Text('Reset the lines'),
                   ),
+                if (widget.app.supported.canRemove(venue))
+                  PopupMenuItem(
+                    value: _remove,
+                    child: const Text('Remove from my tracks'),
+                  ),
               ],
             ),
           ],
@@ -113,7 +150,9 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
           if (venue.layouts.length > 1) ...[
             _Choice(
               Tabs(
-                const {0: 'Clockwise', 1: 'Anticlockwise'},
+                venue.clockwise
+                    ? const {0: 'Clockwise', 1: 'Anticlockwise'}
+                    : const {0: 'Anticlockwise', 1: 'Clockwise'},
                 _layout,
                 (i) => setState(() => _layout = i),
               ),
@@ -121,6 +160,15 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
             const SizedBox(height: 12),
           ],
           FilledButton(onPressed: _use, child: const Text('Use this track')),
+          if (widget.app.isAdjusted(track)) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'You moved the lines here, so updates of this track do not change '
+              'them. "Reset the lines" in the menu brings the official ones '
+              'back.',
+              style: Kt.label,
+            ),
+          ],
           if (venue.timing != null) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(
