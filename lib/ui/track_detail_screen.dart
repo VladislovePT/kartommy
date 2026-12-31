@@ -3,10 +3,12 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
+import '../core/brake_zones.dart';
 import '../core/track.dart';
 import '../core/track_draft.dart';
 import '../core/venues.dart';
 import '../sync/track_review.dart';
+import 'brake_zones.dart';
 import 'event_parts.dart';
 import 'glass.dart';
 import 'leaderboard_screen.dart';
@@ -227,193 +229,211 @@ class _TrackDetailScreenState extends State<TrackDetailScreen> {
       final outline = [
         for (final (lat, lon) in venue.outline) LatLng(lat, lon),
       ];
-      return MapPage(
-        bar: TopBar(
-          title: main.name,
-          actions: [
-            GlassMenu<VoidCallback>(
-              onSelected: (action) => action(),
-              items: (_) => [
-                PopupMenuItem(
-                  value: () => setState(() => _drawing = !_drawing),
-                  child: Text(_drawing ? 'Hide the layout' : 'Show the layout'),
-                ),
-                PopupMenuItem(value: _edit, child: Text('Edit the $what')),
-                PopupMenuItem(
-                  value: _another,
-                  child: const Text('Add another layout'),
-                ),
-                if (edited || official == null)
+      return ZoneFinder(
+        widget.app,
+        track,
+        builder: (context, finder) => MapPage(
+          bar: TopBar(
+            title: main.name,
+            actions: [
+              GlassMenu<VoidCallback>(
+                onSelected: (action) => action(),
+                items: (_) => [
                   PopupMenuItem(
-                    value: () =>
-                        TextActionDialog.sendIn(context, widget.app, venue),
+                    value: () => setState(() => _drawing = !_drawing),
                     child: Text(
-                      sent == null ? 'Send in for review' : 'Send in again',
+                      _drawing ? 'Hide the layout' : 'Show the layout',
                     ),
                   ),
-                if (waiting)
+                  PopupMenuItem(value: _edit, child: Text('Edit the $what')),
                   PopupMenuItem(
-                    value: () => _tell(
-                      widget.app.sync!.takeBackTrack(venue.id),
-                      'Taken back.',
-                    ),
-                    child: const Text('Take back from review'),
+                    value: _another,
+                    child: const Text('Add another layout'),
                   ),
-                if (official != null && (_review?.admin ?? false)) ...[
-                  PopupMenuItem(
-                    value: _before,
-                    child: const Text('Undo the last official change'),
-                  ),
-                  PopupMenuItem(
-                    value: _takeOff,
-                    child: const Text('Take off the official list'),
-                  ),
-                ],
-                if (edited)
-                  PopupMenuItem(
-                    value: _reset,
-                    child: const Text('Back to the official version'),
-                  ),
-                if (official == null)
-                  PopupMenuItem(
-                    value: _delete,
-                    child: Text(_isMain ? 'Delete' : 'Delete this layout'),
-                  ),
-                if (widget.app.supported.canRemove(venue))
-                  PopupMenuItem(
-                    value: _remove,
-                    child: const Text('Remove from my tracks'),
-                  ),
-              ],
-            ),
-          ],
-        ),
-        map: (context, covered) => TrackMap(
-          // Moves to the layout that was chosen.
-          key: ValueKey(venue.id),
-          insets: covered,
-          center: outline.first,
-          fit: outline,
-          finish: _drawing ? track.finish : null,
-          sectors: _drawing ? track.sectors : const [],
-          overlays: _drawing
-              ? [
-                  TrackOutline(outline),
-                  if (widget.app.pitZone(track) case final zone?)
-                    PitZoneLayer(zone),
-                  _corners(venue),
-                ]
-              : const [],
-        ),
-        children: [
-          if (all.length > 1) ...[
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final v in all)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(layoutName(v)),
-                        selected: v.id == venue.id,
-                        onSelected: (_) => _show(v),
+                  if (edited || official == null)
+                    PopupMenuItem(
+                      value: () =>
+                          TextActionDialog.sendIn(context, widget.app, venue),
+                      child: Text(
+                        sent == null ? 'Send in for review' : 'Send in again',
                       ),
                     ),
+                  if (waiting)
+                    PopupMenuItem(
+                      value: () => _tell(
+                        widget.app.sync!.takeBackTrack(venue.id),
+                        'Taken back.',
+                      ),
+                      child: const Text('Take back from review'),
+                    ),
+                  if (official != null && (_review?.admin ?? false)) ...[
+                    PopupMenuItem(
+                      value: _before,
+                      child: const Text('Undo the last official change'),
+                    ),
+                    PopupMenuItem(
+                      value: _takeOff,
+                      child: const Text('Take off the official list'),
+                    ),
+                  ],
+                  if (edited)
+                    PopupMenuItem(
+                      value: _reset,
+                      child: const Text('Back to the official version'),
+                    ),
+                  if (official == null)
+                    PopupMenuItem(
+                      value: _delete,
+                      child: Text(_isMain ? 'Delete' : 'Delete this layout'),
+                    ),
+                  if (widget.app.supported.canRemove(venue))
+                    PopupMenuItem(
+                      value: _remove,
+                      child: const Text('Remove from my tracks'),
+                    ),
                 ],
               ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (venue.layouts.length > 1) ...[
-            _Choice(
-              Tabs(
-                venue.clockwise
-                    ? const {0: 'Clockwise', 1: 'Anticlockwise'}
-                    : const {0: 'Anticlockwise', 1: 'Clockwise'},
-                _layout.clamp(0, 1),
-                (i) => setState(() => _layout = i),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          FilledButton(onPressed: _use, child: const Text('Use this track')),
-          if (edited) ...[
-            const SizedBox(height: 8),
-            Text(
-              official.version > venue.version
-                  ? 'There is a newer official version of this track. You see '
-                        'your own; the menu brings the official one back.'
-                  : 'You changed this track. The menu brings the official '
-                        'version back.',
-              style: Kt.label,
-            ),
-          ],
-          if (waiting || sent?.state == SentState.returned) ...[
-            const SizedBox(height: 8),
-            Text(
-              waiting
-                  ? 'Sent in. It waits for a review.'
-                  : 'Your track was sent back. '
-                        '${sent!.reason.isEmpty ? 'Change it and send it in '
-                                  'again.' : sent.reason}',
-              style: waiting ? Kt.label : const TextStyle(color: Kt.losing),
-            ),
-          ],
-          if (timed != null) ...[
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => LeaderboardScreen(widget.app, timed),
+            ],
+          ),
+          map: (context, covered) => TrackMap(
+            // Moves to the layout that was chosen.
+            key: ValueKey(venue.id),
+            insets: covered,
+            center: outline.first,
+            fit: outline,
+            finish: _drawing ? track.finish : null,
+            // Yellow, like the zones where the kart slows down.
+            sectors: _drawing && finder?.zones == null
+                ? track.sectors
+                : const [],
+            overlays: _drawing
+                ? [
+                    TrackOutline(outline),
+                    if (finder?.zones case final zones?)
+                      BrakeZonesLayer(zones)
+                    else if (widget.app.pitZone(track) case final zone?)
+                      PitZoneLayer(zone),
+                    _corners(venue, finder?.zones),
+                  ]
+                : const [],
+          ),
+          children: [
+            if (all.length > 1) ...[
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final v in all)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(layoutName(v)),
+                          selected: v.id == venue.id,
+                          onSelected: (_) => _show(v),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              icon: const Icon(Icons.sync),
-              label: const Text('Sync with live timing'),
-            ),
-          ],
-          const SizedBox(height: 20),
-          PersonSessions(
-            widget.app,
-            key: ValueKey(venue.id),
-            at: venue.name,
-            where: (s) => venue.layouts.any((t) => t.id == s.track?.id),
-          ),
-          const SizedBox(height: 12),
-          if (venue.description.isNotEmpty) ...[
-            Text(
-              venue.description,
-              style: const TextStyle(fontSize: 16, height: 1.45),
-            ),
-            const SizedBox(height: 16),
-          ],
-          for (final (label, value) in venue.facts)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(width: 130, child: Text(label, style: Kt.label)),
-                  Expanded(child: SelectableText(value)),
-                ],
+              const SizedBox(height: 12),
+            ],
+            if (venue.layouts.length > 1) ...[
+              _Choice(
+                Tabs(
+                  venue.clockwise
+                      ? const {0: 'Clockwise', 1: 'Anticlockwise'}
+                      : const {0: 'Anticlockwise', 1: 'Clockwise'},
+                  _layout.clamp(0, 1),
+                  (i) => setState(() => _layout = i),
+                ),
               ),
+              const SizedBox(height: 12),
+            ],
+            FilledButton(onPressed: _use, child: const Text('Use this track')),
+            if (edited) ...[
+              const SizedBox(height: 8),
+              Text(
+                official.version > venue.version
+                    ? 'There is a newer official version of this track. You see '
+                          'your own; the menu brings the official one back.'
+                    : 'You changed this track. The menu brings the official '
+                          'version back.',
+                style: Kt.label,
+              ),
+            ],
+            if (waiting || sent?.state == SentState.returned) ...[
+              const SizedBox(height: 8),
+              Text(
+                waiting
+                    ? 'Sent in. It waits for a review.'
+                    : 'Your track was sent back. '
+                          '${sent!.reason.isEmpty ? 'Change it and send it in '
+                                    'again.' : sent.reason}',
+                style: waiting ? Kt.label : const TextStyle(color: Kt.losing),
+              ),
+            ],
+            if (timed != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => LeaderboardScreen(widget.app, timed),
+                  ),
+                ),
+                icon: const Icon(Icons.sync),
+                label: const Text('Sync with live timing'),
+              ),
+            ],
+            if (finder != null) ...[
+              const SizedBox(height: 12),
+              BrakeZonesKey(finder),
+            ],
+            const SizedBox(height: 20),
+            PersonSessions(
+              widget.app,
+              key: ValueKey(venue.id),
+              at: venue.name,
+              where: (s) => venue.layouts.any((t) => t.id == s.track?.id),
             ),
-          if (venue.note.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text(venue.note, style: Kt.label),
+            if (venue.description.isNotEmpty) ...[
+              Text(
+                venue.description,
+                style: const TextStyle(fontSize: 16, height: 1.45),
+              ),
+              const SizedBox(height: 16),
+            ],
+            for (final (label, value) in venue.facts)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: 130, child: Text(label, style: Kt.label)),
+                    Expanded(child: SelectableText(value)),
+                  ],
+                ),
+              ),
+            if (venue.note.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(venue.note, style: Kt.label),
+            ],
           ],
-        ],
+        ),
       );
     },
   );
 
-  Widget _corners(Venue venue) => MarkerLayer(
+  Widget _corners(Venue venue, BrakeZones? zones) => MarkerLayer(
     rotate: true,
     markers: [
       for (final c in venue.corners)
         Marker(
-          point: LatLng(c.latitude, c.longitude),
+          point: switch (zones?.beside(c.latitude, c.longitude, 8)) {
+            (final lat, final lon) => LatLng(lat, lon),
+            null => LatLng(c.latitude, c.longitude),
+          },
           width: 34,
           height: 22,
           child: CornerLabel(c.name),

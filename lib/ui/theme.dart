@@ -12,6 +12,7 @@ abstract final class Kt {
   static const good = Color(0xFF3DDC84);
   static const slow = Color(0xFFFFD23F);
   static const danger = Color(0xFFFF5D5D);
+  static const release = Color(0xFF4DA3FF);
 
   /// Losing a little time.
   static const losing = Color(0xFFFFA24A);
