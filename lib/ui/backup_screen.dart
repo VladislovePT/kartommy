@@ -99,7 +99,9 @@ class _ExportButtonsState extends State<_ExportButtons> {
 
   @override
   Widget build(BuildContext context) {
-    final off = _busy || widget.only == null && widget.app.sessions.isEmpty;
+    final off =
+        _busy ||
+        widget.only == null && !widget.app.sessions.any(widget.app.isHere);
     final canSave = widget.app.files.canSave;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -255,7 +257,7 @@ class _BackupScreenState extends State<BackupScreen> {
     body: (context, padding) => ListenableBuilder(
       listenable: widget.app,
       builder: (context, _) {
-        final sessions = widget.app.sessions.length;
+        final sessions = widget.app.sessions.where(widget.app.isHere).length;
         return ListView(
           padding: padding,
           children: [

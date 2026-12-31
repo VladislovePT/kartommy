@@ -88,6 +88,10 @@ class SyncState {
   /// what they would take there.
   final Map<String, int> noRoom = {};
 
+  /// Sessions that the user has in the cloud only, so that this phone does not
+  /// fetch their recordings again by itself.
+  final Set<String> elsewhere = {};
+
   Map<String, dynamic> toJson() => {
     'account': account,
     'items': {
@@ -97,6 +101,7 @@ class SyncState {
     'deleted': deleted.toList(),
     'cloud': ?cloud?.toJson(),
     if (noRoom.isNotEmpty) 'noRoom': noRoom,
+    if (elsewhere.isNotEmpty) 'elsewhere': elsewhere.toList(),
   };
 
   factory SyncState.fromJson(Map<String, dynamic> j) {
@@ -110,6 +115,7 @@ class SyncState {
       state.cloud = CloudStorage.fromJson(cloud);
     }
     state.noRoom.addAll((j['noRoom'] as Map? ?? const {}).cast());
+    state.elsewhere.addAll((j['elsewhere'] as List? ?? const []).cast());
     return state;
   }
 
@@ -120,6 +126,7 @@ class SyncState {
     deleted.clear();
     cloud = null;
     noRoom.clear();
+    elsewhere.clear();
   }
 
   /// To be called when the user deletes something.
@@ -196,7 +203,11 @@ class SyncRun {
     }
 
     final changedHere = here != null && hash(here) != agreed;
+    final id = _session(key);
+    final hasRecording = id != null && await local.dataFile(id).exists();
     if (here != null && (changedHere || there == null)) {
+      // From the cloud of another account. There is nothing to send.
+      if (id != null && there == null && !hasRecording) return false;
       await _sendData(key, there, here);
       final next = await server.put(key, here);
       state.items[key] = (next, hash(here));
@@ -224,13 +235,18 @@ class SyncRun {
     }
 
     // Only on the phones that have it. There would be nothing to look at here.
-    if (there.removed && here == null) return state.items.remove(key) != null;
+    if (there.removed && !hasRecording) {
+      if (here != null) await local.applyDeletion(key);
+      state.elsewhere.remove(id);
+      return state.items.remove(key) != null;
+    }
 
     final value = await server.get(key);
-    if (_session(key) case final id?) {
-      if (there.hasData && !await local.dataFile(id).exists()) {
-        await local.saveData(id, await server.data(id));
-      }
+    if (id != null &&
+        there.hasData &&
+        !hasRecording &&
+        !state.elsewhere.contains(id)) {
+      await local.saveData(id, await server.data(id));
     }
     // Changed by the user in the meantime: next time that goes up.
     if (local.syncItem(key) != here) return false;

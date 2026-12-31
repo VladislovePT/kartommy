@@ -148,7 +148,8 @@ class SyncServer {
       return CloudStorage.fromJson(
         await _json(await _open('GET', '/api/storage', item: 'storage')),
       );
-    } on ItemRefused {
+    } on ItemRefused catch (e) {
+      if (e.status != HttpStatus.notFound) rethrow;
       return null;
     }
   }

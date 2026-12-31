@@ -787,6 +787,27 @@ class SyncController extends ChangeNotifier {
     return problem;
   }
 
+  /// Fetches the recording of a session of the user's own that is only in the
+  /// cloud. Returns what went wrong, for the user.
+  Future<String?> fetchOwn(SessionInfo session) => _ask((server) async {
+    await local.saveData(session.id, await server.data(session.id));
+    _state.elsewhere.remove(session.id);
+    await _save();
+  }, refused: 'This session is not in the cloud any more.');
+
+  /// To be called before this phone deletes a recording that stays in the cloud.
+  /// Makes sure that it is really there. Returns what went wrong, for the user.
+  Future<String?> leaveInCloud(SessionInfo session) => _ask((server) async {
+    final cloud = await server.storage();
+    if (cloud == null || !cloud.sizes.containsKey(session.id)) {
+      throw ItemRefused('session/${session.id}', HttpStatus.notFound);
+    }
+    _state
+      ..cloud = cloud
+      ..elsewhere.add(session.id);
+    await _save();
+  }, refused: 'It is not in the cloud any more, so it stays on this phone.');
+
   /// Fetches a friend's recording. Returns what went wrong, for the user.
   Future<String?> download(Friend friend, SessionInfo session) => _ask(
     (server) async => friends.keep(

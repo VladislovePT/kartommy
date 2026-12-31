@@ -23,13 +23,14 @@ String storageUsed(CloudStorage cloud) => switch (cloud.limit) {
 class SessionSizes extends StatelessWidget {
   const SessionSizes({
     super.key,
-    required this.here,
+    this.here,
     this.cloud,
     this.noRoom = false,
     this.keptOut = false,
   });
 
-  final int here;
+  /// Null when it is only in the cloud.
+  final int? here;
 
   /// Null when it is not there, or nobody knows.
   final int? cloud;
@@ -44,7 +45,8 @@ class SessionSizes extends StatelessWidget {
   Widget build(BuildContext context) => Wrap(
     spacing: 12,
     children: [
-      _size(Icons.smartphone, formatSize(here), 'On this phone'),
+      if (here case final here?)
+        _size(Icons.smartphone, formatSize(here), 'On this phone'),
       if (keptOut)
         _size(Icons.cloud_off_outlined, null, 'Only on your phones')
       else if (cloud case final cloud?)
@@ -145,7 +147,7 @@ class StorageCard extends StatelessWidget {
               Text(
                 'New sessions stay on this phone until there is room again. '
                 'Nothing is deleted by itself. To make room, '
-                '${cloud.canRemove ? 'open a session and choose "Remove from the cloud" in its menu. It stays on this phone.' : 'delete sessions that you no longer need. You can export them to a file first.'}',
+                '${cloud.canRemove ? 'open a session, choose Delete in its menu and then "From the cloud". It stays on this phone.' : 'delete sessions that you no longer need. You can export them to a file first.'}',
                 style: Kt.label,
               ),
             ],

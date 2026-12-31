@@ -427,6 +427,11 @@ class Store {
   File _data(String id) => File('${_session(id).path}/data.rbx');
   File dataFile(String id) => _data(id);
 
+  /// Leaves only what the list shows.
+  Future<void> deleteData(String id) async {
+    if (await _data(id).exists()) await _data(id).delete();
+  }
+
   /// In bytes. Null when there is no recording.
   int? dataSize(String id) {
     final file = _data(id).statSync();
