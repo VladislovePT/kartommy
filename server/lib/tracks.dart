@@ -60,6 +60,10 @@ abstract final class TrackCheck {
         'format': 1,
         'id': id,
         'version': j['version'] as int,
+        // The track that this is another layout of.
+        if (j['layoutOf'] case final String main
+            when Archive.validId(main) && main != id)
+          'layoutOf': main,
         'name': _text(j['name'], 80, 'name'),
         'place': _text(j['place'], 120, 'place'),
         'description': _text(j['description'], 3000, null),
@@ -261,13 +265,19 @@ class SupportedTracks {
     return (b['version'] as int) > (a['version'] as int) ? b : a;
   }
 
-  Map<String, dynamic>? operator [](String id) {
+  Map<String, dynamic>? operator [](Object? id) {
+    if (id is! String) return null;
     final track = _latest(id);
     return track == null || track['removed'] == true ? null : track;
   }
 
-  Iterable<Map<String, dynamic>> get all =>
-      {..._included.keys, ..._approved.keys}.map((id) => this[id]).nonNulls;
+  /// Those that come with the server first, then by ID, which for tracks from
+  /// the app is when they were made.
+  Iterable<Map<String, dynamic>> get all => [
+    ..._included.keys,
+    for (final id in _approved.keys.toList()..sort())
+      if (!_included.containsKey(id)) id,
+  ].map((id) => this[id]).nonNulls;
 
   /// Enough to choose from, and for a phone to see what is new.
   List<Map<String, dynamic>> get list => [
@@ -276,8 +286,21 @@ class SupportedTracks {
         for (final key in const ['id', 'version', 'format', 'name', 'place'])
           key: t[key],
         'layouts': [for (final l in t['layouts'] as List) l['id']],
+        'layoutOf': ?mainOf(t)?['id'],
       },
   ]..sort((a, b) => (a['name'] as String).compareTo(b['name'] as String));
+
+  /// The supported track that [track] is another layout of. When it does not say
+  /// so, that is the oldest one whose start line is close.
+  Map<String, dynamic>? mainOf(Map<String, dynamic> track) {
+    if (this[track['layoutOf']] case final main?) return main;
+    for (final t in all) {
+      if (t['id'] == track['id']) return null;
+      if (this[t['layoutOf']] != null) continue;
+      if (TrackCheck.apart(t, track) < 300) return t;
+    }
+    return null;
+  }
 
   /// Whether another track already has a layout of [track].
   bool clashes(Map<String, dynamic> track) {
@@ -455,10 +478,12 @@ class Submissions {
       SupportedTracks._write(_file(key), s._toJson());
 
   /// Live timing is only set by whoever runs the server, because it makes the
-  /// phones read another website.
+  /// phones read another website. All layouts of a track have the same.
   Map<String, dynamic> _withTiming(Map<String, dynamic> track) => {
     ...track,
-    'timing': ?tracks[track['id'] as String]?['timing'],
+    'timing':
+        ?(tracks[track['id']]?['timing'] ??
+        tracks[track['layoutOf']]?['timing']),
   };
 
   /// Returns what is wrong with it.
@@ -469,6 +494,10 @@ class Submissions {
     String note,
   ) => _inOrder(() async {
     if (tracks.clashes(track)) return 'Another track has the same ID.';
+    final main = tracks[track['layoutOf']];
+    if (main != null && TrackCheck.apart(main, track) > 3000) {
+      return 'This is too far from ${main['name']} to be a layout of it.';
+    }
     final before = _all[key];
     final others = of(
       email,

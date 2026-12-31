@@ -318,17 +318,23 @@ class AppController extends ChangeNotifier implements SyncLocal {
   /// somebody drew there.
   static String _place(Track track) => venueOf(track)?.id ?? track.id;
 
+  /// The same for all layouts of a track, which share their karts.
+  static String _site(Track track) => switch (venueOf(track)) {
+    final venue? => mainOf(venue).id,
+    null => track.id,
+  };
+
   /// The kart for the next session. Without a track there is no choice to
   /// remember; it can be set afterwards.
   String? get selectedKart => switch (_selected) {
-    final track? => _karts[_place(track)],
+    final track? => _karts[_site(track)],
     null => null,
   };
 
   Future<void> selectKart(String? kart) async {
     final track = _selected;
     if (track == null) return;
-    kart == null ? _karts.remove(_place(track)) : _karts[_place(track)] = kart;
+    kart == null ? _karts.remove(_site(track)) : _karts[_site(track)] = kart;
     notifyListeners();
     await _saveSettings();
   }
@@ -364,7 +370,13 @@ class AppController extends ChangeNotifier implements SyncLocal {
   static Venue? boardVenue(Track? track) {
     if (track == null) return null;
     final venue = venueOf(track);
-    return venue?.timing == null ? null : venue;
+    if (venue == null) return null;
+    final main = mainOf(venue);
+    return main.timing != null
+        ? main
+        : venue.timing != null
+        ? venue
+        : null;
   }
 
   /// The user's row on the leaderboard of [venue].
@@ -559,7 +571,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
   /// Karts to choose from: those for hire at [track], and those that the user
   /// or a friend drove there. [also] is always in the list.
   List<String> kartsAt(Track? track, {String? also}) {
-    final place = track == null ? null : _place(track);
+    final place = track == null ? null : _site(track);
     final names = <String?, String>{};
     void add(String? name) {
       if (name != null) names.putIfAbsent(kartKey(name), () => name);
@@ -573,7 +585,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       for (final f in sync?.friends.people ?? const <Friend>[])
         for (final s in f.sessions) s.info,
     ]) {
-      if (place == null || s.track != null && _place(s.track!) == place) {
+      if (place == null || s.track != null && _site(s.track!) == place) {
         add(s.kart);
       }
     }
@@ -758,10 +770,15 @@ class AppController extends ChangeNotifier implements SyncLocal {
     notifyListeners();
   }
 
-  /// Takes a downloaded track off the list, with any lines the user moved.
+  /// Takes a downloaded track off the list, with any lines the user moved. The
+  /// other layouts of a track go with it.
   Future<void> removeDownload(Venue venue) async {
-    await resetVenue(venue);
-    await supported.remove(venue);
+    final all = mainOf(venue).id == venue.id ? allLayouts(venue) : [venue];
+    for (final v in all) {
+      if (!supported.canRemove(v)) continue;
+      await resetVenue(v);
+      await supported.remove(v);
+    }
     await _saveSettings();
   }
 

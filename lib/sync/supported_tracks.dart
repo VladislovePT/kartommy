@@ -13,12 +13,16 @@ class TrackOffer {
     required this.place,
     required this.layouts,
     required this.format,
+    this.layoutOf,
   });
 
   final String id, name, place;
   final int version, format;
 
-  /// The IDs of its layouts, which sessions and events know it by.
+  /// The ID of the track that this is another layout of.
+  final String? layoutOf;
+
+  /// The IDs of its two directions, which sessions and events know it by.
   final List<String> layouts;
 
   /// Otherwise it needs a newer app.
@@ -36,6 +40,7 @@ class TrackOffer {
     'name': name,
     'place': place,
     'layouts': layouts,
+    'layoutOf': ?layoutOf,
   };
 
   factory TrackOffer.fromJson(Map<String, dynamic> j) => TrackOffer(
@@ -45,6 +50,7 @@ class TrackOffer {
     name: j['name'] as String,
     place: j['place'] as String,
     layouts: (j['layouts'] as List).cast<String>().toList(),
+    layoutOf: j['layoutOf'] as String?,
   );
 }
 
@@ -59,6 +65,24 @@ class SupportedTracks extends ChangeNotifier {
 
   /// By name, as the server last listed them.
   List<TrackOffer> get offers => _offers;
+
+  /// Every track once, without its other layouts.
+  List<TrackOffer> get mainOffers => [
+    for (final o in _offers)
+      if (mainOffer(o) == o) o,
+  ];
+
+  TrackOffer mainOffer(TrackOffer offer) =>
+      _offers
+          .where((o) => o.id == offer.layoutOf && o.layoutOf == null)
+          .firstOrNull ??
+      offer;
+
+  /// The other layouts of a track.
+  List<TrackOffer> layoutsOf(TrackOffer main) => [
+    for (final o in _offers)
+      if (o != main && mainOffer(o) == main) o,
+  ];
 
   final Map<String, Venue> _downloaded = {};
 
@@ -125,13 +149,14 @@ class SupportedTracks extends ChangeNotifier {
   }
 
   /// What to fetch without being asked: newer versions of the tracks on this
-  /// phone, and those with a layout that is [needed].
+  /// phone, their other layouts, and those that are [needed].
   List<TrackOffer> due(Set<String> needed) => [
     for (final o in _offers)
       if (o.readable)
         if (_here(o.id) case final here?) ...[
           if (o.version > here.version) o,
-        ] else if (!_removed.contains(o.id) && o.layouts.any(needed.contains))
+        ] else if (!_removed.contains(o.id) &&
+            (o.layouts.any(needed.contains) || _here(mainOffer(o).id) != null))
           o,
   ];
 

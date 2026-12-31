@@ -69,6 +69,7 @@ class Venue {
     this.karts = const [],
     this.timing,
     this.pit,
+    this.layoutOf,
   });
 
   final String id, name, place, description, note;
@@ -93,6 +94,10 @@ class Venue {
 
   /// The pit lane, where it is known.
   final PitZone? pit;
+
+  /// The ID of the track that this is another layout of. Null for a track of its
+  /// own. See [mainOf].
+  final String? layoutOf;
 
   /// Karts for hire here.
   final List<String> karts;
@@ -129,6 +134,7 @@ class Venue {
     karts: karts,
     timing: timing,
     pit: pit,
+    layoutOf: layoutOf,
   );
 
   /// The form that this app reads. Raise it when an older app would show a
@@ -139,6 +145,7 @@ class Venue {
     'format': format,
     'id': id,
     'version': version,
+    'layoutOf': ?layoutOf,
     'name': name,
     'place': place,
     'description': description,
@@ -193,6 +200,7 @@ class Venue {
       karts: (j['karts'] as List).cast<String>().toList(),
       timing: TrackTiming.parse(j['timing']),
       pit: PitZone.parse(j['pit']),
+      layoutOf: j['layoutOf'] as String?,
     );
     // Two layouts are the two directions. More need another format.
     if (venue.outline.length < 3 ||
@@ -243,6 +251,58 @@ void useOwnVenues(Iterable<Venue> own) {
 void _merge() {
   final byId = {for (final v in _own) v.id: v};
   _venues = [for (final v in _official) byId.remove(v.id) ?? v, ...byId.values];
+}
+
+/// The track that [venue] is a layout of, or itself. Tracks that do not say so
+/// belong together when their start lines are close.
+Venue mainOf(Venue venue) {
+  var main = venue;
+  final seen = <String>{};
+  while (seen.add(main.id)) {
+    main = _mainStep(main);
+  }
+  return main;
+}
+
+Venue? _known(String? id) =>
+    id == null ? null : _venues.where((v) => v.id == id).firstOrNull;
+
+Venue _mainStep(Venue venue) {
+  if (_known(venue.layoutOf) case final main?) return main;
+  final (lat, lon) = venue.outline.first;
+  for (final v in _venues) {
+    if (v.id == venue.id) return v;
+    if (_known(v.layoutOf) != null) continue;
+    final (a, o) = v.outline.first;
+    if (toMetres(a, o, lat, lon).magnitude < 300) return v;
+  }
+  return venue;
+}
+
+/// Every track once, without its other layouts.
+List<Venue> get mainVenues => [
+  for (final v in venues)
+    if (mainOf(v).id == v.id) v,
+];
+
+/// The track itself and then its other layouts.
+List<Venue> allLayouts(Venue venue) {
+  final main = mainOf(venue);
+  return [
+    main,
+    for (final v in venues)
+      if (v.id != main.id && mainOf(v).id == main.id) v,
+  ];
+}
+
+/// What a layout is called on the page of its track.
+String layoutName(Venue venue) {
+  final main = mainOf(venue);
+  if (main.id == venue.id) return 'Main layout';
+  final before = '${main.name}, ';
+  if (venue.name.startsWith(before)) return venue.name.substring(before.length);
+  // The track got another name since.
+  return venue.layoutOf == null ? venue.name : venue.name.split(', ').last;
 }
 
 /// The venues at a place. There are several when it has several layouts.

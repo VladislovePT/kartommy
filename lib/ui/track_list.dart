@@ -91,7 +91,9 @@ class TrackList extends StatelessWidget {
           ),
           const SizedBox(height: 12),
         ],
-        for (final v in venues)
+        for (final (v, layouts) in [
+          for (final v in mainVenues) (v, allLayouts(v)),
+        ])
           _tile(
             icon: officialVenues.any((o) => o.id == v.id)
                 ? Icons.flag_rounded
@@ -99,13 +101,16 @@ class TrackList extends StatelessWidget {
             name: v.name,
             place: [
               v.place.isEmpty ? 'Your own track' : v.place,
-              ?switch (review?.of(v.id)?.state) {
-                SentState.waiting => 'Waiting for a review',
-                SentState.returned => 'Sent back, open it to see why',
-                _ => null,
-              },
+              if (layouts.length > 1) '${layouts.length} layouts',
+              for (final l in layouts)
+                ?switch (review?.of(l.id)?.state) {
+                  SentState.waiting => 'Waiting for a review',
+                  SentState.returned => 'Sent back, open it to see why',
+                  _ => null,
+                },
             ].join('\n'),
-            where: (s) => v.layouts.any((t) => t.id == s.track?.id),
+            where: (s) =>
+                layouts.any((l) => l.layouts.any((t) => t.id == s.track?.id)),
             onTap: () => _open(context, TrackDetailScreen(app, v)),
           ),
         for (final t in others.values)
@@ -151,7 +156,12 @@ class TrackList extends StatelessWidget {
     required VoidCallback onTap,
   }) {
     final here = app.sessions.where(where).toList();
-    final best = here.isEmpty
+    // Laps of different layouts cannot be compared.
+    final shapes = {
+      for (final s in here)
+        if (s.track case final track?) venueOf(track)?.id ?? track.id,
+    };
+    final best = here.isEmpty || shapes.length > 1
         ? null
         : TrackSessions(here, mine: app.isMine).bestUs;
     return Padding(

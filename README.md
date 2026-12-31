@@ -292,8 +292,9 @@ These tracks are included, with details, layout, numbered corners and satellite 
 </table>
 
 - **Change a supported track:** "Edit the track" in its menu makes a version of your own,
-  and "Back to the official version" undoes it. "Add another layout" starts a second
-  track at the same place.
+  and "Back to the official version" undoes it. "Add another layout" adds one to
+  the same track, as a copy of an existing layout or from an empty map. The layouts are
+  listed on the page of the track, and best laps of different layouts are kept apart.
 - **Share a track with everyone:** "Send in for review" in the menu of a track you built or
   changed sends it to the admin of the server, who sees it on the map:
 

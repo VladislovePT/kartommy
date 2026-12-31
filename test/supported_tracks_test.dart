@@ -234,6 +234,36 @@ void main() {
       expect(venues.last.id, 'evora');
     });
 
+    test('the layouts of a track come and go with it', () async {
+      offer(made(leiria, 'evora', name: 'Évora'));
+      offer(
+        made(leiria, 'long', name: 'Évora, Long', north: 51000)
+          ..['layoutOf'] = 'evora',
+      );
+      await restart();
+      final app = await phones.phone('a');
+      final tracks = app.supported;
+      expect(tracks.mainOffers.map((o) => o.id), ['evora']);
+      expect(tracks.layoutsOf(offered(app, 'evora')).single.id, 'long');
+      expect(await app.sync!.downloadTrack(offered(app, 'evora')), isNull);
+      final evora = venues.firstWhere((v) => v.id == 'evora');
+      expect(mainVenues, hasLength(includedVenues.length + 1));
+      expect(allLayouts(evora).map(layoutName), ['Main layout', 'Long']);
+
+      // A new one arrives by itself, but not one that was taken off.
+      await app.removeDownload(venues.firstWhere((v) => v.id == 'long'));
+      offer(
+        made(leiria, 'short', name: 'Évora, Short')..['layoutOf'] = 'evora',
+      );
+      await restart();
+      await app.sync!.syncNow();
+      expect(allLayouts(evora).map(layoutName), ['Main layout', 'Short']);
+      await app.removeDownload(evora);
+      expect(venues, includedVenues);
+      await app.sync!.syncNow();
+      expect(venues, includedVenues);
+    });
+
     test('a track for a newer app is listed, not downloaded', () async {
       offer(made(leiria, 'evora')..['format'] = Venue.format + 1);
       await restart();

@@ -366,6 +366,7 @@ class KartommyServer {
               // What it would replace.
               'now': tracks[s.trackId],
               'near': tracks.near(s.track),
+              'main': ?tracks[s.track['layoutOf']]?['name'],
             },
         ],
     };

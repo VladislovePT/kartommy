@@ -62,6 +62,9 @@ Press it before publishing an app that needs something new from the server. See 
 - A track that the user builds, or their version of a supported one, is saved and synced
   as `SavedTrack`: the lines in the old form, which older apps read, and the whole
   `Venue` beside them. Each layout of a place is a `Venue` of its own.
+  `layoutOf` names the track it belongs to; without it, tracks whose start lines are less
+  than 300 m apart belong together (`mainOf`, on the server too). The app lists only
+  `mainVenues`.
 - Tracks that people send in are checked in `server/lib/tracks.dart` (`TrackCheck`), so
   that every phone can read what an admin approves. A new field of `Venue` has to be
   added there too, or it gets lost. Admins are the addresses in `ADMINS` in the server's

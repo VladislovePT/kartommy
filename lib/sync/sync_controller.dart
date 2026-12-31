@@ -652,12 +652,15 @@ class SyncController extends ChangeNotifier {
     refused: 'Your server needs an update before it can offer tracks.',
   );
 
-  /// Puts a supported track on the user's list. Returns what went wrong.
-  Future<String?> downloadTrack(TrackOffer offer) => _ask(
-    (server) async =>
-        local.supported.keep(offer.id, await server.track(offer.id)),
-    refused: '${offer.name} is no longer offered.',
-  );
+  /// Puts a supported track on the user's list, with its other layouts. Returns
+  /// what went wrong.
+  Future<String?> downloadTrack(TrackOffer offer) => _ask((server) async {
+    final tracks = local.supported;
+    for (final o in [offer, ...tracks.layoutsOf(offer)]) {
+      if (o != offer && !o.readable) continue;
+      await tracks.keep(o.id, await server.track(o.id));
+    }
+  }, refused: '${offer.name} is no longer offered.');
 
   Future<void> _updateFriends(AccessLogin login) async {
     try {

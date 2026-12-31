@@ -17,10 +17,13 @@ class TrackDraft {
   /// [layouts] are those of the venue with any lines that the user moved.
   factory TrackDraft.ofVenue(Venue v, {List<Track>? layouts, PitZone? pit}) {
     final tracks = layouts ?? v.layouts;
+    final main = mainOf(v), isMain = main.id == v.id;
     return TrackDraft(id: v.id, finish: tracks.first.finish)
       .._base = v
       .._layouts = tracks
-      ..name = v.name
+      .._main = isMain ? null : main
+      .._layoutOf = isMain ? v.layoutOf : main.id
+      ..name = isMain ? v.name : layoutName(v)
       ..place = v.place
       ..description = v.description
       ..karts = [...v.karts]
@@ -32,14 +35,33 @@ class TrackDraft {
       ..bothWays = tracks.length > 1;
   }
 
-  /// Another layout of the same place, still without an outline.
+  /// Another layout of the track that [v] belongs to, still without an outline.
   factory TrackDraft.besides(Venue v, String id) =>
       TrackDraft(id: id, finish: v.layouts.first.finish)
         .._beside = v
+        .._main = mainOf(v)
+        .._layoutOf = mainOf(v).id
         ..place = v.place
         ..karts = [...v.karts]
         ..website = _fact(v, 'Website')
         ..pit = v.pit;
+
+  /// Another layout that starts as a copy of [v]. See [TrackDraft.ofVenue].
+  factory TrackDraft.copyOf(
+    Venue v,
+    String id, {
+    List<Track>? layouts,
+    PitZone? pit,
+  }) {
+    final from = TrackDraft.ofVenue(v, layouts: layouts, pit: pit);
+    return TrackDraft.besides(v, id)
+      ..finish = from.finish
+      ..sectors = from.sectors
+      ..outline = from.outline
+      ..corners = from.corners
+      ..pit = from.pit
+      ..bothWays = from.bothWays;
+  }
 
   final String id;
   String name = '', place = '', description = '', website = '';
@@ -58,6 +80,15 @@ class TrackDraft {
   bool bothWays = false;
 
   Venue? _base, _beside;
+
+  /// The track that this is another layout of.
+  Venue? _main;
+  String? _layoutOf;
+
+  /// Then [name] is only what the layout is called.
+  bool get isLayout => _main != null;
+  String get _title =>
+      isLayout ? '${_main!.name}, ${name.trim()}' : name.trim();
   List<Track> _layouts = const [];
 
   static String _fact(Venue v, String label) =>
@@ -79,8 +110,12 @@ class TrackDraft {
   String? get problem {
     final finish = this.finish;
     if (finish == null) return 'Place the start/finish line first.';
-    if (name.trim().isEmpty) return 'Give the track a name first.';
-    if (outline.isEmpty) return null;
+    if (name.trim().isEmpty) {
+      return 'Give the ${isLayout ? 'layout' : 'track'} a name first.';
+    }
+    if (outline.isEmpty) {
+      return isLayout ? 'Draw the outline of this layout first.' : null;
+    }
     final loop = startingAt(outline, finish);
     if (loop == null) {
       return 'The start/finish line is not on the outline. Move one of them.';
@@ -96,7 +131,7 @@ class TrackDraft {
 
   /// Only the lines. For when there is no [problem].
   Track get track =>
-      Track(id: id, name: name.trim(), finish: finish!, sectors: sectors);
+      Track(id: id, name: _title, finish: finish!, sectors: sectors);
 
   /// The whole track, or null without an outline. For when there is no
   /// [problem].
@@ -109,7 +144,7 @@ class TrackDraft {
     final inOrder = _sameLines
         ? sectors
         : ([...sectors]..sort((a, b) => along(a).compareTo(along(b))));
-    final title = name.trim();
+    final title = _title;
     final made = Venue(
       id: id,
       version: base?.version ?? 1,
@@ -132,6 +167,7 @@ class TrackDraft {
       karts: karts,
       timing: base?.timing ?? _beside?.timing,
       pit: pit,
+      layoutOf: _layoutOf,
     );
     return Venue(
       id: made.id,
@@ -151,6 +187,7 @@ class TrackDraft {
       karts: made.karts,
       timing: made.timing,
       pit: made.pit,
+      layoutOf: made.layoutOf,
     );
   }
 
