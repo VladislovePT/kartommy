@@ -4,6 +4,7 @@ import '../app_controller.dart';
 import '../live_session.dart';
 import 'about_screen.dart';
 import 'backup_screen.dart';
+import 'brake_zones.dart';
 import 'dashboards_screen.dart';
 import 'messages_screen.dart';
 import 'pages.dart';
@@ -112,6 +113,10 @@ class SettingsScreen extends StatelessWidget {
             subtitle: 'Which ones you use, and their order',
             page: () => DashboardsScreen(app),
           ),
+          const SizedBox(height: 24),
+          Text('Tracks', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 10),
+          AssistanceTile(app),
           const SizedBox(height: 24),
           Text('App', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 10),

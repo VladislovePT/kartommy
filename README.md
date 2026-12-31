@@ -319,6 +319,26 @@ These tracks are included, with details, layout, numbered corners and satellite 
 - **Clear or wet:** say so before you start, or later on the page of the session. "Wet" goes
   back to clear by itself the next day. The list of sessions shows which were wet.
 
+### See where the fastest laps brake
+
+Turn on "Assistance" in the settings. The page of a track then shows where the five
+fastest laps on your phone slow down.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>Brake zones</b><br>
+      <img src="docs/screenshots/brake_zones.png" width="230" alt="Track page of Euroindy Batalha with red, blue and yellow stretches on the line that was driven"><br>
+      Red is braking, blue is releasing the brake down to the slowest point, and in yellow the kart slows down gently. White lines show where each lap began to brake. These are simulated laps.
+    </td>
+  </tr>
+</table>
+
+- **Which laps:** yours and those of sessions you downloaded from friends, one kind of kart
+  at a time. Sessions marked as wet do not count. It needs at least three good laps.
+- **How exact:** GPS can be a metre or more off. In a yellow zone it cannot tell lifting off
+  from braking lightly.
+
 ## Fastest laps
 
 Every track has a top 20 of laps that you and your friends published, for each layout,

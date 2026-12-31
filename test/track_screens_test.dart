@@ -17,6 +17,7 @@ import 'package:kartommy/leaderboard/leaderboard.dart';
 import 'package:kartommy/live_session.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/sync_controller.dart';
+import 'package:kartommy/ui/brake_zones.dart';
 import 'package:kartommy/ui/delta_chart.dart';
 import 'package:kartommy/ui/lap_boards_screen.dart';
 import 'package:kartommy/ui/lap_map_screen.dart';
@@ -172,6 +173,57 @@ void main() {
       expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
       expect(tester.getRect(find.text(text)).bottom, lessThan(tabs.top));
     }
+  });
+
+  testWidgets('assistance shows the brake zones on the track page', (
+    tester,
+  ) async {
+    phone(tester, const Size(393, 852));
+    await tester.runAsync(() async {
+      await app.addExampleSession();
+      // The same laps with a kart that nobody named.
+      final other = await app.addExampleSession();
+      await app.setKart([other], null);
+    });
+    await tester.pumpWidget(KarTommyApp(app));
+    await tester.tap(find.byIcon(Icons.flag_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Euroindy Batalha'));
+    await settle(tester);
+    expect(find.text('Brake zones'), findsNothing);
+    expect(find.byType(BrakeZonesLayer), findsNothing);
+    await tester.runAsync(() => app.setAssistance(true));
+    await waitFor(tester, find.byType(BrakeZonesLayer));
+    await settle(tester);
+    await shot(tester, 'brake_zones');
+    await tester.scrollUntilVisible(
+      find.textContaining('fastest simulated laps'),
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Release'), findsOneWidget);
+    final other = find.widgetWithText(ChoiceChip, '390 cc');
+    await tester.ensureVisible(other);
+    await tester.pumpAndSettle();
+    await shot(tester, 'brake_zones_key');
+    await tester.tap(other);
+    await tester.pump();
+    await waitFor(tester, find.byType(BrakeZonesLayer));
+    // Nobody drove the other way round.
+    await tester.scrollUntilVisible(
+      find.text('Anticlockwise'),
+      -100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Anticlockwise'));
+    await settle(tester);
+    expect(find.byType(BrakeZonesLayer), findsNothing);
+    await tester.scrollUntilVisible(
+      find.textContaining('at least 3 good laps'),
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
   });
 
   testWidgets('a light runs round the track on the main page, once', (

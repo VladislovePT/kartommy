@@ -86,6 +86,9 @@ Press it before publishing an app that needs something new from the server. See 
   the boards from all sessions and gives out only those bytes (`server/lib/laps.dart`).
   `SyncController.refreshBoards` and `downloadLap` fetch them, and `LapBoards.read` gives
   the readings of a lap, with position and speed.
+- Brake zones (`lib/core/brake_zones.dart`) come from the speed of the five fastest laps.
+  Slowing with more than 0.4 g is braking, and less than 0.12 g is only cornering. A zone counts
+  when more than half of the laps have it. `BrakeZones.of` takes any laps of one layout.
 - Consistency (`lib/core/consistency.dart`) is the standard deviation of the time
   through each corner. Laps more than 7% off the best start switched off.
 - The grip circle (`lib/core/grip.dart`) works out g from speed and direction, not from
