@@ -23,32 +23,26 @@ enum EventKind {
 /// The laps before the race that decide who starts in front.
 @immutable
 class Qualifying {
-  const Qualifying({this.ms = 15 * _minute, this.breakMs = 15 * _minute});
+  const Qualifying({this.ms = 15 * _minute});
 
   static const _minute = 60 * 1000;
   static const shortest = _minute, longest = 24 * 60 * _minute;
 
   final int ms;
 
-  /// From its end to the start of the race.
-  final int breakMs;
-
-  Map<String, dynamic> toJson() => {'ms': ms, 'breakMs': breakMs};
+  /// The server and older versions of the app want a break before the race.
+  Map<String, dynamic> toJson() => {'ms': ms, 'breakMs': 0};
 
   static Qualifying? parse(Object? json) => switch (json) {
-    {'ms': final int ms, 'breakMs': final int rest} => Qualifying(
-      ms: ms,
-      breakMs: rest,
-    ),
+    {'ms': final int ms} => Qualifying(ms: ms),
     _ => null,
   };
 
   @override
-  bool operator ==(Object other) =>
-      other is Qualifying && other.ms == ms && other.breakMs == breakMs;
+  bool operator ==(Object other) => other is Qualifying && other.ms == ms;
 
   @override
-  int get hashCode => Object.hash(ms, breakMs);
+  int get hashCode => ms.hashCode;
 }
 
 /// What a member does in the race.
@@ -237,16 +231,10 @@ class TeamEvent {
   /// Null when there is none.
   final Qualifying? qualifying;
 
-  /// From when to when the qualifying should be.
-  (DateTime, DateTime)? get qualifyingTimes {
-    final q = qualifying;
-    if (q == null) return null;
-    final end = at.subtract(Duration(milliseconds: q.breakMs));
-    return (end.subtract(Duration(milliseconds: q.ms)), end);
-  }
-
-  /// When the first karts go out, for the qualifying or the race.
-  DateTime get begins => qualifyingTimes?.$1 ?? at;
+  /// The latest that the first karts should go out, for the qualifying or the
+  /// race.
+  DateTime get begins =>
+      at.subtract(Duration(milliseconds: qualifying?.ms ?? 0));
 
   /// The member who made it.
   final String captain;

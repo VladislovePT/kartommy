@@ -159,31 +159,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
       most: Qualifying.longest,
     );
     if (ms == null || !mounted) return;
-    setState(
-      () => _qualifying = Qualifying(ms: ms, breakMs: _qualifying!.breakMs),
-    );
-  }
-
-  Future<void> _chooseBreak() async {
-    final ms = await askSpan(
-      context,
-      title: 'Break before the race',
-      ms: _qualifying!.breakMs,
-      help: 'Minutes from the end of the qualifying to the start of the race.',
-      most: Qualifying.longest,
-    );
-    if (ms == null || !mounted) return;
-    setState(() => _qualifying = Qualifying(ms: _qualifying!.ms, breakMs: ms));
-  }
-
-  /// The times that follow from the lengths.
-  String get _qualifyingText {
-    final q = _qualifying;
-    if (q == null) return 'The laps that decide the grid.';
-    final end = _at.subtract(Duration(milliseconds: q.breakMs));
-    final start = end.subtract(Duration(milliseconds: q.ms));
-    return '${formatClock(start)} to ${formatClock(end)}, race at '
-        '${formatClock(_at)}';
+    setState(() => _qualifying = Qualifying(ms: ms));
   }
 
   Future<void> _save() async {
@@ -349,7 +325,10 @@ class _EventEditScreenState extends State<EventEditScreen> {
                 SwitchListTile(
                   secondary: const Icon(Icons.timer_outlined),
                   title: const Text('Qualifying'),
-                  subtitle: Text(_qualifyingText),
+                  subtitle: const Text(
+                    'The laps that decide the grid. The driver says when the '
+                    'race comes next.',
+                  ),
                   value: _qualifying != null,
                   onChanged: (on) => setState(
                     () => _qualifying = on ? const Qualifying() : null,
@@ -362,13 +341,6 @@ class _EventEditScreenState extends State<EventEditScreen> {
                     'Length',
                     '${formatMinutes(q.ms)} min',
                     _chooseQualifying,
-                  ),
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                  _choice(
-                    Icons.pause_rounded,
-                    'Break before the race',
-                    '${formatMinutes(q.breakMs)} min',
-                    _chooseBreak,
                   ),
                 ],
               ],
