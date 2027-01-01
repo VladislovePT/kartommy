@@ -5,10 +5,10 @@ import 'sample.dart';
 import 'track.dart';
 import 'venues.dart';
 
-/// What the simulated kart does at Batalha: it laps, and comes into the pit when
-/// it is asked to.
+/// What the simulated kart does at Batalha: it laps, and stops on the grid or
+/// comes into the pit when it is asked to.
 class SimulatedDrive {
-  SimulatedDrive(this.sim, {this.pitStop}) {
+  SimulatedDrive(this.sim, {this.pitStop, this.gridStop}) {
     final (lat, lon) = batalhaPitLane.first;
     final (endLat, endLon) = batalhaPitLane.last;
     _in = sim.metresAt(lat, lon);
@@ -20,6 +20,18 @@ class SimulatedDrive {
   /// How long the kart stands still in the pit, asked at the end of the first
   /// lap and then of every third. Null to stay on the track.
   final Duration? Function()? pitStop;
+
+  /// How long the kart stands on the grid, asked at the end of every lap. Null to
+  /// drive on.
+  final Duration? Function()? gridStop;
+
+  int _gridLap = 1;
+
+  /// Since when the kart brakes for the grid, and how many seconds it stands.
+  (double, double)? _grid;
+
+  /// Seconds to brake, and to be fast again.
+  static const _brake = 4.0, _launch = 5.0;
 
   static const _firstStop = 1, _every = 3;
 
@@ -35,6 +47,31 @@ class SimulatedDrive {
   /// The reading [t] seconds after the start. Only forwards.
   Sample sampleAt(double t) {
     final timeUs = sim.startUs + (t * 1e6).round();
+    if (_visit == null && gridStop != null) {
+      // In the middle of braking it has done half of the way.
+      if (_grid == null &&
+          t - _behind >= sim.timeAt(_gridLap + 1, 0) - 1 - _brake / 2) {
+        _gridLap++;
+        if (gridStop!() case final wait?) {
+          _grid = (t, wait.inMilliseconds / 1000);
+        }
+      }
+      if (_grid case (final since, final wait)?) {
+        final gone = t - since, go = gone - _brake - wait;
+        if (go < _launch) {
+          // How fast time goes by for the kart, and how much of it did.
+          final rate = gone < _brake
+              ? 1 - gone / _brake
+              : max(0.0, go / _launch);
+          final done = gone < _brake
+              ? gone * (1 + rate) / 2
+              : _brake / 2 + max(0.0, go) * rate / 2;
+          return _slowed(sim.sampleAt(since - _behind + done), timeUs, rate);
+        }
+        _behind += _brake / 2 + wait + _launch / 2;
+        _grid = null;
+      }
+    }
     if (_visit == null && pitStop != null) {
       final turn = sim.timeAt(_lap, _in);
       if (t - _behind >= turn) {
@@ -60,6 +97,19 @@ class SimulatedDrive {
     }
     return sim.sampleAt(t - _behind, timeUs: timeUs);
   }
+
+  static Sample _slowed(Sample s, int timeUs, double rate) => Sample(
+    timeUs: timeUs,
+    latitude: s.latitude,
+    longitude: s.longitude,
+    altitude: s.altitude,
+    horizontalAccuracy: s.horizontalAccuracy,
+    satellites: s.satellites,
+    battery: s.battery,
+    speed: s.speed * rate,
+    heading: s.heading,
+    gZ: 1,
+  );
 }
 
 /// One way through the pit lane, with a stop in the middle of it.

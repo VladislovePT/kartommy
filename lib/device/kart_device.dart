@@ -139,10 +139,10 @@ class RaceBoxDevice implements KartDevice {
 /// Laps Batalha in real time, through the same byte format as a
 /// real RaceBox.
 class SimulatedDevice implements KartDevice {
-  SimulatedDevice({this.pitStop});
+  SimulatedDevice({this.pitStop, this.gridStop});
 
-  /// See [SimulatedDrive.pitStop].
-  final Duration? Function()? pitStop;
+  /// See [SimulatedDrive.pitStop] and [SimulatedDrive.gridStop].
+  final Duration? Function()? pitStop, gridStop;
 
   static const deviceId = 'simulator';
 
@@ -172,6 +172,7 @@ class SimulatedDevice implements KartDevice {
         noiseMetres: 0.03,
       ),
       pitStop: pitStop,
+      gridStop: gridStop,
     );
     link.value = LinkState.connected;
     _clock.start();

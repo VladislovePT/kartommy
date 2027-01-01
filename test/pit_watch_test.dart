@@ -39,6 +39,9 @@ void main() {
   late PlanRoom wall;
   late SimulatedDrive drive;
   late int startMs;
+
+  /// The kart stops on the grid at the end of a lap.
+  var onGrid = true, forStart = false;
   var at = 0;
 
   Sample send() {
@@ -61,7 +64,10 @@ void main() {
     }
   }
 
-  Future<void> begin({Duration stand = const Duration(seconds: 40)}) async {
+  Future<void> begin({
+    Duration stand = const Duration(seconds: 40),
+    bool grid = false,
+  }) async {
     await phones.begin();
     Future<AppController> phone(String name) async {
       final app = await phones.phone(
@@ -102,7 +108,9 @@ void main() {
         startUs: startMs * 1000,
         mistakes: exampleMistakes,
       ),
-      pitStop: () => stand,
+      pitStop: () => grid && !wall.plan.clock.started ? null : stand,
+      gridStop: () =>
+          (grid || forStart) && onGrid ? const Duration(seconds: 8) : null,
     );
     wall.change(
       (p) => p.withRules(p.rules.copyWith(pitMs: 60000), 0).startRace(startMs),
@@ -112,6 +120,25 @@ void main() {
     );
     await vlad.startSession(event: vlad.sync!.events['e1']);
     await until(() => vlad.pit!.race != null, 'the running race');
+  }
+
+  /// Before the race, with the kart on its way to the grid.
+  Future<void> beforeRace(Automation auto, {String first = 'Vlad'}) async {
+    await begin(grid: true);
+    wall.change((p) {
+      final reset = p.resetRace().copyWith(auto: auto);
+      return reset.moveDriver(
+        p.drivers.firstWhere((d) => d.name == first).id,
+        0,
+        0,
+      );
+    });
+    await until(
+      () =>
+          !vlad.pit!.room!.plan.clock.started &&
+          vlad.pit!.room!.plan.auto?.start == auto.start,
+      'the plan',
+    );
   }
 
   List<Span> stops() => wall.plan.clock.stops;
@@ -225,6 +252,96 @@ void main() {
     });
   });
 
+  group('by itself', () {
+    setUp(() => onGrid = true);
+    tearDown(() async {
+      wall.dispose();
+      await vlad.stopSession();
+      await phones.finish();
+    });
+
+    test('the clock starts on the grid, and every stop changes the '
+        'driver', () async {
+      await beforeRace(
+        const Automation(start: true, stops: true, swaps: true),
+        first: 'Ana',
+      );
+      final pit = vlad.pit!;
+      final qualifying = vlad.live!.info.id;
+      // Two laps of qualifying go to whoever is on the phone.
+      onGrid = false;
+      go(() => vlad.live!.info.lapCount == 1, 'the qualifying');
+      expect(pit.waitsForStart, isTrue);
+      expect(wall.plan.clock.started, isFalse);
+      onGrid = true;
+      go(() => vlad.latest.value!.speed < 0.5, 'the grid');
+      goFor(6);
+      await until(() => vlad.live!.info.id != qualifying, 'the race session');
+      await until(() => vlad.liveDriver?.name == 'Ana', 'the first driver');
+      final standing = pit.now;
+      onGrid = false;
+      go(() => pit.notice == PitNotice.started, 'the start');
+      await until(() => wall.plan.clock.started, 'the clock');
+      expect(wall.plan.clock.start! - standing, inInclusiveRange(0, 4000));
+      // The first lap is in the new session.
+      go(() => vlad.live!.info.lapCount == 1, 'the first lap');
+      expect(vlad.liveDriver?.name, 'Ana');
+
+      go(() => pit.notice == PitNotice.entered, 'the pit');
+      await until(() => pit.notice == null, 'the end of the notice');
+      expect(pit.asking, isNull);
+      await until(() => vlad.liveDriver == null, 'the next driver');
+      // The team changes its mind while the kart stands there.
+      final anas = wall.plan.drivers.first.id;
+      wall.change((p) => p.setDriver(1, anas));
+      await until(() => vlad.liveDriver?.name == 'Ana', 'the other one');
+      // And there was no stop at all.
+      wall.change((p) => p.setDriver(1, p.drivers.last.id));
+      await until(() => vlad.liveDriver == null, 'the first choice');
+      wall.change((p) => p.undoLast(1, inPit: true));
+      await until(() => vlad.liveDriver?.name == 'Ana', 'the same driver');
+      expect(stops(), isEmpty);
+    });
+
+    test('a formation lap, and an undone start', () async {
+      await beforeRace(const Automation(start: true));
+      final pit = vlad.pit!;
+      go(() => pit.notice == PitNotice.started, 'the formation lap');
+      await until(() => wall.plan.clock.started, 'the clock');
+      final first = wall.plan.clock.start!;
+      go(() => vlad.latest.value!.speed < 0.5, 'the grid again');
+      goFor(6);
+      onGrid = false;
+      go(() => pit.room!.plan.clock.start != first, 'the real start');
+      await until(() => wall.plan.clock.start != first, 'the real start');
+      expect(wall.plan.clock.start! - first, inInclusiveRange(40000, 120000));
+      pit.undo();
+      await until(() => wall.plan.clock.start == first, 'the undo');
+    });
+
+    test('not when the team wants to press the buttons', () async {
+      await beforeRace(const Automation());
+      final pit = vlad.pit!;
+      expect(pit.waitsForStart, isFalse);
+      goFor(150);
+      expect(pit.notice, isNull);
+      onGrid = false;
+      final pressed = pit.now;
+      wall.change((p) => p.startRace(pressed));
+      await until(() => pit.race != null, 'the button');
+      go(() => pit.atPit || pit.now - pressed > 200000, 'a few laps');
+      expect(pit.atPit, isFalse);
+      // The stop shows when the team says so, and the next driver goes out.
+      final came = pit.now;
+      wall.change((p) => p.pitIn(0, came));
+      await until(() => pit.race!.inPit, 'the stop');
+      final out = pit.now + 1000;
+      goFor(2);
+      wall.change((p) => p.pitOut(0, out));
+      await until(() => vlad.liveDriver?.name == 'Ana', 'the next driver');
+    });
+  });
+
   test('without an event it only shows the stop', () async {
     await begin();
     await vlad.stopSession();
@@ -298,6 +415,23 @@ void main() {
       ),
     );
     await step();
+    // The kart leaves the grid.
+    wall.change(
+      (p) => p.resetRace().copyWith(auto: const Automation(start: true)),
+    );
+    await waitUntil(tester, () => pit.waitsForStart);
+    onGrid = true;
+    forStart = true;
+    await tester.runAsync(
+      () async => go(() => pit.notice == PitNotice.started, 'the start'),
+    );
+    onGrid = false;
+    await tester.pump();
+    expect(find.text('Race started'), findsOneWidget);
+    await sizes('started');
+    await waitUntil(tester, () => pit.notice == null);
+    wall.change((p) => p.copyWith(auto: const Automation(stops: true)));
+    await waitUntil(tester, () => pit.auto.stops);
     await tester.runAsync(() async => go(() => pit.atPit, 'the pit'));
     await tester.pump();
     expect(find.text('PIT'), findsOneWidget);

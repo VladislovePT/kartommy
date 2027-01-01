@@ -128,6 +128,14 @@ Press it before publishing an app that needs something new from the server. See 
   the zone was crossed, on the GPS clock. `lib/competition/pit_watch.dart` puts it in the pit
   plan and follows what the team does there. Zones that a user draws stay on that phone; the
   others are in `lib/core/venues.dart`.
+- The race start is noticed there too (`lib/core/race_start.dart`): a kart that stood for 5
+  seconds more than 3 m outside the pit zone, within 150 m of the start line, and then drives off. It counts
+  from when it last stood still, and only from 10 minutes before the planned start or the end of
+  the qualifying, whichever is later. A second launch from the same spot within 5 minutes moves
+  the start, because the first was the formation lap. A rolling start is not noticed.
+- What is automatic (`Automation`) is part of the pit plan, so the team shares it. An app from
+  before 1.47 drops it when it changes the plan; then the phone's own "Detect pit stops" counts.
+- All pages and the drive on one phone share one `PlanRoom.of` for an event.
 - Messages to the driver come with the answer to that same request, so they need no
   other connection. The server repeats one until the phone says that it was on the
   screen, and for 15 seconds at most (`lib/live/team_message.dart`, `server/lib/live.dart`).

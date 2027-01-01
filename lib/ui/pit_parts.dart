@@ -597,6 +597,84 @@ Future<int?> askHours(
   return text == null ? null : parseHours(text);
 }
 
+/// What goes by itself in an endurance race.
+class AutomationCard extends StatelessWidget {
+  const AutomationCard(
+    this.auto, {
+    super.key,
+    required this.zone,
+    required this.onChanged,
+  });
+
+  final Automation auto;
+
+  /// Whether the pit zone of the track is known.
+  final bool zone;
+  final ValueChanged<Automation>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tile(
+      String title,
+      String text,
+      bool value,
+      Automation Function(bool on) change,
+    ) => SwitchListTile(
+      title: Text(title),
+      subtitle: Text(text),
+      value: value,
+      onChanged: onChanged == null ? null : (on) => onChanged!(change(on)),
+    );
+    const line = Divider(height: 1, indent: 16, endIndent: 16);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          tile(
+            'Race start',
+            'The race clock starts when the kart leaves the grid.',
+            auto.start,
+            (on) => auto.copyWith(start: on),
+          ),
+          line,
+          tile(
+            'Pit stops',
+            'Logged when the kart drives into the pit zone and out of it.',
+            auto.stops,
+            (on) => auto.copyWith(stops: on),
+          ),
+          line,
+          tile(
+            'Driver changes',
+            'The next driver of the plan gets in, without a question. The laps '
+                'are for whoever drives.',
+            auto.swaps,
+            (on) => auto.copyWith(swaps: on),
+          ),
+          if (!zone && (auto.start || auto.stops))
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: Text(
+                'This track has no pit zone yet, so the start and the stops stay '
+                'by hand. Draw it under Tracks, on the phone in the kart.',
+                style: TextStyle(color: Kt.losing),
+              ),
+            ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 14),
+            child: Text(
+              'The phone in the kart does it, once you press Start driving in '
+              'this event. The buttons keep working.',
+              style: Kt.label,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Switches on that this phone notices pit stops by itself.
 class PitDetectTile extends StatelessWidget {
   const PitDetectTile(this.app, {super.key});
@@ -610,7 +688,8 @@ class PitDetectTile extends StatelessWidget {
       title: const Text('Detect pit stops'),
       subtitle: const Text(
         'For the phone in the kart, from the next session on. The track needs '
-        'a pit zone. Batalha has one, for others draw it under Tracks.',
+        'a pit zone. Batalha has one, for others draw it under Tracks. An '
+        'endurance event has its own switches for this.',
       ),
       value: app.detectPits,
       onChanged: app.setDetectPits,

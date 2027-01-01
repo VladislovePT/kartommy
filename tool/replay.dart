@@ -5,13 +5,14 @@ import 'dart:io';
 
 import 'package:kartommy/core/lap_timer.dart';
 import 'package:kartommy/core/pit_zone.dart';
+import 'package:kartommy/core/race_start.dart';
 import 'package:kartommy/core/sample.dart';
 import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/data/backup.dart';
 import 'package:kartommy/data/store.dart';
 
-/// Puts the sessions of an exported file through the lap timer and the pit stop
-/// detection of this code, and prints what they find:
+/// Puts the sessions of an exported file through the lap timer, the pit stop
+/// detection and the race start detection of this code, and prints what they find:
 ///   dart run tool/replay.dart FILE.zip
 Future<void> main(List<String> args) async {
   if (args.length != 1) {
@@ -69,8 +70,16 @@ void _print(SessionInfo info, List<Sample> samples, Backup backup) {
   final venue = venueAt(track.finish.latitude, track.finish.longitude);
   final zone = backup.pitZones[venue?.id ?? track.id] ?? venue?.pit;
   if (zone == null) return print('No pit zone known');
-  final pit = PitDetector(zone);
+  final pit = PitDetector(zone), grid = GridWatch(track.finish, zone);
   for (final s in samples) {
+    if (grid.add(s) case final move?) {
+      print(
+        move == GridMove.launched
+            ? 'Left the grid at ${at(grid.lastStillUs)}, noticed at '
+                  '${at(s.timeUs)}'
+            : 'Stands on the grid, noticed at ${at(s.timeUs)}',
+      );
+    }
     if (pit.add(s) case final event?) {
       print(
         'Pit ${event.move.name} at ${at(event.atUs)}'

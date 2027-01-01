@@ -29,7 +29,7 @@ import 'watch_screen.dart';
 /// own leaderboard, on the day.
 bool canWatchRace(TeamEvent e, DateTime now) =>
     AppController.boardVenue(e.track) != null &&
-    now.isAfter(e.at.subtract(const Duration(hours: 3))) &&
+    now.isAfter(e.begins.subtract(const Duration(hours: 3))) &&
     !e.isOver(now);
 
 /// Easy to tell apart on the photo, and all light enough for black letters.

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../app_controller.dart';
+import '../competition/plan_room.dart';
 import '../competition/team_event.dart';
 import '../core/lap_timer.dart';
 import '../live/live_watcher.dart';
@@ -37,6 +38,10 @@ class _EventScreenState extends State<EventScreen> {
   Timer? _timer;
   bool _busy = false;
 
+  /// The plan of an endurance race.
+  PlanRoom? _room;
+  PlanRoom _roomOf(TeamEvent e) => _room ??= PlanRoom.of(_sync, e.id);
+
   AppController get app => widget.app;
   SyncController get _sync => app.sync!;
 
@@ -53,6 +58,7 @@ class _EventScreenState extends State<EventScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _room?.release();
     super.dispose();
   }
 
@@ -127,6 +133,21 @@ class _EventScreenState extends State<EventScreen> {
     if (done && mounted) navigator.pop();
   }
 
+  /// Whoever drives first also does so in the plan, unless somebody shared out
+  /// the stints by hand.
+  Future<String?> _setRole(TeamEvent e, TeamMember m, Role role) async {
+    final problem = await _sync.setRole(e, m, role);
+    final room = _room;
+    if (problem == null && role == Role.first && room != null) {
+      room.change(
+        (p) => p.clock.started || p.indexOf(m.id) < 1 || !p.sharedOutByItself
+            ? p
+            : p.moveDriver(m.id, 0, 0),
+      );
+    }
+    return problem;
+  }
+
   Future<void> _member(TeamEvent e, TeamMember m) async {
     final action = await showModalBottomSheet<Future<String?> Function()>(
       context: context,
@@ -155,7 +176,7 @@ class _EventScreenState extends State<EventScreen> {
                   ),
                   title: Text(role.label),
                   onTap: () =>
-                      Navigator.pop(context, () => _sync.setRole(e, m, role)),
+                      Navigator.pop(context, () => _setRole(e, m, role)),
                 ),
             if (e.mine && !m.me)
               ListTile(
@@ -234,7 +255,10 @@ class _EventScreenState extends State<EventScreen> {
             ),
             const SizedBox(height: 12),
             if (e.kind == EventKind.endurance) ...[
-              PitCard(app, e),
+              PitCard(app, e, _roomOf(e)),
+              const SizedBox(height: 12),
+            ] else if (e.qualifying != null && !over) ...[
+              _Schedule(e),
               const SizedBox(height: 12),
             ],
             LiveDrives(app, builder: (context, drives, _) => _live(e, drives)),
@@ -452,7 +476,11 @@ class _EventScreenState extends State<EventScreen> {
           ListTile(
             title: Text(r.driver),
             subtitle: Text(
-              '${formatClock(r.at)}, ${count(r.laps, 'lap', 'laps')}',
+              [
+                if (e.isQualifying(r)) 'Qualifying',
+                formatClock(r.at),
+                count(r.laps, 'lap', 'laps'),
+              ].join(', '),
             ),
             trailing: Text(
               formatLap(r.bestUs),
@@ -493,4 +521,44 @@ class _EventScreenState extends State<EventScreen> {
       ),
     );
   }
+}
+
+/// The qualifying and the race of a normal event.
+class _Schedule extends StatefulWidget {
+  const _Schedule(this.event);
+
+  final TeamEvent event;
+
+  @override
+  State<_Schedule> createState() => _ScheduleState();
+}
+
+class _ScheduleState extends State<_Schedule> {
+  late final Timer _timer = Timer.periodic(
+    const Duration(seconds: 1),
+    (_) => setState(() {}),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _timer;
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+      child: SizedBox(
+        width: double.infinity,
+        child: Before(widget.event, DateTime.now()),
+      ),
+    ),
+  );
 }

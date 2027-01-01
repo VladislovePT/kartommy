@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
+import '../competition/pit_plan.dart';
+import '../competition/plan_room.dart';
 import '../competition/team_event.dart';
 import '../core/lap_timer.dart';
 import '../core/track.dart';
@@ -11,6 +13,7 @@ import 'event_screen.dart';
 import 'glass.dart';
 import 'kart_picker.dart';
 import 'pages.dart';
+import 'pit_parts.dart';
 import 'theme.dart';
 
 /// Makes an event, or changes one.
@@ -34,7 +37,12 @@ class _EventEditScreenState extends State<EventEditScreen> {
       : widget.event!.kart;
   late EventKind _kind = widget.event?.kind ?? EventKind.race;
   late DateTime _at = widget.event?.at ?? _nextSaturday();
+  late Qualifying? _qualifying = widget.event?.qualifying;
   bool _share = true, _busy = false;
+
+  /// For the pit plan of a new endurance race.
+  int _raceMs = const PitRules().raceMs;
+  late Automation _auto = Automation(stops: app.detectPits);
 
   /// The same one for every try, so that a second try after a lost answer does
   /// not make a second event.
@@ -136,6 +144,48 @@ class _EventEditScreenState extends State<EventEditScreen> {
     );
   }
 
+  Future<void> _chooseLength() async {
+    final ms = await askHours(context, title: 'Race length', ms: _raceMs);
+    if (ms != null && mounted) setState(() => _raceMs = ms);
+  }
+
+  Future<void> _chooseQualifying() async {
+    final ms = await askSpan(
+      context,
+      title: 'Qualifying length',
+      ms: _qualifying!.ms,
+      help: 'Minutes, such as 15.',
+      least: Qualifying.shortest,
+      most: Qualifying.longest,
+    );
+    if (ms == null || !mounted) return;
+    setState(
+      () => _qualifying = Qualifying(ms: ms, breakMs: _qualifying!.breakMs),
+    );
+  }
+
+  Future<void> _chooseBreak() async {
+    final ms = await askSpan(
+      context,
+      title: 'Break before the race',
+      ms: _qualifying!.breakMs,
+      help: 'Minutes from the end of the qualifying to the start of the race.',
+      most: Qualifying.longest,
+    );
+    if (ms == null || !mounted) return;
+    setState(() => _qualifying = Qualifying(ms: _qualifying!.ms, breakMs: ms));
+  }
+
+  /// The times that follow from the lengths.
+  String get _qualifyingText {
+    final q = _qualifying;
+    if (q == null) return 'The laps that decide the grid.';
+    final end = _at.subtract(Duration(milliseconds: q.breakMs));
+    final start = end.subtract(Duration(milliseconds: q.ms));
+    return '${formatClock(start)} to ${formatClock(end)}, race at '
+        '${formatClock(_at)}';
+  }
+
   Future<void> _save() async {
     final sync = app.sync!, messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
@@ -146,8 +196,30 @@ class _EventEditScreenState extends State<EventEditScreen> {
       track: _track!,
       kart: _kart,
       at: _at,
+      qualifying: _qualifying,
     );
     final event = sync.events[_id];
+    if (problem == null &&
+        widget.event == null &&
+        event != null &&
+        event.kind == EventKind.endurance) {
+      // The page of the event sends it.
+      final plan = PitPlan.fresh(PlanRoom.crew(event));
+      await sync.events.putPlan(
+        _id,
+        event.pit,
+        draft: plan
+            .withRules(
+              plan.rules.copyWith(
+                raceMs: _raceMs,
+                // Two an hour, as in the plan that everyone begins with.
+                stops: (_raceMs * 2 / PitRules.hour).round(),
+              ),
+              0,
+            )
+            .copyWith(auto: _auto),
+      );
+    }
     if (problem == null && widget.event == null && _share && event != null) {
       problem = await sync.setSharesLap(event, true);
     }
@@ -159,6 +231,11 @@ class _EventEditScreenState extends State<EventEditScreen> {
         messenger,
         'Saved as a ${event.kind.label.toLowerCase()}. Your server needs an '
         'update for ${_kind.label.toLowerCase()} events.',
+      );
+    } else if (event != null && event.qualifying != _qualifying) {
+      say(
+        messenger,
+        'Saved without the qualifying. Your server needs an update for that.',
       );
     }
     if (widget.event != null) return Navigator.pop(context);
@@ -248,13 +325,63 @@ class _EventEditScreenState extends State<EventEditScreen> {
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 _choice(
                   Icons.calendar_today_outlined,
-                  'Date',
+                  'Race starts',
                   formatStart(_at),
                   _chooseTime,
                 ),
+                if (old == null && _kind == EventKind.endurance) ...[
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  _choice(
+                    Icons.hourglass_empty_rounded,
+                    'Race length',
+                    formatHours(_raceMs),
+                    _chooseLength,
+                  ),
+                ],
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.timer_outlined),
+                  title: const Text('Qualifying'),
+                  subtitle: Text(_qualifyingText),
+                  value: _qualifying != null,
+                  onChanged: (on) => setState(
+                    () => _qualifying = on ? const Qualifying() : null,
+                  ),
+                ),
+                if (_qualifying case final q?) ...[
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  _choice(
+                    Icons.hourglass_empty_rounded,
+                    'Length',
+                    '${formatMinutes(q.ms)} min',
+                    _chooseQualifying,
+                  ),
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  _choice(
+                    Icons.pause_rounded,
+                    'Break before the race',
+                    '${formatMinutes(q.breakMs)} min',
+                    _chooseBreak,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (old == null && _kind == EventKind.endurance) ...[
+            const SectionTitle('Automatic'),
+            AutomationCard(
+              _auto,
+              zone: track == null || app.pitZone(track) != null,
+              onChanged: (auto) => setState(() => _auto = auto),
+            ),
+          ],
           const SizedBox(height: 12),
           if (old == null)
             ShareSwitch(

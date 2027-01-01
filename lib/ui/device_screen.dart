@@ -174,7 +174,10 @@ class _DeviceScreenState extends State<DeviceScreen> {
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => _connect(
-              SimulatedDevice(pitStop: () => widget.app.simulatedStop),
+              SimulatedDevice(
+                pitStop: () => widget.app.simulatedStop,
+                gridStop: () => widget.app.simulatedGrid,
+              ),
             ),
             icon: const Icon(Icons.play_circle_outline),
             label: const Text('Try the simulated kart'),

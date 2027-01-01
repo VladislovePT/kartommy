@@ -9,6 +9,34 @@ import 'pit_parts.dart';
 import 'pit_screen.dart';
 import 'theme.dart';
 
+/// The next thing to press in the race. Null after the flag.
+({String text, VoidCallback? press})? nextStep(PlanRoom room, PitView view) {
+  VoidCallback? on(PitPlan Function(PitPlan p, int now) apply) => room.canChange
+      ? () {
+          // The moment of the press, however late the server hears of it.
+          final now = pitNow();
+          room.change((p) => apply(p, now));
+        }
+      : null;
+  if (!view.started) {
+    return (
+      text: 'Start the race clock',
+      press: on((p, now) => p.startRace(now)),
+    );
+  }
+  if (!view.running) return null;
+  final index = view.index;
+  return view.inPit
+      ? (
+          text: '${driverName(room.plan, view.next!.driver)} is out',
+          press: on((p, now) => p.pitOut(index, now)),
+        )
+      : (
+          text: '${driverName(room.plan, view.current.driver)} is in the pit',
+          press: on((p, now) => p.pitIn(index, now)),
+        );
+}
+
 /// The race as it goes: who drives, when to come in, and the pit log.
 class PitRaceView extends StatelessWidget {
   const PitRaceView(this.room, this.view, this.at, {super.key});
@@ -89,27 +117,21 @@ class PitRaceView extends StatelessWidget {
             room.change((p) => apply(p, now));
           }
         : null;
-    Widget big(String text, VoidCallback? onPressed) => FilledButton(
-      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(66)),
-      onPressed: onPressed,
-      child: Text(text, textAlign: TextAlign.center),
-    );
-    if (!view.started) {
-      return big('Start the race clock', on((p, now) => p.startRace(now)));
-    }
-    final index = view.index, stops = view.stops, inPit = view.inPit;
-    final who = driverName(
-      plan,
-      inPit ? view.next!.driver : view.current.driver,
-    );
+    final step = nextStep(room, view);
+    final big = step == null
+        ? null
+        : FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(66),
+            ),
+            onPressed: step.press,
+            child: Text(step.text, textAlign: TextAlign.center),
+          );
+    if (!view.started) return big!;
+    final stops = view.stops, inPit = view.inPit;
     return Column(
       children: [
-        if (view.running) ...[
-          inPit
-              ? big('$who is out', on((p, now) => p.pitOut(index, now)))
-              : big('$who is in the pit', on((p, now) => p.pitIn(index, now))),
-          const SizedBox(height: 10),
-        ],
+        if (big != null) ...[big, const SizedBox(height: 10)],
         Row(
           children: [
             Expanded(

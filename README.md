@@ -467,6 +467,9 @@ and only the team sees the event. When you make one, choose its kind:
 - **Normal race:** everyone drives at the same time. You watch all of them on one map.
 - **Endurance:** the team takes turns in one kart. You watch whoever is driving.
 
+Both can have a **qualifying**: set its length and the break before the race, and the event
+shows the times and a countdown. Drives from the qualifying are marked in the results.
+
 ### Watch a normal race
 
 <table>
@@ -494,8 +497,9 @@ and only the team sees the event. When you make one, choose its kind:
 
 ### Plan the pit stops of an endurance race
 
-Open "Pit plan" on the page of the event. Everyone in the team sees the same plan and
-race clock, and anyone can change them.
+The card at the top of the event says what goes on, who is next, and has the one button that
+you need now. Tap it for the whole plan. Everyone in the team sees the same plan and race
+clock, and anyone can change them.
 
 <table>
   <tr>
@@ -527,13 +531,39 @@ race clock, and anyone can change them.
 - **Without a connection** your changes stay on the phone and go to the team later.
 - **Drivers without the app** can be in the plan too.
 
-### Let the app notice the pit stops
+### Let the race run by itself
 
-Turn on "Detect pit stops" in the settings of the phone that rides in the kart. While the
-race clock runs, it logs each stop in the pit plan by itself. In other sessions it only
-shows you the time in the pit.
+An endurance event has three switches under "Automatic", when you make it and later on the
+"Race" page of the pit plan. Each one can also stay by hand.
+
+- **Race start:** the race clock starts when the kart leaves the grid.
+- **Pit stops:** each stop is logged when the kart drives into the pit zone and out of it.
+- **Driver changes:** whoever the plan has next gets in without a question, and the laps
+  are theirs. When it is off, the pit screen asks.
+
+The phone in the kart does all that, once you press "Start driving" in the event. Outside an
+endurance event, "Detect pit stops" in the settings shows you the time in the pit.
 
 <table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>Choose what is automatic</b><br>
+      <img src="docs/screenshots/event_automatic.png" width="230" alt="A new endurance event with a qualifying of 20 minutes, and switches for race start, pit stops and driver changes"><br>
+      When you make the event. Anyone in the team can change it later.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>The race on the event page</b><br>
+      <img src="docs/screenshots/event_race.png" width="230" alt="Ana drives, box in 20 minutes, Vlad next, and the button Ana is in the pit"><br>
+      What goes on, what comes next, and the button for it.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center" valign="top">
+      <b>Off the grid</b><br>
+      <img src="docs/screenshots/detect_started.png" width="400" alt="Live timing with a green strip at the top: race started, and Undo"><br>
+      The clock counts from the moment the kart moved. Undo it within 5 seconds if it was not the start.
+    </td>
+  </tr>
   <tr>
     <td width="50%" align="center" valign="top">
       <b>Into the pit</b><br>
@@ -560,13 +590,16 @@ shows you the time in the pit.
   </tr>
 </table>
 
+- **The race start** counts from 10 minutes before the planned time, and after the qualifying.
+  The kart has to stand on the grid first, so start the clock by hand after a rolling start.
+  After a formation lap the clock starts again when the kart leaves the same place.
 - **Racing past does not count.** The kart has to be in the zone and go slower than 25 km/h.
   A walk with the RaceBox does not end the stop: only driving out does.
 - **Late to undo?** "Not a stop" on the pit dashboard and "Undo last" in the pit plan
   still work after the 5 seconds, and the buttons in the pit plan work as before.
-- **The next driver** gets the laps from the moment you accept. Without an answer it is the
+- **The next driver,** when driver changes are not automatic, gets the laps from the moment you accept. Without an answer it is the
   one from the plan once the kart goes out. Laps of a driver without the app stay with you.
-- **Try it with the simulated kart:** it comes in after its first lap, then every third.
+- **Try it with the simulated kart:** it stops on the grid until the race starts, and comes in after its first lap, then every third.
 
 ### One driver against the best lap
 

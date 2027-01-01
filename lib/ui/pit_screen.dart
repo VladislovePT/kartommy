@@ -7,12 +7,17 @@ import '../app_controller.dart';
 import '../competition/pit_plan.dart';
 import '../competition/plan_room.dart';
 import '../competition/team_event.dart';
+import 'event_parts.dart' show SectionTitle;
 import 'glass.dart';
 import 'pages.dart';
 import 'pit_parts.dart';
 import 'pit_plan_view.dart';
 import 'pit_race_view.dart';
 import 'theme.dart';
+
+/// What goes by itself, as far as this phone knows.
+Automation automationOf(AppController app, PitPlan plan) =>
+    plan.auto ?? Automation(stops: app.detectPits);
 
 int pitNow() => DateTime.now().millisecondsSinceEpoch;
 
@@ -30,7 +35,7 @@ class PitScreen extends StatefulWidget {
 }
 
 class _PitScreenState extends State<PitScreen> {
-  late final room = PlanRoom(widget.app.sync!, widget.id);
+  late final room = PlanRoom.of(widget.app.sync!, widget.id);
   late bool _race = room.plan.clock.started;
   Timer? _timer;
 
@@ -49,7 +54,7 @@ class _PitScreenState extends State<PitScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    room.dispose();
+    room.release();
     WakelockPlus.disable().catchError((Object _) {});
     super.dispose();
   }
@@ -129,9 +134,13 @@ class _PitScreenState extends State<PitScreen> {
       if (_race) ...[
         PitRaceView(room, view, e.at),
         const SizedBox(height: 16),
-        ListenableBuilder(
-          listenable: widget.app,
-          builder: (context, _) => PitDetectTile(widget.app),
+        const SectionTitle('Automatic'),
+        AutomationCard(
+          automationOf(widget.app, plan),
+          zone: widget.app.pitZone(e.track) != null,
+          onChanged: room.canChange
+              ? (auto) => room.change((p) => p.copyWith(auto: auto))
+              : null,
         ),
       ] else
         PitPlanView(
