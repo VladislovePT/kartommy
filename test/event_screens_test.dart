@@ -131,7 +131,7 @@ void main() {
       find.text('Automatic: race start, pit stops, driver changes'),
       findsNothing,
     );
-    expect(find.textContaining('from 09:50 on'), findsOneWidget);
+    expect(find.textContaining('Qualifying planned in'), findsOneWidget);
     // Days before the race there is nothing to start.
     expect(find.text('Start the race clock'), findsNothing);
 
@@ -163,7 +163,7 @@ void main() {
       ),
     );
     await settle();
-    await waitFor(tester, find.textContaining(RegExp('Qualifying, .* left')));
+    await waitFor(tester, find.text('Before the race'));
     await shot('qualifying');
     await small();
 
@@ -173,6 +173,11 @@ void main() {
     await waitUntil(tester, () => other.plan.drivers.first.name == 'Ana');
 
     // The race, all from this page.
+    await tap(find.text('Get ready for the race'));
+    await waitUntil(tester, () => other.plan.ready);
+    await waitFor(tester, find.text('Ready for the race'));
+    await shot('ready');
+    await small();
     await tap(find.text('Start the race clock'));
     await waitUntil(tester, () => other.plan.clock.started);
     await waitFor(tester, find.textContaining('Ana drives, box in'));

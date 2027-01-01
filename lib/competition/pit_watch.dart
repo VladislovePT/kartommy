@@ -8,10 +8,19 @@ import '../core/sample.dart';
 import '../core/track.dart';
 import 'pit_plan.dart';
 import 'plan_room.dart';
-import 'team_event.dart';
 
 /// Something that was noticed and can be undone for a few seconds.
 enum PitNotice { started, entered, left }
+
+/// The steps up to the race. The driver or the team goes from one to the next,
+/// never the time of day.
+enum RaceStage {
+  /// The qualifying, or whatever else comes first.
+  before,
+
+  /// On the way to the grid, or standing there.
+  ready,
+}
 
 /// Ties a drive to the plan of the team, on the phone in the kart. In an
 /// endurance race it starts the clock, logs the stops and changes the driver, as
@@ -23,11 +32,11 @@ class PitWatch extends ChangeNotifier {
     PitZone? zone, {
     Gate? finish,
     this.room,
-    this.event,
-    this.simulated = false,
+    this.qualifies = false,
     this.notices = true,
     this.onDriver,
-    this.onGrid,
+    this.onRace,
+    this.onBack,
   }) : _detector = zone == null ? null : PitDetector(zone),
        _grid = zone == null || finish == null || room == null
            ? null
@@ -39,11 +48,9 @@ class PitWatch extends ChangeNotifier {
   /// The plan of the event. Null outside an endurance race.
   final PlanRoom? room;
 
-  /// The event as it is now, for when the race should start.
-  final TeamEvent? Function()? event;
-
-  /// A simulated race can start at any time.
-  final bool simulated;
+  /// Without a [room]: the event has a qualifying, and the user has not raced in
+  /// it yet.
+  final bool qualifies;
 
   /// Whether stops are noticed while the team has not chosen that.
   final bool notices;
@@ -51,9 +58,12 @@ class PitWatch extends ChangeNotifier {
   /// Somebody else gets into the kart.
   final void Function(PitDriver driver)? onDriver;
 
-  /// The kart stands on the grid, so what was driven before was not the race. The
-  /// driver is who the plan has first, if it may choose.
-  final void Function(PitDriver? driver)? onGrid;
+  /// What was driven before was not the race, and what comes now is. The driver
+  /// is who the plan has, if it may choose.
+  final void Function(PitDriver? driver)? onRace;
+
+  /// The race does not come next after all.
+  final VoidCallback? onBack;
 
   final PitDetector? _detector;
   final GridWatch? _grid;
@@ -127,13 +137,14 @@ class PitWatch extends ChangeNotifier {
   void add(Sample sample) {
     if (!sample.usable) return;
     _offsetMs = sample.timeUs ~/ 1000 - DateTime.now().millisecondsSinceEpoch;
+    _lookIfStill(sample);
     _lookAtGrid(sample);
     final detector = _detector;
     if (detector == null) return;
     final before = detector.inPit, event = detector.add(sample);
     if (event != null) {
-      if (auto.stops) return _happened(event);
-      // The team presses the buttons.
+      if (auto.stops && stage == null) return _happened(event);
+      // Not a stop of the race, or the team presses the buttons.
       detector.follow(inPit: before);
     }
     // The team pressed the button before the kart was there.
@@ -146,36 +157,89 @@ class PitWatch extends ChangeNotifier {
 
   // The start of the race.
 
-  /// Karts also stand near the start line before the qualifying, so the race does
-  /// not start much sooner than it should.
-  static const _early = Duration(minutes: 10);
+  bool _raced = false;
+
+  /// What comes before the race. Null once it goes on, and in a drive that has
+  /// nothing to do with one.
+  RaceStage? get stage {
+    final room = this.room;
+    if (room == null) {
+      return qualifies && !_raced ? RaceStage.before : null;
+    }
+    final plan = room.plan;
+    if (!room.canChange || plan.clock.started) return null;
+    return plan.ready ? RaceStage.ready : RaceStage.before;
+  }
+
+  /// The kart stands, so that the driver can look at the screen.
+  bool get still => _still;
+  bool _still = true;
+  int? _slowSince;
+
+  void _lookIfStill(Sample s) {
+    final was = _still;
+    if (s.speed > 4) {
+      _still = false;
+      _slowSince = null;
+    } else if (s.speed < 1.5) {
+      if (s.timeUs - (_slowSince ??= s.timeUs) >= 2000000) _still = true;
+    } else {
+      _slowSince = null;
+    }
+    if (was != _still) notifyListeners();
+  }
+
+  /// The driver says that the race comes next, or that it does not yet.
+  void getReady({bool on = true}) {
+    final room = this.room;
+    if (room == null) {
+      _raced = on;
+      on ? _show(PitNotice.started) : _hide();
+      _checkStage();
+      notifyListeners();
+    } else {
+      room.change((p) => p.clock.started ? p : p.copyWith(ready: on));
+    }
+  }
+
+  /// The driver says that the race starts now.
+  void startNow() {
+    final room = this.room;
+    if (room == null || stage == null) return;
+    final at = now;
+    room.change((p) => p.startRace(at));
+    _startedAt = at;
+    _startBefore = null;
+    _startedFrom = (0, 0);
+    _show(PitNotice.started);
+    notifyListeners();
+  }
+
+  bool _prepared = false;
+
+  /// What comes from here on is the race, or is not after all.
+  void _checkStage() {
+    final ready = stage != RaceStage.before;
+    if (ready == _prepared) return;
+    _prepared = ready;
+    final room = this.room;
+    if (!ready) return onBack?.call();
+    final view = room?.plan.at(now);
+    onRace?.call(
+      view == null || !auto.swaps || view.inPit || view.over
+          ? null
+          : room!.plan.driver(view.current.driver),
+    );
+  }
 
   /// A second start from the same place on the grid, this soon after the first,
   /// means that the first was the formation lap.
   static const _formation = Duration(minutes: 5);
   static const _sameSpot = 30.0;
 
-  /// From when on the kart can start the race clock.
-  static DateTime earliestStart(TeamEvent e) {
-    final early = e.at.subtract(_early), end = e.qualifyingTimes?.$2;
-    return end != null && end.isAfter(early) ? end : early;
-  }
-
-  bool get _mayStart {
-    if (room == null || !room!.canChange || room!.plan.clock.started) {
-      return false;
-    }
-    final e = event?.call();
-    return simulated ||
-        e == null ||
-        now >= earliestStart(e).millisecondsSinceEpoch;
-  }
-
   /// The clock starts as soon as the kart leaves the grid.
-  bool get waitsForStart => _grid != null && auto.start && _mayStart;
-
-  /// The laps from before the race are set apart already.
-  bool _prepared = false;
+  bool get waitsForStart =>
+      _grid != null && auto.start && stage == RaceStage.ready;
 
   /// The start that this phone noticed, the one that it replaced, and where the
   /// kart stood.
@@ -186,17 +250,9 @@ class PitWatch extends ChangeNotifier {
     final grid = _grid;
     if (grid == null) return;
     final move = grid.add(sample);
-    if (grid.standing &&
-        !_prepared &&
-        (auto.start || auto.swaps) &&
-        _mayStart) {
-      _prepared = true;
-      final plan = room!.plan;
-      onGrid?.call(auto.swaps ? plan.driver(plan.stints.first.driver) : null);
-    }
     if (move != GridMove.launched || !auto.start) return;
     final at = grid.lastStillUs ~/ 1000;
-    if (_mayStart) {
+    if (waitsForStart) {
       _startBefore = null;
       room!.change((p) => p.startRace(at));
     } else {
@@ -217,14 +273,6 @@ class PitWatch extends ChangeNotifier {
     _startedFrom = grid.spot;
     _show(PitNotice.started);
     notifyListeners();
-  }
-
-  /// How long the qualifying still goes on. Null when it does not.
-  int? get qualifyingLeftMs {
-    final times = event?.call()?.qualifyingTimes;
-    if (times == null || (room?.plan.clock.started ?? false)) return null;
-    final left = times.$2.millisecondsSinceEpoch - now;
-    return left > 0 && now >= times.$1.millisecondsSinceEpoch ? left : null;
   }
 
   // The stops.
@@ -283,6 +331,8 @@ class PitWatch extends ChangeNotifier {
   /// What was noticed did not happen.
   void undo() {
     switch (_notice) {
+      case PitNotice.started when room == null:
+        getReady(on: false);
       case PitNotice.started:
         _hide();
         final at = _startedAt!, before = _startBefore;
@@ -380,6 +430,7 @@ class PitWatch extends ChangeNotifier {
   /// Someone in the team may press the buttons too, or undo what this phone
   /// noticed.
   void _planChanged() {
+    _checkStage();
     final view = race;
     if (view != null) {
       if (view.inPit) _since = view.plan.clock.stops.last.from;

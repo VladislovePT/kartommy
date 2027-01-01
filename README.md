@@ -471,7 +471,8 @@ and only the team sees the event. When you make one, choose its kind:
 - **Endurance:** the team takes turns in one kart. You watch whoever is driving.
 
 Both can have a **qualifying**: set its length and the break before the race, and the event
-shows the times and a countdown. Drives from the qualifying are marked in the results.
+shows the planned times. Races are often late, so the plan starts nothing: the driver says when
+the race comes next, and the laps from before are marked as qualifying in the results.
 
 ### Watch a normal race
 
@@ -539,7 +540,8 @@ clock, and anyone can change them.
 An endurance event has three switches under "Automatic", when you make it and later on the
 "Race" page of the pit plan. Each one can also stay by hand.
 
-- **Race start:** the race clock starts when the kart leaves the grid.
+- **Race start:** once the driver or the team says that the race comes next, the race clock
+  starts when the kart leaves the grid.
 - **Pit stops:** each stop is logged when the kart drives into the pit zone and out of it.
 - **Driver changes:** whoever the plan has next gets in without a question, and the laps
   are theirs. When it is off, the pit screen asks.
@@ -558,6 +560,18 @@ endurance event, "Detect pit stops" in the settings shows you the time in the pi
       <b>The race on the event page</b><br>
       <img src="docs/screenshots/event_race.png" width="230" alt="Ana drives, box in 20 minutes, Vlad next, and the button Ana is in the pit"><br>
       What goes on, what comes next, and the button for it.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>The qualifying is over</b><br>
+      <img src="docs/screenshots/detect_before.png" width="400" alt="Live timing with a strip at the top that asks race next, and the button Get ready"><br>
+      Shows while the kart stands. Press it when the race comes next.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>Ready for the race</b><br>
+      <img src="docs/screenshots/detect_ready.png" width="400" alt="Live timing with a green strip: ready for the race, the clock starts when you leave the grid, with Start now and Not yet"><br>
+      Drive off from the grid, or press "Start now".
     </td>
   </tr>
   <tr>
@@ -593,8 +607,8 @@ endurance event, "Detect pit stops" in the settings shows you the time in the pi
   </tr>
 </table>
 
-- **The race start** counts from 10 minutes before the planned time, and after the qualifying.
-  The kart has to stand on the grid first, so start the clock by hand after a rolling start.
+- **From the qualifying to the race:** when the kart stands, the driver sees "Get ready". After
+  that there are "Start now", for a rolling start or when the switch is off, and "Not yet".
   After a formation lap the clock starts again when the kart leaves the same place.
 - **Racing past does not count.** The kart has to be in the zone and go slower than 25 km/h.
   A walk with the RaceBox does not end the stop: only driving out does.

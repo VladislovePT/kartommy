@@ -637,24 +637,48 @@ class AppController extends ChangeNotifier implements SyncLocal {
         sync.signedIn &&
         event?.kind == EventKind.endurance &&
         sync.events[event!.id] != null;
-    if (!race && (!_detectPits || zone == null)) return;
+    final qualifies =
+        !race && event?.qualifying != null && (live?.info.qualifying ?? false);
+    if (!race && !qualifies && (!_detectPits || zone == null)) return;
     pit = PitWatch(
       zone,
       finish: track?.finish,
       room: race ? PlanRoom.of(sync, event.id) : null,
-      event: race ? () => sync.events[event.id] : null,
-      simulated: simulated,
+      qualifies: qualifies,
       notices: _detectPits,
       onDriver: _pitDriver,
-      onGrid: _onGrid,
+      onRace: _onRace,
+      onBack: () => _markQualifying(event?.qualifying != null),
     );
   }
 
   /// The race gets a session of its own, apart from the qualifying.
-  void _onGrid(PitDriver? first) => _want(
-    first == null || !canTransfer ? liveDriver : _personOf(first),
-    fresh: (live?.info.lapCount ?? 0) > 0,
-  );
+  void _onRace(PitDriver? first) {
+    final laps = (live?.info.lapCount ?? 0) > 0;
+    if (!laps) _markQualifying(false);
+    _want(
+      first == null || !canTransfer ? liveDriver : _personOf(first),
+      fresh: laps,
+    );
+  }
+
+  void _markQualifying(bool on) {
+    final session = live;
+    if (session == null || session.info.qualifying == on) return;
+    session.info = session.info.withQualifying(on);
+    unawaited(store.saveSession(session.info));
+  }
+
+  /// Whether a drive in [event] that begins now is from before the race. In a
+  /// normal race that is so until the user said otherwise once.
+  bool _beginsQualifying(TeamEvent? event) {
+    if (event?.qualifying == null) return false;
+    if (event!.kind == EventKind.race) {
+      return !sessions.any((s) => s.event == event.id && !s.qualifying);
+    }
+    final plan = sync?.events.drafts[event.id]?.plan ?? event.pit.plan;
+    return plan == null || !plan.ready && !plan.clock.started;
+  }
 
   Person? _personOf(PitDriver driver) {
     final friend = sync!.friends.people
@@ -695,16 +719,16 @@ class AppController extends ChangeNotifier implements SyncLocal {
   /// a little longer than the plan asks for. Null to keep it on the track.
   Duration? get simulatedStop {
     final pit = this.pit;
-    if (pit == null || !pit.auto.stops || pit.waitsForStart) return null;
+    if (pit == null || !pit.auto.stops || pit.stage != null) return null;
     final asked = pit.race?.plan.rules.pitMs ?? 0;
     // It is in the zone for half a minute more, to drive in and out.
     return Duration(milliseconds: max(20000, asked - 25000));
   }
 
-  /// How long the simulated kart stands on the grid. Null while it does not wait
-  /// for a race to start.
+  /// How long the simulated kart stands on the grid. Null while there is no race
+  /// to start.
   Duration? get simulatedGrid =>
-      pit?.waitsForStart ?? false ? const Duration(seconds: 8) : null;
+      pit?.stage == null ? null : const Duration(seconds: 10);
 
   List<TeamMessage> _premade = TeamMessage.standard;
 
@@ -1030,6 +1054,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
         weather: weather,
         simulated: simulated,
         event: event?.id,
+        qualifying: _beginsQualifying(event),
       ),
     );
     _watchPits(live?.info.track, event);
@@ -1123,6 +1148,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       weather: old.info.weather,
       simulated: old.info.simulated,
       event: old.info.event,
+      qualifying: old.info.qualifying && !fresh,
     );
     // Before recording, so that it is still known after a crash.
     if (to != null) await transfers.add(_transfer(info.id, to));

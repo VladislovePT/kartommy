@@ -30,6 +30,7 @@ class SessionInfo {
     this.published,
     this.from,
     this.event,
+    this.qualifying = false,
   });
 
   final String id;
@@ -68,6 +69,21 @@ class SessionInfo {
   /// The team event that it was driven in.
   final String? event;
 
+  /// Driven before the race of that event, as the driver or the team said.
+  final bool qualifying;
+
+  SessionInfo withQualifying(bool on) => _copy(
+    track: track,
+    kart: kart,
+    weather: weather,
+    lapCount: lapCount,
+    bestLapUs: bestLapUs,
+    shared: shared,
+    inCloud: inCloud,
+    published: published,
+    qualifying: on,
+  );
+
   SessionInfo _copy({
     required Track? track,
     required String? kart,
@@ -77,6 +93,7 @@ class SessionInfo {
     required bool shared,
     required bool inCloud,
     required PublishedLaps? published,
+    bool? qualifying,
   }) => SessionInfo(
     id: id,
     startedAt: startedAt,
@@ -92,6 +109,7 @@ class SessionInfo {
     published: published,
     from: from,
     event: event,
+    qualifying: qualifying ?? this.qualifying,
   );
 
   SessionInfo withLaps(Track? track, LapTimer? timer) => _copy(
@@ -199,6 +217,7 @@ class SessionInfo {
     'published': ?published?.toJson(),
     'from': ?from,
     'event': ?event,
+    if (qualifying) 'qualifying': true,
   };
 
   factory SessionInfo.fromJson(Map<String, dynamic> j) => SessionInfo(
@@ -224,6 +243,7 @@ class SessionInfo {
     published: PublishedLaps.parse(j['published']),
     from: j['from'] as String?,
     event: j['event'] as String?,
+    qualifying: j['qualifying'] == true,
   );
 }
 

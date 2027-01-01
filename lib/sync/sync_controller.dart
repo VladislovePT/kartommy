@@ -382,7 +382,9 @@ class SyncController extends ChangeNotifier {
     for (final (:session, :driver) in local.eventDrives.toList()) {
       final event = events[session.event];
       final key = '${session.event}/${session.id}';
-      final state = '${session.lapCount} ${session.bestLapUs} ${driver ?? ''}';
+      final state =
+          '${session.lapCount} ${session.bestLapUs} ${driver ?? ''}'
+          '${session.qualifying ? ' qualifying' : ''}';
       if (event == null || events.reported[key] == state) continue;
       // Also when it is refused: the same again would not help.
       events.reported[key] = state;
@@ -393,6 +395,7 @@ class SyncController extends ChangeNotifier {
             'laps': session.lapCount,
             'bestUs': session.bestLapUs,
             'at': session.startedAt.toUtc().toIso8601String(),
+            if (session.qualifying) 'qualifying': true,
           }),
         );
       } on ItemRefused catch (e) {

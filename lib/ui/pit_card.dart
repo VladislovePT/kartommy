@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../competition/pit_plan.dart';
-import '../competition/pit_watch.dart';
 import '../competition/plan_room.dart';
 import '../competition/team_event.dart';
 import 'event_parts.dart';
@@ -133,15 +132,22 @@ class _PitCardState extends State<PitCard> {
                   ),
                   Text(more, style: Kt.label.copyWith(fontFeatures: Kt.digits)),
                 ] else
-                  Before(e, now),
+                  Before(
+                    e,
+                    now,
+                    stage: plan.ready ? 'Ready for the race' : null,
+                  ),
                 const SizedBox(height: 12),
                 PitStrip(view, real: view.started, height: 28),
                 const SizedBox(height: 10),
                 Text(
                   waits
-                      ? '${_automatic(auto)}. The clock starts when the kart '
-                            'leaves the grid, from '
-                            '${formatClock(PitWatch.earliestStart(e))} on.'
+                      ? plan.ready
+                            ? '${_automatic(auto)}. The clock starts when the kart '
+                                  'leaves the grid.'
+                            : '${_automatic(auto)}. Press when the race comes next, here '
+                                  'or in the kart. Then the clock starts when the kart '
+                                  'leaves the grid.'
                       : _automatic(auto),
                   style: Kt.label,
                 ),

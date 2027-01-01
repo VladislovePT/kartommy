@@ -633,7 +633,8 @@ class AutomationCard extends StatelessWidget {
         children: [
           tile(
             'Race start',
-            'The race clock starts when the kart leaves the grid.',
+            'Say when the race comes next. Then the clock starts when the kart '
+                'leaves the grid.',
             auto.start,
             (on) => auto.copyWith(start: on),
           ),

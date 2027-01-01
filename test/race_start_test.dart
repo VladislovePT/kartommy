@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/competition/pit_plan.dart';
-import 'package:kartommy/competition/pit_watch.dart';
 import 'package:kartommy/competition/team_event.dart';
 import 'package:kartommy/core/race_simulator.dart';
 import 'package:kartommy/core/race_start.dart';
@@ -124,24 +123,8 @@ void main() {
       DateTime(2027, 1, 23, 9, 55),
     ));
     expect(e.begins, DateTime(2027, 1, 23, 9, 40));
-    expect(PitWatch.earliestStart(e), DateTime(2027, 1, 23, 9, 55));
-    expect(PitWatch.earliestStart(event()), DateTime(2027, 1, 23, 9, 50));
     expect(TeamEvent.parse(e.toJson())!.qualifying, e.qualifying);
     expect(TeamEvent.parse(event().toJson())!.qualifying, isNull);
-
-    EventResult drive(DateTime at, int laps) => EventResult(
-      session: 's',
-      driver: 'Ana',
-      laps: laps,
-      bestUs: 60000000,
-      at: at,
-    );
-    final early = DateTime(2027, 1, 23, 9, 41);
-    expect(e.isQualifying(drive(early, 10)), isTrue);
-    // It went on into the race.
-    expect(e.isQualifying(drive(early, 30)), isFalse);
-    expect(e.isQualifying(drive(at, 5)), isFalse);
-    expect(event().isQualifying(drive(early, 10)), isFalse);
   });
 
   test('what goes by itself survives being saved', () {
@@ -150,6 +133,8 @@ void main() {
     final auto = PitPlan.parse(
       plan.copyWith(auto: const Automation(start: true)).toJson(),
     )!.auto!;
+    expect(PitPlan.parse(plan.copyWith(ready: true).toJson())!.ready, isTrue);
+    expect(plan.copyWith(ready: true).resetRace().ready, isFalse);
     expect((auto.start, auto.stops, auto.swaps), (true, false, false));
   });
 

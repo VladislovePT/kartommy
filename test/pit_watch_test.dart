@@ -42,6 +42,9 @@ void main() {
 
   /// The kart stops on the grid at the end of a lap.
   var onGrid = true, forStart = false;
+
+  /// The kart comes into the pit, every third lap.
+  var mayStop = false;
   var at = 0;
 
   Sample send() {
@@ -87,6 +90,7 @@ void main() {
       track: batalha.layouts.first,
       kart: null,
       at: DateTime.now(),
+      qualifying: grid ? const Qualifying() : null,
     );
     final code = vlad.sync!.events['e1']!.code;
     expect(await ana.sync!.joinEvent('e1', code, shares: false), isNull);
@@ -108,7 +112,7 @@ void main() {
         startUs: startMs * 1000,
         mistakes: exampleMistakes,
       ),
-      pitStop: () => grid && !wall.plan.clock.started ? null : stand,
+      pitStop: () => grid && !mayStop ? null : stand,
       gridStop: () =>
           (grid || forStart) && onGrid ? const Duration(seconds: 8) : null,
     );
@@ -253,7 +257,10 @@ void main() {
   });
 
   group('by itself', () {
-    setUp(() => onGrid = true);
+    setUp(() {
+      onGrid = true;
+      mayStop = false;
+    });
     tearDown(() async {
       wall.dispose();
       await vlad.stopSession();
@@ -271,13 +278,30 @@ void main() {
       // Two laps of qualifying go to whoever is on the phone.
       onGrid = false;
       go(() => vlad.live!.info.lapCount == 1, 'the qualifying');
-      expect(pit.waitsForStart, isTrue);
-      expect(wall.plan.clock.started, isFalse);
+      expect(vlad.live!.info.qualifying, isTrue);
+      expect(pit.stage, RaceStage.before);
+      // Leaving the grid means nothing while nobody is ready for the race.
       onGrid = true;
       go(() => vlad.latest.value!.speed < 0.5, 'the grid');
+      expect(pit.waitsForStart, isFalse);
+      goFor(40);
+      expect(wall.plan.clock.started, isFalse);
+      go(() => vlad.latest.value!.speed < 0.5, 'the grid again');
       goFor(6);
+      expect(pit.still, isTrue);
+      pit.getReady();
+      expect(pit.waitsForStart, isTrue);
       await until(() => vlad.live!.info.id != qualifying, 'the race session');
       await until(() => vlad.liveDriver?.name == 'Ana', 'the first driver');
+      expect(vlad.live!.info.qualifying, isFalse);
+      await until(
+        () => vlad.sessions.any((s) => s.id == qualifying),
+        'the save',
+      );
+      expect(
+        vlad.sessions.firstWhere((s) => s.id == qualifying).qualifying,
+        isTrue,
+      );
       final standing = pit.now;
       onGrid = false;
       go(() => pit.notice == PitNotice.started, 'the start');
@@ -287,6 +311,7 @@ void main() {
       go(() => vlad.live!.info.lapCount == 1, 'the first lap');
       expect(vlad.liveDriver?.name, 'Ana');
 
+      mayStop = true;
       go(() => pit.notice == PitNotice.entered, 'the pit');
       await until(() => pit.notice == null, 'the end of the notice');
       expect(pit.asking, isNull);
@@ -306,6 +331,8 @@ void main() {
     test('a formation lap, and an undone start', () async {
       await beforeRace(const Automation(start: true));
       final pit = vlad.pit!;
+      wall.change((p) => p.copyWith(ready: true));
+      await until(() => pit.waitsForStart, 'the team');
       go(() => pit.notice == PitNotice.started, 'the formation lap');
       await until(() => wall.plan.clock.started, 'the clock');
       final first = wall.plan.clock.start!;
@@ -326,6 +353,18 @@ void main() {
       goFor(150);
       expect(pit.notice, isNull);
       onGrid = false;
+      // Nor after the driver is ready, and then changes their mind.
+      pit.getReady();
+      expect(pit.stage, RaceStage.ready);
+      expect(pit.waitsForStart, isFalse);
+      pit.getReady(on: false);
+      expect(pit.stage, RaceStage.before);
+      pit.startNow();
+      expect(pit.race, isNotNull);
+      pit.undo();
+      expect(pit.stage, RaceStage.before);
+      // Until the team has all of that.
+      await Future<void>.delayed(const Duration(milliseconds: 500));
       final pressed = pit.now;
       wall.change((p) => p.startRace(pressed));
       await until(() => pit.race != null, 'the button');
@@ -340,6 +379,40 @@ void main() {
       wall.change((p) => p.pitOut(0, out));
       await until(() => vlad.liveDriver?.name == 'Ana', 'the next driver');
     });
+  });
+
+  test('in a normal race the driver sets the qualifying apart', () async {
+    await begin();
+    await vlad.stopSession();
+    await vlad.sync!.saveEvent(
+      'e2',
+      name: 'Sprint',
+      kind: EventKind.race,
+      track: batalha.layouts.first,
+      kart: null,
+      at: DateTime.now(),
+      qualifying: const Qualifying(),
+    );
+    TeamEvent event() => vlad.sync!.events['e2']!;
+    await vlad.startSession(event: event());
+    final pit = vlad.pit!, first = vlad.live!.info.id;
+    expect(pit.stage, RaceStage.before);
+    go(() => vlad.live!.info.lapCount == 2, 'the qualifying');
+    pit.getReady();
+    expect(pit.stage, isNull);
+    expect(pit.notice, PitNotice.started);
+    await until(() => vlad.live!.info.id != first, 'the race');
+    go(() => vlad.live!.info.lapCount == 1, 'the race');
+    await vlad.stopSession();
+    await vlad.sync!.syncNow();
+    await until(() => event().results.length == 2, 'the results');
+    expect(event().results.map((r) => r.qualifying), [true, false]);
+    // Another drive in this event is the race too.
+    await vlad.startSession(event: event());
+    expect(vlad.live!.info.qualifying, isFalse);
+    await vlad.stopSession();
+    wall.dispose();
+    await phones.finish();
   });
 
   test('without an event it only shows the stop', () async {
@@ -419,9 +492,21 @@ void main() {
     wall.change(
       (p) => p.resetRace().copyWith(auto: const Automation(start: true)),
     );
-    await waitUntil(tester, () => pit.waitsForStart);
     onGrid = true;
     forStart = true;
+    await waitUntil(tester, () => pit.stage == RaceStage.before);
+    await tester.runAsync(() async {
+      goFor(30);
+      go(() => (vlad.latest.value?.speed ?? 9) < 0.5, 'the grid');
+    });
+    await tester.runAsync(() async => goFor(4));
+    await tester.pump();
+    await sizes('before');
+    await tester.tap(find.text('Get ready'));
+    await waitUntil(tester, () => pit.waitsForStart);
+    await tester.pump();
+    expect(find.text('Start now'), findsOneWidget);
+    await sizes('ready');
     await tester.runAsync(
       () async => go(() => pit.notice == PitNotice.started, 'the start'),
     );

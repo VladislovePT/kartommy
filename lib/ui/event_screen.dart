@@ -477,7 +477,7 @@ class _EventScreenState extends State<EventScreen> {
             title: Text(r.driver),
             subtitle: Text(
               [
-                if (e.isQualifying(r)) 'Qualifying',
+                if (r.qualifying) 'Qualifying',
                 formatClock(r.at),
                 count(r.laps, 'lap', 'laps'),
               ].join(', '),
