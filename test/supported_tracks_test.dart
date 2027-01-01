@@ -401,6 +401,20 @@ void main() {
       );
       await settle(tester);
       await shot('find_tracks');
+      // The server got another one while the page was open.
+      offer(made(leiria, 'faro', name: 'Example track in Faro', north: 130000));
+      await tester.runAsync(restart);
+      expect(find.text('Example track in Faro'), findsNothing);
+      await tester.fling(
+        find.text('Example track in Seville'),
+        const Offset(0, 400),
+        1000,
+      );
+      await waitUntil(
+        tester,
+        () => find.text('Example track in Faro').evaluate().isNotEmpty,
+      );
+      await settle(tester);
       await tester.enterText(find.byType(TextField), 'evora');
       await tester.pump();
       // Accents do not matter.

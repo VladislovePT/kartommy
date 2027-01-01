@@ -101,7 +101,8 @@ class _SupportedTracksScreenState extends State<SupportedTracksScreen> {
           for (final o in all)
             if ([o, ...tracks.layoutsOf(o)].any((t) => t.matches(search))) o,
         ];
-        return ListView(
+        final list = ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: padding,
           children: [
             const Text(
@@ -135,7 +136,12 @@ class _SupportedTracksScreenState extends State<SupportedTracksScreen> {
               ),
               const SizedBox(height: 16),
             ] else if (_loading)
-              const Center(child: CircularProgressIndicator()),
+              const Center(child: CircularProgressIndicator())
+            else if (_signedIn && _problem == null)
+              const Text(
+                'The server offers no tracks yet. Pull down to look again.',
+                style: Kt.label,
+              ),
             for (final o in found) _tile(o),
             if (all.isNotEmpty && found.isEmpty)
               const Text(
@@ -145,6 +151,9 @@ class _SupportedTracksScreenState extends State<SupportedTracksScreen> {
               ),
           ],
         );
+        return _signedIn
+            ? RefreshIndicator(onRefresh: _refresh, child: list)
+            : list;
       },
     ),
   );

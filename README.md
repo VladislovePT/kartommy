@@ -272,6 +272,7 @@ These tracks are included, with details, layout, numbered corners and satellite 
 - **More tracks:** "Find more tracks" lists the officially supported tracks on the server,
   with Bombarral, Palmela, Almeirim, Carregado, Lourinhã and the Algarve besides these four.
   Download one before you go, and it is on your track list, also without a connection.
+  Pull the list down to look for new ones.
   Corrections arrive with a sync. Needs a sign-in, see
   [server/README.md](server/README.md).
 - **Your own tracks:** "New track" opens the track builder. Only a name and a start line
