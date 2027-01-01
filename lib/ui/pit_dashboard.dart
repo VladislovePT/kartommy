@@ -34,13 +34,14 @@ class PitLayer extends StatelessWidget {
           child,
           if (pit.atPit)
             PitDashboard(pit, onEnd: onEnd)
-          else if (pit.notice == PitNotice.left)
+          else if (pit.notice case final notice?
+              when notice != PitNotice.entered)
             SafeArea(
               child: Align(
                 alignment: Alignment.topCenter,
                 child: Padding(
                   padding: const EdgeInsets.all(10),
-                  child: _out(pit),
+                  child: notice == PitNotice.left ? _out(pit) : _started(pit),
                 ),
               ),
             ),
@@ -48,6 +49,15 @@ class PitLayer extends StatelessWidget {
       ),
     );
   }
+
+  Widget _started(PitWatch pit) => MessageBanner(
+    label: 'The race clock runs, for the whole team',
+    title: 'Race started',
+    color: Kt.good,
+    answers: [('Undo', pit.undo)],
+    left: pit.noticeLeft,
+    of: PitWatch.undoTime,
+  );
 
   Widget _out(PitWatch pit) {
     final asked = pit.race?.plan.rules.pitMs ?? 0;
@@ -122,6 +132,7 @@ class _PitDashboardState extends State<PitDashboard> {
         ? Kt.slow
         : Kt.text;
     final next = inPit ? race!.next : null;
+    final qualifying = _pit.qualifyingLeftMs;
     // Rounded up, so that it never says 0:00 too soon.
     final big = !inPit
         ? formatSpan(time)
@@ -169,6 +180,8 @@ class _PitDashboardState extends State<PitDashboard> {
         ),
       ],
       if (race != null) ('Race left', _Facts.value(formatSpan(race.leftMs))),
+      if (qualifying != null)
+        ('Qualifying left', _Facts.value(formatSpan(qualifying))),
     ];
     return Material(
       color: Kt.background,

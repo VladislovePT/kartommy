@@ -104,7 +104,8 @@ class _Refusal implements Exception {
 ///   GET    /api/live/ID             news after ?after=REV, which it waits for up
 ///                                   to ?wait=SECONDS. ?by= tells viewers apart
 ///   GET    /api/events              {events}: those whose team the person is in
-///   PUT    /api/events/ID           makes or changes one: {name, kind, track, kart, at}
+///   PUT    /api/events/ID           makes or changes one: {name, kind, track, kart,
+///                                   at, qualifying: {ms, breakMs} or null}
 ///   DELETE /api/events/ID           for its captain
 ///   GET    /api/events/code/CODE    what someone sees before joining
 ///   POST   /api/events/ID/join      {code, shares}

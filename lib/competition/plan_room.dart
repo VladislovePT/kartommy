@@ -43,6 +43,24 @@ class _Edit {
 /// people change something at the same time, the second change is made again on
 /// top of the first.
 class PlanRoom extends ChangeNotifier {
+  /// The one of this phone, which all its pages and the drive that goes on use
+  /// together. Everyone who asks for it has to [release] it.
+  factory PlanRoom.of(SyncController sync, String id) {
+    final rooms = _rooms[sync] ??= {};
+    final room = rooms[id] ??= PlanRoom(sync, id);
+    room._users++;
+    return room;
+  }
+
+  static final _rooms = Expando<Map<String, PlanRoom>>();
+  int _users = 0;
+
+  void release() {
+    if (--_users > 0) return;
+    if (_rooms[sync]?[id] == this) _rooms[sync]!.remove(id);
+    dispose();
+  }
+
   PlanRoom(this.sync, this.id) {
     final event = _event;
     _base = event?.pit ?? const SharedPlan();
@@ -53,15 +71,19 @@ class PlanRoom extends ChangeNotifier {
       } else {
         // The list of events already brought what the team did since.
         lostDraft = !_same(draft.plan, _base.plan);
-        unawaited(_keep());
+        scheduleMicrotask(_keep);
       }
     }
     _work();
     sync.events.addListener(_eventChanged);
-    // Someone may have joined since.
-    if (_base.plan == null) unawaited(sync.refreshEvents());
-    unawaited(_listen());
-    if (_edits.isNotEmpty) unawaited(_send());
+    // Later, because a page may be drawing itself just now.
+    scheduleMicrotask(() {
+      if (_disposed) return;
+      // Someone may have joined since.
+      if (_base.plan == null) unawaited(sync.refreshEvents());
+      unawaited(_listen());
+      if (_edits.isNotEmpty) unawaited(_send());
+    });
   }
 
   final SyncController sync;

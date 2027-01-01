@@ -1182,6 +1182,27 @@ void main() {
       },
     );
 
+    test(
+      'keeps the qualifying, also when an older app changes the event',
+      () async {
+        await make();
+        Future<(int, dynamic)> put(Map<String, Object?> more) =>
+            call('PUT', '/api/events/e1', body: {...details, ...more});
+        const fifteen = {'ms': 900000, 'breakMs': 600000};
+        expect((await put({'qualifying': fifteen})).$2['qualifying'], fifteen);
+        expect((await put({'name': 'Day race'})).$2['qualifying'], fifteen);
+        for (final wrong in [
+          15,
+          {'ms': 900000},
+          {'ms': 0, 'breakMs': 0},
+          {'ms': 900000, 'breakMs': -1},
+        ]) {
+          expect((await put({'qualifying': wrong})).$1, 400);
+        }
+        expect((await put({'qualifying': null})).$2['qualifying'], isNull);
+      },
+    );
+
     test('says who someone is on the leaderboard', () async {
       await make();
       final (_, e) = await join(ana);

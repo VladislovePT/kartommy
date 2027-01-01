@@ -625,41 +625,60 @@ class AppController extends ChangeNotifier implements SyncLocal {
     await _saveSettings();
   }
 
-  /// Runs the pit stops of the drive that is going on. Null when that is off or
-  /// nobody knows where the pit is.
+  /// Ties the drive that is going on to the plan of an endurance race. In other
+  /// drives it shows the pit stops, and is null when that is off or nobody knows
+  /// where the pit is.
   PitWatch? pit;
 
   void _watchPits(Track? track, TeamEvent? event) {
     final zone = track == null ? null : pitZone(track), sync = this.sync;
-    if (!_detectPits || zone == null) return;
     final race =
         sync != null &&
         sync.signedIn &&
         event?.kind == EventKind.endurance &&
         sync.events[event!.id] != null;
+    if (!race && (!_detectPits || zone == null)) return;
     pit = PitWatch(
       zone,
-      room: race ? PlanRoom(sync, event.id) : null,
+      finish: track?.finish,
+      room: race ? PlanRoom.of(sync, event.id) : null,
+      event: race ? () => sync.events[event.id] : null,
+      simulated: simulated,
+      notices: _detectPits,
       onDriver: _pitDriver,
+      onGrid: _onGrid,
     );
+  }
+
+  /// The race gets a session of its own, apart from the qualifying.
+  void _onGrid(PitDriver? first) => _want(
+    first == null || !canTransfer ? liveDriver : _personOf(first),
+    fresh: (live?.info.lapCount ?? 0) > 0,
+  );
+
+  Person? _personOf(PitDriver driver) {
+    final friend = sync!.friends.people
+        .where((f) => f.id == driver.member)
+        .firstOrNull;
+    return friend == null ? null : (id: friend.id, name: friend.name);
   }
 
   /// The laps from here on are for whoever got in. Someone without the app
   /// cannot have them, so they stay with the user.
   void _pitDriver(PitDriver driver) {
-    if (!canTransfer) return;
-    final friend = sync!.friends.people
-        .where((f) => f.id == driver.member)
-        .firstOrNull;
-    final to = friend == null ? null : (id: friend.id, name: friend.name);
-    final waiting = _wanted != null;
-    _wanted = (to: to);
-    if (!waiting) unawaited(_changeToWanted());
+    if (canTransfer) _want(_personOf(driver));
+  }
+
+  void _want(Person? to, {bool fresh = false}) {
+    final waiting = _wanted;
+    _wanted = (to: to, fresh: fresh || (waiting?.fresh ?? false));
+    if (waiting == null) unawaited(_changeToWanted());
   }
 
   /// Who should get in once the change that goes on is done. The last one counts
-  /// when the driver changes their mind.
-  ({Person? to})? _wanted;
+  /// when the driver changes their mind. With `fresh` a new session begins even
+  /// for the same driver.
+  ({Person? to, bool fresh})? _wanted;
 
   Future<void> _changeToWanted() async {
     while (_changing != null) {
@@ -669,18 +688,23 @@ class AppController extends ChangeNotifier implements SyncLocal {
     }
     final wanted = _wanted;
     _wanted = null;
-    if (wanted != null) await changeDriver(wanted.to);
+    if (wanted != null) await changeDriver(wanted.to, fresh: wanted.fresh);
   }
 
   /// How long the simulated kart stands in the pit, so that the whole stop takes
   /// a little longer than the plan asks for. Null to keep it on the track.
   Duration? get simulatedStop {
     final pit = this.pit;
-    if (pit == null) return null;
+    if (pit == null || !pit.auto.stops || pit.waitsForStart) return null;
     final asked = pit.race?.plan.rules.pitMs ?? 0;
     // It is in the zone for half a minute more, to drive in and out.
     return Duration(milliseconds: max(20000, asked - 25000));
   }
+
+  /// How long the simulated kart stands on the grid. Null while it does not wait
+  /// for a race to start.
+  Duration? get simulatedGrid =>
+      pit?.waitsForStart ?? false ? const Duration(seconds: 8) : null;
 
   List<TeamMessage> _premade = TeamMessage.standard;
 
@@ -1057,12 +1081,15 @@ class AppController extends ChangeNotifier implements SyncLocal {
   /// Someone else gets into the kart: a friend, or the user when [to] is null.
   /// The recording goes on as a new session, without a gap. A friend gets it
   /// afterwards, if they accept.
-  Future<void> changeDriver(Person? to) async {
+  /// With [fresh] also when the driver stays the same.
+  Future<void> changeDriver(Person? to, {bool fresh = false}) async {
     final session = live;
-    if (session == null || _changing != null || liveDriver?.id == to?.id) {
+    if (session == null ||
+        _changing != null ||
+        !fresh && liveDriver?.id == to?.id) {
       return;
     }
-    final change = _changing = _changeDriver(session, to);
+    final change = _changing = _changeDriver(session, to, fresh: fresh);
     try {
       await change;
     } finally {
@@ -1070,9 +1097,13 @@ class AppController extends ChangeNotifier implements SyncLocal {
     }
   }
 
-  Future<void> _changeDriver(LiveSession old, Person? to) async {
+  Future<void> _changeDriver(
+    LiveSession old,
+    Person? to, {
+    bool fresh = false,
+  }) async {
     final transfers = sync!.transfers;
-    if (old.timer case final timer? when !timer.running) {
+    if (old.timer case final timer? when !timer.running && !fresh) {
       // No lap was begun, so the whole session is for the new driver.
       for (final t in transfers.of(old.info.id).toList()) {
         await transfers.remove(t.id);

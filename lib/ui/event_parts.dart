@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../competition/pit_plan.dart' show formatSpan;
 import '../competition/team_event.dart';
 import '../core/venues.dart';
+import 'theme.dart';
 import '../core/track.dart';
 
 const _days = [
@@ -115,3 +117,59 @@ void say(ScaffoldMessengerState messenger, String text) => messenger
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 88),
     ),
   );
+
+/// What comes before the race: the times, and how long until the next one.
+class Before extends StatelessWidget {
+  const Before(this.event, this.now, {super.key});
+
+  final TeamEvent event;
+  final DateTime now;
+
+  /// What goes on, and what comes next after how long.
+  static (String, String, Duration)? _phase(TeamEvent e, DateTime now) {
+    final race = ('Race starts in', e.at.difference(now));
+    if (e.qualifyingTimes case (final start, final end)) {
+      if (now.isBefore(start)) {
+        return ('', 'Qualifying starts in', start.difference(now));
+      }
+      if (now.isBefore(end)) {
+        return ('Qualifying', 'left', end.difference(now));
+      }
+    }
+    return race.$2.isNegative ? null : ('', race.$1, race.$2);
+  }
+
+  static String _long(Duration d) => d.inDays > 0
+      ? '${d.inDays} ${d.inDays == 1 ? 'day' : 'days'}'
+      : formatSpan(d.inMilliseconds);
+
+  @override
+  Widget build(BuildContext context) {
+    final times = event.qualifyingTimes, phase = _phase(event, now);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (phase case (final running, final text, final left)) ...[
+          Text(
+            running.isEmpty
+                ? '$text ${_long(left)}'
+                : '$running, ${_long(left)} $text',
+            style: Theme.of(context).textTheme.titleLarge!.copyWith(
+              color: running.isEmpty ? null : Kt.good,
+              fontFeatures: Kt.digits,
+            ),
+          ),
+          const SizedBox(height: 4),
+        ],
+        Text(
+          [
+            if (times case (final start, final end))
+              'Qualifying ${formatClock(start)} to ${formatClock(end)}',
+            'race at ${formatClock(event.at)}',
+          ].join(', '),
+          style: Kt.label,
+        ),
+      ],
+    );
+  }
+}

@@ -20,6 +20,37 @@ enum EventKind {
       values.asNameMap()[name] ?? EventKind.race;
 }
 
+/// The laps before the race that decide who starts in front.
+@immutable
+class Qualifying {
+  const Qualifying({this.ms = 15 * _minute, this.breakMs = 15 * _minute});
+
+  static const _minute = 60 * 1000;
+  static const shortest = _minute, longest = 24 * 60 * _minute;
+
+  final int ms;
+
+  /// From its end to the start of the race.
+  final int breakMs;
+
+  Map<String, dynamic> toJson() => {'ms': ms, 'breakMs': breakMs};
+
+  static Qualifying? parse(Object? json) => switch (json) {
+    {'ms': final int ms, 'breakMs': final int rest} => Qualifying(
+      ms: ms,
+      breakMs: rest,
+    ),
+    _ => null,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is Qualifying && other.ms == ms && other.breakMs == breakMs;
+
+  @override
+  int get hashCode => Object.hash(ms, breakMs);
+}
+
 /// What a member does in the race.
 enum Role {
   first('Drives first'),
@@ -183,6 +214,7 @@ class TeamEvent {
     required this.members,
     this.kind = EventKind.race,
     this.kart,
+    this.qualifying,
     this.beatId,
     this.results = const [],
     this.pit = const SharedPlan(),
@@ -193,8 +225,35 @@ class TeamEvent {
   final Track track;
   final String? kart;
 
-  /// When it starts.
+  /// When the race starts.
   final DateTime at;
+
+  /// Null when there is none.
+  final Qualifying? qualifying;
+
+  /// From when to when the qualifying should be.
+  (DateTime, DateTime)? get qualifyingTimes {
+    final q = qualifying;
+    if (q == null) return null;
+    final end = at.subtract(Duration(milliseconds: q.breakMs));
+    return (end.subtract(Duration(milliseconds: q.ms)), end);
+  }
+
+  /// When the first karts go out, for the qualifying or the race.
+  DateTime get begins => qualifyingTimes?.$1 ?? at;
+
+  /// When the race began, or should.
+  DateTime get raceStart {
+    final real = kind == EventKind.endurance ? pit.plan?.clock.start : null;
+    return real == null ? at : DateTime.fromMillisecondsSinceEpoch(real);
+  }
+
+  /// Whether [r] was over before the race. A drive that went on into it was not.
+  bool isQualifying(EventResult r) {
+    if (qualifying == null) return false;
+    final least = Duration(microseconds: r.laps * (r.bestUs ?? 0));
+    return !r.at.add(least).isAfter(raceStart);
+  }
 
   /// The member who made it.
   final String captain;
@@ -268,6 +327,7 @@ class TeamEvent {
     'track': track.toJson(),
     'kart': kart,
     'at': at.toUtc().toIso8601String(),
+    'qualifying': ?qualifying?.toJson(),
     'captain': captain,
     'members': [for (final m in members) m.toJson()],
     'beat': beatId,
@@ -288,6 +348,7 @@ class TeamEvent {
         track: Track.fromJson(j['track'] as Map<String, dynamic>),
         kart: tidyKart(j['kart']),
         at: DateTime.parse(j['at'] as String).toLocal(),
+        qualifying: Qualifying.parse(j['qualifying']),
         captain: j['captain'] as String,
         members: [
           for (final m in j['members'] as List)

@@ -118,7 +118,7 @@ class TeamEvent {
   /// Email address of who made it.
   final String captain;
 
-  /// Name, kind, track, kart and time.
+  /// Name, kind, track, kart, time and qualifying.
   Map<String, Object?> details;
 
   /// By email address, in the order in which they joined.
@@ -204,14 +204,30 @@ class TeamEvent {
     if (kind != null && !EventKind.values.any((k) => k.name == kind)) {
       return null;
     }
+    final qualifying = _qualifying(j['qualifying']);
+    if (qualifying == null && j['qualifying'] != null) return null;
     return {
       'name': name,
+      // Older versions of the app do not say. Null is none.
+      if (j.containsKey('qualifying')) 'qualifying': qualifying,
       // Older versions of the app do not say.
       'kind': ?kind,
       'track': track,
       'kart': _text(kart, 30),
       'at': time.toUtc().toIso8601String(),
     };
+  }
+
+  /// How long it takes, and the break between it and the race, in milliseconds.
+  static Map<String, int>? _qualifying(Object? json) {
+    const minute = 60 * 1000, day = 24 * 60 * minute;
+    if (json case {
+      'ms': final int ms,
+      'breakMs': final int rest,
+    } when ms >= minute && ms <= day && rest >= 0 && rest <= day) {
+      return {'ms': ms, 'breakMs': rest};
+    }
+    return null;
   }
 
   static Map<String, Object?>? parseResult(String by, Map<dynamic, dynamic> j) {
@@ -320,8 +336,13 @@ class Events {
           final moved =
               jsonEncode([old.details['track'], old.details['kart']]) !=
               jsonEncode([details['track'], details['kart']]);
-          // An older app would otherwise turn it into another kind.
-          old.details = {'kind': ?old.details['kind'], ...details};
+          // An older app would otherwise turn it into another kind, and forget
+          // the qualifying.
+          old.details = {
+            'kind': ?old.details['kind'],
+            'qualifying': ?old.details['qualifying'],
+            ...details,
+          };
           if (moved) {
             old.beat = null;
             for (final m in old.members.values) {

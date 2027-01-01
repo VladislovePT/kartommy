@@ -110,6 +110,48 @@ class PitRules {
       );
 }
 
+/// What the phone in the kart does by itself in an endurance race. Everything
+/// can also be done by hand, and put right.
+@immutable
+class Automation {
+  const Automation({
+    this.start = false,
+    this.stops = false,
+    this.swaps = false,
+  });
+
+  /// Starts the race clock when the kart leaves the grid.
+  final bool start;
+
+  /// Logs when the kart comes into the pit and goes out.
+  final bool stops;
+
+  /// Whoever the plan has next gets in, without a question.
+  final bool swaps;
+
+  bool get any => start || stops || swaps;
+
+  Automation copyWith({bool? start, bool? stops, bool? swaps}) => Automation(
+    start: start ?? this.start,
+    stops: stops ?? this.stops,
+    swaps: swaps ?? this.swaps,
+  );
+
+  Map<String, Object> toJson() => {
+    'start': start,
+    'stops': stops,
+    'swaps': swaps,
+  };
+
+  static Automation? parse(Object? json) => json is! Map
+      ? null
+      : Automation(
+          start: json['start'] == true,
+          stops: json['stops'] == true,
+          swaps: json['swaps'] == true,
+        );
+}
+
 /// Someone who takes turns in the kart, with or without the app.
 @immutable
 class PitDriver {
@@ -247,6 +289,7 @@ class PitPlan {
     required this.drivers,
     required this.stints,
     this.clock = const RaceClock(),
+    this.auto,
   });
 
   /// A plan to start with, for the people of an event.
@@ -269,18 +312,24 @@ class PitPlan {
   final List<Stint> stints;
   final RaceClock clock;
 
+  /// Null while nobody chose, and after a change with an older app. Then the
+  /// phone in the kart does what its own settings say.
+  final Automation? auto;
+
   PitPlan copyWith({
     String? team,
     PitRules? rules,
     List<PitDriver>? drivers,
     List<Stint>? stints,
     RaceClock? clock,
+    Automation? auto,
   }) => PitPlan(
     team: team ?? this.team,
     rules: rules ?? this.rules,
     drivers: drivers ?? this.drivers,
     stints: stints ?? this.stints,
     clock: clock ?? this.clock,
+    auto: auto ?? this.auto,
   );
 
   int indexOf(String driver) => drivers.indexWhere((d) => d.id == driver);
@@ -413,6 +462,16 @@ class PitPlan {
     ];
   }
 
+  /// Nobody changed a stint by hand.
+  bool get sharedOutByItself {
+    final fresh = replanned(0).stints;
+    return fresh.length == stints.length &&
+        fresh.indexed.every((s) {
+          final (i, a) = s;
+          return a.driver == stints[i].driver && a.ms == stints[i].ms;
+        });
+  }
+
   /// With other rules, and the stints shared out again when these ask for it.
   PitPlan withRules(PitRules next, int now) {
     final changed = copyWith(rules: next);
@@ -511,6 +570,14 @@ class PitPlan {
 
   PitPlan startRace(int now) =>
       clock.started ? this : copyWith(clock: RaceClock(start: now));
+
+  /// What looked like the start at [from] was something else, such as the
+  /// formation lap. The real one was at [to], or is still to come. Not when the
+  /// race went on since.
+  PitPlan moveStart(int from, int? to) =>
+      clock.start != from || clock.stops.isNotEmpty || clock.pauses.isNotEmpty
+      ? this
+      : copyWith(clock: RaceClock(start: to));
 
   PitPlan resetRace() => copyWith(
     clock: const RaceClock(),
@@ -675,6 +742,7 @@ class PitPlan {
     'drivers': [for (final d in drivers) d.toJson()],
     'stints': [for (final s in stints) s.toJson()],
     'clock': clock.toJson(),
+    'auto': ?auto?.toJson(),
   };
 
   static final _safeId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,60}$');
@@ -696,6 +764,7 @@ class PitPlan {
             Stint.fromJson(s as Map<String, dynamic>),
         ],
         clock: RaceClock.fromJson(j['clock'] as Map<String, dynamic>),
+        auto: Automation.parse(j['auto']),
       );
       final ok =
           plan.drivers.isNotEmpty &&

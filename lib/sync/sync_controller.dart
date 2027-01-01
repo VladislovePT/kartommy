@@ -430,6 +430,7 @@ class SyncController extends ChangeNotifier {
     required Track track,
     required String? kart,
     required DateTime at,
+    Qualifying? qualifying,
   }) => _changeEvent(
     'PUT',
     id,
@@ -439,6 +440,8 @@ class SyncController extends ChangeNotifier {
       'track': track.toJson(),
       'kart': kart,
       'at': at.toUtc().toIso8601String(),
+      // Also when there is none, so that the server forgets an earlier one.
+      'qualifying': qualifying?.toJson(),
     },
     refused: 'The server did not accept this event.',
   );
