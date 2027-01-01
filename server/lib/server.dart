@@ -125,7 +125,8 @@ class _Refusal implements Exception {
 ///   GET    /api/events/ID/photos/ID a picture of a driver or the team
 ///   PUT    /api/events/ID/photos/ID {data}
 ///   DELETE /api/events/ID/photos/ID
-///   PUT    /api/events/ID/results/ID      a drive: {driver, laps, bestUs, at}
+///   PUT    /api/events/ID/results/ID      a drive: {driver, laps, bestUs, at,
+///                                   qualifying}
 ///
 /// With ?as=packed a recording may come packed, which its content type says.
 /// Phones from before 1.45 do not ask for that and get it as it was.
@@ -556,6 +557,7 @@ class KartommyServer {
             'driver': value['driver'] ?? await name(value['by'] as String),
             'laps': value['laps'],
             'bestUs': value['bestUs'],
+            'qualifying': ?value['qualifying'],
             'at': value['at'],
           },
       ],

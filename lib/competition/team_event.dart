@@ -178,6 +178,7 @@ class EventResult {
     required this.laps,
     required this.bestUs,
     required this.at,
+    this.qualifying = false,
   });
 
   final String session, driver;
@@ -185,12 +186,16 @@ class EventResult {
   final int? bestUs;
   final DateTime at;
 
+  /// Before the race, as the driver or the team said.
+  final bool qualifying;
+
   Map<String, dynamic> toJson() => {
     'id': session,
     'driver': driver,
     'laps': laps,
     'bestUs': bestUs,
     'at': at.toUtc().toIso8601String(),
+    if (qualifying) 'qualifying': true,
   };
 
   factory EventResult.fromJson(Map<String, dynamic> j) => EventResult(
@@ -199,6 +204,7 @@ class EventResult {
     laps: j['laps'] as int,
     bestUs: j['bestUs'] as int?,
     at: DateTime.parse(j['at'] as String),
+    qualifying: j['qualifying'] == true,
   );
 }
 
@@ -241,19 +247,6 @@ class TeamEvent {
 
   /// When the first karts go out, for the qualifying or the race.
   DateTime get begins => qualifyingTimes?.$1 ?? at;
-
-  /// When the race began, or should.
-  DateTime get raceStart {
-    final real = kind == EventKind.endurance ? pit.plan?.clock.start : null;
-    return real == null ? at : DateTime.fromMillisecondsSinceEpoch(real);
-  }
-
-  /// Whether [r] was over before the race. A drive that went on into it was not.
-  bool isQualifying(EventResult r) {
-    if (qualifying == null) return false;
-    final least = Duration(microseconds: r.laps * (r.bestUs ?? 0));
-    return !r.at.add(least).isAfter(raceStart);
-  }
 
   /// The member who made it.
   final String captain;

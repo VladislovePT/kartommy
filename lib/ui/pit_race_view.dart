@@ -19,6 +19,13 @@ import 'theme.dart';
         }
       : null;
   if (!view.started) {
+    // Otherwise the kart would start the clock on its way to the qualifying.
+    if ((room.plan.auto?.start ?? false) && !room.plan.ready) {
+      return (
+        text: 'Get ready for the race',
+        press: on((p, _) => p.clock.started ? p : p.copyWith(ready: true)),
+      );
+    }
     return (
       text: 'Start the race clock',
       press: on((p, now) => p.startRace(now)),
@@ -127,7 +134,25 @@ class PitRaceView extends StatelessWidget {
             onPressed: step.press,
             child: Text(step.text, textAlign: TextAlign.center),
           );
-    if (!view.started) return big!;
+    if (!view.started) {
+      return Column(
+        children: [
+          big!,
+          if (plan.ready) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: on(
+                  (p, _) => p.clock.started ? p : p.copyWith(ready: false),
+                ),
+                child: const Text('The race does not start yet'),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
     final stops = view.stops, inPit = view.inPit;
     return Column(
       children: [

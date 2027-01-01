@@ -118,26 +118,16 @@ void say(ScaffoldMessengerState messenger, String text) => messenger
     ),
   );
 
-/// What comes before the race: the times, and how long until the next one.
+/// What comes before the race. The times are only the plan, because races seldom
+/// start on time, so nothing is counted once the event should have begun.
 class Before extends StatelessWidget {
-  const Before(this.event, this.now, {super.key});
+  const Before(this.event, this.now, {super.key, this.stage});
 
   final TeamEvent event;
   final DateTime now;
 
-  /// What goes on, and what comes next after how long.
-  static (String, String, Duration)? _phase(TeamEvent e, DateTime now) {
-    final race = ('Race starts in', e.at.difference(now));
-    if (e.qualifyingTimes case (final start, final end)) {
-      if (now.isBefore(start)) {
-        return ('', 'Qualifying starts in', start.difference(now));
-      }
-      if (now.isBefore(end)) {
-        return ('Qualifying', 'left', end.difference(now));
-      }
-    }
-    return race.$2.isNegative ? null : ('', race.$1, race.$2);
-  }
+  /// What the team said that goes on.
+  final String? stage;
 
   static String _long(Duration d) => d.inDays > 0
       ? '${d.inDays} ${d.inDays == 1 ? 'day' : 'days'}'
@@ -145,17 +135,24 @@ class Before extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final times = event.qualifyingTimes, phase = _phase(event, now);
+    final times = event.qualifyingTimes;
+    final left = event.begins.difference(now);
+    final title =
+        stage ??
+        (left.isNegative
+            ? times == null
+                  ? null
+                  : 'Before the race'
+            : '${times == null ? 'Race' : 'Qualifying'} planned in '
+                  '${_long(left)}');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (phase case (final running, final text, final left)) ...[
+        if (title != null) ...[
           Text(
-            running.isEmpty
-                ? '$text ${_long(left)}'
-                : '$running, ${_long(left)} $text',
+            title,
             style: Theme.of(context).textTheme.titleLarge!.copyWith(
-              color: running.isEmpty ? null : Kt.good,
+              color: stage == null ? null : Kt.good,
               fontFeatures: Kt.digits,
             ),
           ),
@@ -164,9 +161,11 @@ class Before extends StatelessWidget {
         Text(
           [
             if (times case (final start, final end))
-              'Qualifying ${formatClock(start)} to ${formatClock(end)}',
-            'race at ${formatClock(event.at)}',
-          ].join(', '),
+              'Planned: qualifying ${formatClock(start)} to '
+                  '${formatClock(end)}, race at ${formatClock(event.at)}'
+            else
+              'Planned: race at ${formatClock(event.at)}',
+          ].join(),
           style: Kt.label,
         ),
       ],

@@ -130,8 +130,9 @@ Press it before publishing an app that needs something new from the server. See 
   others are in `lib/core/venues.dart`.
 - The race start is noticed there too (`lib/core/race_start.dart`): a kart that stood for 5
   seconds more than 3 m outside the pit zone, within 150 m of the start line, and then drives off. It counts
-  from when it last stood still, and only from 10 minutes before the planned start or the end of
-  the qualifying, whichever is later. A second launch from the same spot within 5 minutes moves
+  from when it last stood still, and only after the driver or the team said that the race comes next
+  (`PitPlan.ready`, `RaceStage`). The planned times start nothing, because races are often late.
+  A second launch from the same spot within 5 minutes moves
   the start, because the first was the formation lap. A rolling start is not noticed.
 - What is automatic (`Automation`) is part of the pit plan, so the team shares it. An app from
   before 1.47 drops it when it changes the plan; then the phone's own "Detect pit stops" counts.

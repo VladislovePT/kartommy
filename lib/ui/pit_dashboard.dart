@@ -44,15 +44,49 @@ class PitLayer extends StatelessWidget {
                   child: notice == PitNotice.left ? _out(pit) : _started(pit),
                 ),
               ),
+            )
+          else if (_stage(pit) case final banner?)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: banner,
+                ),
+              ),
             ),
         ],
       ),
     );
   }
 
+  /// The way from the qualifying to the race, in the hands of the driver. Out of
+  /// sight while the qualifying is driven.
+  Widget? _stage(PitWatch pit) => switch (pit.stage) {
+    RaceStage.before when pit.still => MessageBanner(
+      label: 'Press when the race comes next',
+      title: 'Race next?',
+      answers: [('Get ready', pit.getReady)],
+    ),
+    RaceStage.ready => MessageBanner(
+      label: pit.waitsForStart
+          ? 'The clock starts when you leave the grid'
+          : 'Press when the race starts',
+      title: 'Ready for the race',
+      color: Kt.good,
+      answers: [
+        ('Start now', pit.startNow),
+        ('Not yet', () => pit.getReady(on: false)),
+      ],
+    ),
+    _ => null,
+  };
+
   Widget _started(PitWatch pit) => MessageBanner(
-    label: 'The race clock runs, for the whole team',
-    title: 'Race started',
+    label: pit.room == null
+        ? 'Your laps count for the race from here'
+        : 'The race clock runs, for the whole team',
+    title: pit.room == null ? 'Race next' : 'Race started',
     color: Kt.good,
     answers: [('Undo', pit.undo)],
     left: pit.noticeLeft,
@@ -132,7 +166,6 @@ class _PitDashboardState extends State<PitDashboard> {
         ? Kt.slow
         : Kt.text;
     final next = inPit ? race!.next : null;
-    final qualifying = _pit.qualifyingLeftMs;
     // Rounded up, so that it never says 0:00 too soon.
     final big = !inPit
         ? formatSpan(time)
@@ -180,8 +213,6 @@ class _PitDashboardState extends State<PitDashboard> {
         ),
       ],
       if (race != null) ('Race left', _Facts.value(formatSpan(race.leftMs))),
-      if (qualifying != null)
-        ('Qualifying left', _Facts.value(formatSpan(qualifying))),
     ];
     return Material(
       color: Kt.background,

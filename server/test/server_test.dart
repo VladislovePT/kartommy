@@ -1287,6 +1287,13 @@ void main() {
       );
       expect(e['results'].single, containsPair('laps', 13));
       expect(e['results'].single, containsPair('driver', 'vlad'));
+      expect(e['results'].single, isNot(contains('qualifying')));
+      final (_, q) = await call(
+        'PUT',
+        '/api/events/e1/results/s1',
+        body: {...body, 'qualifying': true},
+      );
+      expect(q['results'].single, containsPair('qualifying', true));
       expect(
         (await call(
           'PUT',

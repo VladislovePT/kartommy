@@ -127,7 +127,8 @@ class TeamEvent {
   /// Whose lap the team compares with. Null for the fastest one.
   String? beat;
 
-  /// The drives of the event by session: {by, driver, laps, bestUs, at}.
+  /// The drives of the event by session: {by, driver, laps, bestUs, at,
+  /// qualifying}.
   final Map<String, Map<String, Object?>> results;
 
   /// The pit plan of an endurance race, which the server only passes on.
@@ -240,6 +241,7 @@ class TeamEvent {
       'laps': laps,
       'bestUs': best,
       'at': at,
+      if (j['qualifying'] == true) 'qualifying': true,
     };
   }
 }

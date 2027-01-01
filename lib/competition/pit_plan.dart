@@ -290,6 +290,7 @@ class PitPlan {
     required this.stints,
     this.clock = const RaceClock(),
     this.auto,
+    this.ready = false,
   });
 
   /// A plan to start with, for the people of an event.
@@ -316,6 +317,10 @@ class PitPlan {
   /// phone in the kart does what its own settings say.
   final Automation? auto;
 
+  /// The qualifying is over and the race comes next. The driver or the team says
+  /// so, because races seldom start on time.
+  final bool ready;
+
   PitPlan copyWith({
     String? team,
     PitRules? rules,
@@ -323,6 +328,7 @@ class PitPlan {
     List<Stint>? stints,
     RaceClock? clock,
     Automation? auto,
+    bool? ready,
   }) => PitPlan(
     team: team ?? this.team,
     rules: rules ?? this.rules,
@@ -330,6 +336,7 @@ class PitPlan {
     stints: stints ?? this.stints,
     clock: clock ?? this.clock,
     auto: auto ?? this.auto,
+    ready: ready ?? this.ready,
   );
 
   int indexOf(String driver) => drivers.indexWhere((d) => d.id == driver);
@@ -581,6 +588,7 @@ class PitPlan {
 
   PitPlan resetRace() => copyWith(
     clock: const RaceClock(),
+    ready: false,
     stints: [
       for (final s in stints)
         if (!s.extra) s,
@@ -743,6 +751,7 @@ class PitPlan {
     'stints': [for (final s in stints) s.toJson()],
     'clock': clock.toJson(),
     'auto': ?auto?.toJson(),
+    if (ready) 'ready': true,
   };
 
   static final _safeId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,60}$');
@@ -765,6 +774,7 @@ class PitPlan {
         ],
         clock: RaceClock.fromJson(j['clock'] as Map<String, dynamic>),
         auto: Automation.parse(j['auto']),
+        ready: j['ready'] == true,
       );
       final ok =
           plan.drivers.isNotEmpty &&
