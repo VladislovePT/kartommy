@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kartommy/app_controller.dart';
+import 'package:kartommy/core/lap_timer.dart';
+import 'package:kartommy/core/sample.dart';
 import 'package:kartommy/core/track.dart';
 import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/data/store.dart';
@@ -52,6 +55,37 @@ Map<String, dynamic> made(
       'name': name ?? id,
       'place': ?place,
     });
+}
+
+/// Two laps along [way] at 15 m/s, [side] metres beside it, from 60 m before the
+/// start line to 30 m after it.
+Iterable<Sample> _laps(List<(double, double)> way, double side) sync* {
+  final (lat, lon) = way.first;
+  final north = 111319.49, east = north * cos(lat * pi / 180);
+  final points = [for (final (a, o) in way) toMetres(a, o, lat, lon)];
+  final steps = <(Point<double>, Point<double>, double)>[];
+  for (final (i, p) in points.indexed) {
+    final to = points[(i + 1) % points.length] - p;
+    steps.add((p, to, to.magnitude));
+  }
+  final lap = steps.fold(0.0, (sum, s) => sum + s.$3);
+  var i = 0, before = 0.0;
+  for (var k = 0; k * 0.6 < 2 * lap + 90; k++) {
+    final at = lap - 60 + k * 0.6;
+    while (before + steps[i % steps.length].$3 <= at) {
+      before += steps[i++ % steps.length].$3;
+    }
+    final (p, to, length) = steps[i % steps.length];
+    final f = (at - before) / length;
+    yield Sample(
+      timeUs: k * 40000,
+      latitude: lat + (p.y + to.y * f - to.x / length * side) / north,
+      longitude: lon + (p.x + to.x * f + to.y / length * side) / east,
+      horizontalAccuracy: 0.4,
+      satellites: 18,
+      speed: 15,
+    );
+  }
 }
 
 void main() {
@@ -111,6 +145,26 @@ void main() {
           for (final t in v.layouts) t.id,
       ];
       expect(ids.toSet(), hasLength(ids.length));
+    });
+
+    test('time a lap with all its sectors, both ways round', () {
+      for (final v in all) {
+        for (final (i, t) in v.layouts.indexed) {
+          final way = i == 0 ? v.outline : v.outline.reversed.toList();
+          // On the middle of the track, and near both edges.
+          for (final side in [-3.0, 0.0, 3.0]) {
+            final timer = LapTimer.replay(t, _laps(way, side));
+            expect(timer.laps, hasLength(2), reason: '${t.id} $side');
+            for (final lap in timer.laps) {
+              expect(
+                lap.sectorsUs.every((s) => s != null && s > 5000000),
+                isTrue,
+                reason: '${t.id} $side ${lap.sectorsUs}',
+              );
+            }
+          }
+        }
+      }
     });
 
     test('are the same as in the app, or newer', () {
