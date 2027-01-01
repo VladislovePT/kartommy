@@ -113,18 +113,17 @@ void main() {
     pit: SharedPlan(plan: plan),
   );
 
-  test('the times of the qualifying', () {
+  test('the length of the qualifying', () {
     const minute = 60000;
-    final e = event(
-      qualifying: const Qualifying(ms: 15 * minute, breakMs: 5 * minute),
-    );
-    expect(e.qualifyingTimes, (
-      DateTime(2027, 1, 23, 9, 40),
-      DateTime(2027, 1, 23, 9, 55),
-    ));
+    final e = event(qualifying: const Qualifying(ms: 20 * minute));
     expect(e.begins, DateTime(2027, 1, 23, 9, 40));
     expect(TeamEvent.parse(e.toJson())!.qualifying, e.qualifying);
     expect(TeamEvent.parse(event().toJson())!.qualifying, isNull);
+    // Made by a version that had a break before the race.
+    expect(
+      Qualifying.parse({'ms': 20 * minute, 'breakMs': 5 * minute}),
+      e.qualifying,
+    );
   });
 
   test('what goes by itself survives being saved', () {

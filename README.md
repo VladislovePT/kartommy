@@ -470,9 +470,9 @@ and only the team sees the event. When you make one, choose its kind:
 - **Normal race:** everyone drives at the same time. You watch all of them on one map.
 - **Endurance:** the team takes turns in one kart. You watch whoever is driving.
 
-Both can have a **qualifying**: set its length and the break before the race, and the event
-shows the planned times. Races are often late, so the plan starts nothing: the driver says when
-the race comes next, and the laps from before are marked as qualifying in the results.
+Both can have a **qualifying**: set its length, and the event shows it with the planned start.
+Races are often late, so the plan starts nothing: the driver says when the race comes next, and
+the laps from before are marked as qualifying in the results.
 
 ### Watch a normal race
 

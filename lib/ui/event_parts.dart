@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../competition/pit_plan.dart' show formatSpan;
+import '../competition/pit_plan.dart' show formatMinutes, formatSpan;
 import '../competition/team_event.dart';
 import '../core/venues.dart';
 import 'theme.dart';
@@ -135,16 +135,15 @@ class Before extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final times = event.qualifyingTimes;
-    final left = event.begins.difference(now);
+    final qualifying = event.qualifying;
+    final left = event.at.difference(now);
     final title =
         stage ??
         (left.isNegative
-            ? times == null
+            ? qualifying == null
                   ? null
                   : 'Before the race'
-            : '${times == null ? 'Race' : 'Qualifying'} planned in '
-                  '${_long(left)}');
+            : 'Race planned in ${_long(left)}');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -160,11 +159,10 @@ class Before extends StatelessWidget {
         ],
         Text(
           [
-            if (times case (final start, final end))
-              'Planned: qualifying ${formatClock(start)} to '
-                  '${formatClock(end)}, race at ${formatClock(event.at)}'
-            else
-              'Planned: race at ${formatClock(event.at)}',
+            'Planned: ',
+            if (qualifying != null)
+              '${formatMinutes(qualifying.ms)} min of qualifying, ',
+            'race at ${formatClock(event.at)}',
           ].join(),
           style: Kt.label,
         ),

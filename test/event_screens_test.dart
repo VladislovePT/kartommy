@@ -98,15 +98,13 @@ void main() {
     // A normal race can have a qualifying too, and nothing else.
     expect(find.text('Race length'), findsNothing);
     await tap(find.text('Qualifying'));
-    expect(find.text('09:30 to 09:45, race at 10:00'), findsOneWidget);
+    expect(find.text('15 min'), findsOneWidget);
+    expect(find.text('Break before the race'), findsNothing);
     await shot('new_race');
     await tap(find.text('Length'));
     await typeOnPhone(tester, '20');
     await tap(find.text('OK'));
-    await tap(find.text('Break before the race'));
-    await typeOnPhone(tester, '10');
-    await tap(find.text('OK'));
-    expect(find.text('09:30 to 09:50, race at 10:00'), findsOneWidget);
+    expect(find.text('20 min'), findsOneWidget);
 
     await tap(find.text('Endurance'));
     await tap(find.text('Race length'));
@@ -123,15 +121,16 @@ void main() {
     await waitFor(tester, find.text('Team code'));
     await settle();
     final made = vlad.sync!.events.all.single;
-    expect(
-      made.qualifying,
-      const Qualifying(ms: 20 * 60000, breakMs: 10 * 60000),
-    );
+    expect(made.qualifying, const Qualifying(ms: 20 * 60000));
     expect(
       find.text('Automatic: race start, pit stops, driver changes'),
       findsNothing,
     );
-    expect(find.textContaining('Qualifying planned in'), findsOneWidget);
+    expect(find.textContaining('Race planned in'), findsOneWidget);
+    expect(
+      find.text('Planned: 20 min of qualifying, race at 10:00'),
+      findsOneWidget,
+    );
     // Days before the race there is nothing to start.
     expect(find.text('Start the race clock'), findsNothing);
 
@@ -158,7 +157,7 @@ void main() {
         kind: made.kind,
         track: made.track,
         kart: made.kart,
-        at: DateTime.now().add(const Duration(minutes: 22)),
+        at: DateTime.now().subtract(const Duration(minutes: 2)),
         qualifying: made.qualifying,
       ),
     );
