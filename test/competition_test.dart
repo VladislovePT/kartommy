@@ -308,6 +308,54 @@ void main() {
       expect(await watcher.say(box), contains('over'));
     });
 
+    test('a slow answer does not bring back what is gone since', () async {
+      final ana = await phones.phone('ana', as: 'ana@example.com');
+      final vlad = await phones.phone('vlad');
+      final code = await make(vlad);
+      Future<void> join() async {
+        expect(await ana.sync!.joinEvent('e1', code, shares: false), isNull);
+        // Also lets the refresh end that joining starts.
+        await ana.sync!.refreshEvents();
+        expect(ana.sync!.events.all, hasLength(1));
+      }
+
+      /// Starts a refresh, whose answer waits on the way until [done].
+      Future<Future<void>> refreshUntil(Future<void> done) async {
+        final asked = Completer<void>();
+        phones.access.onAnswer = (q) async {
+          if (q.method != 'GET' || q.uri.path != '/api/events') return;
+          phones.access.onAnswer = null;
+          asked.complete();
+          await done;
+        };
+        final refresh = ana.sync!.refreshEvents();
+        await asked.future;
+        return refresh;
+      }
+
+      // Ana leaves while the answer is on its way.
+      await join();
+      var go = Completer<void>();
+      var slow = await refreshUntil(go.future);
+      final event = ana.sync!.events['e1']!;
+      expect(await ana.sync!.removeMember(event, event.me!), isNull);
+      expect(ana.sync!.events.all, isEmpty);
+      go.complete();
+      await slow;
+      expect(ana.sync!.events.all, isEmpty);
+
+      // Vlad deletes the event, and then Ana looks again.
+      await join();
+      go = Completer<void>();
+      slow = await refreshUntil(go.future);
+      expect(await vlad.sync!.deleteEvent(vlad.sync!.events['e1']!), isNull);
+      final again = ana.sync!.refreshEvents();
+      go.complete();
+      await again;
+      expect(ana.sync!.events.all, isEmpty);
+      await slow;
+    });
+
     test('leaving, and an event that is deleted', () async {
       final ana = await phones.phone('ana', as: 'ana@example.com');
       final vlad = await phones.phone('vlad');

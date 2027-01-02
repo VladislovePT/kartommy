@@ -21,6 +21,9 @@ class FakeAccess {
   /// Where allowed requests go.
   int origin = 0;
 
+  /// Runs between the server's answer and passing it on, to hold that up.
+  Future<void> Function(HttpRequest request)? onAnswer;
+
   /// Off, like an application that only knows browsers.
   bool managedOAuth = true;
 
@@ -233,6 +236,7 @@ class FakeAccess {
       out.contentLength = q.contentLength;
       await out.addStream(q);
       final back = await out.close();
+      await onAnswer?.call(q);
       q.response.statusCode = back.statusCode;
       q.response.headers.contentType = back.headers.contentType;
       await q.response.addStream(back);
