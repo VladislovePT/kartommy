@@ -264,6 +264,9 @@ class Events {
   /// A few minutes of driving.
   static const maxLapBytes = 700 * 1000;
 
+  /// Laps and pictures in all the events of one captain.
+  static const maxCaptainBytes = 50 * 1000 * 1000;
+
   static const maxPlan = 100 * 1000, maxPhotoBytes = 400 * 1000, maxPhotos = 40;
 
   static Future<Events> open(
@@ -479,6 +482,21 @@ class Events {
       ..planChange = null;
   }
 
+  /// Throws [StorageFull] when [size] more bytes in [file] are too many for the
+  /// events of its captain.
+  Future<void> _fits(TeamEvent event, File file, int size) async {
+    var sum = size;
+    for (final e in _all.values.toList()) {
+      if (e.captain != event.captain) continue;
+      final folder = _folder(e.id);
+      if (!await folder.exists()) continue;
+      await for (final f in folder.list()) {
+        if (f is File && f.path != file.path) sum += await f.length();
+      }
+    }
+    if (sum > maxCaptainBytes) throw const StorageFull();
+  }
+
   Future<void> _deleteLap(String id, String email) async {
     final file = lapFile(id, email);
     if (await file.exists()) await file.delete();
@@ -526,6 +544,7 @@ class Events {
   ) => change(id, (e) async {
     final m = e.members[email]!;
     if (!m.shares) return false;
+    await _fits(e, lapFile(id, email), recording.length);
     // The recording first: a lap never appears without one.
     await _write(lapFile(id, email), recording);
     m
@@ -598,6 +617,7 @@ class Events {
         if (!e.photos.containsKey(photo) && e.photos.length >= maxPhotos) {
           return false;
         }
+        await _fits(e, file, bytes.length);
         await _write(file, bytes);
         e.photos[photo] = max(
           (e.photos[photo] ?? 0) + 1,

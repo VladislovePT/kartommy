@@ -6,6 +6,7 @@ import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:kartommy_recording/recording.dart';
 import 'package:kartommy_server/access.dart';
 import 'package:kartommy_server/archive.dart';
+import 'package:kartommy_server/disk.dart';
 import 'package:kartommy_server/server.dart';
 import 'package:test/test.dart';
 
@@ -18,6 +19,9 @@ void main() {
   late HttpServer http;
   final client = HttpClient();
   var storage = const StorageLimits();
+  var blocked = const <String>{};
+  Uri? support;
+  Pace? pace;
 
   setUpAll(() async => access = await FakeAccess.start());
   tearDownAll(() async {
@@ -32,6 +36,9 @@ void main() {
     tracks: Directory('${dir.path}/tracks'),
     admins: const {'boss@example.com'},
     storage: storage,
+    blocked: blocked,
+    support: support,
+    pace: pace,
   ).start(InternetAddress.loopbackIPv4, 0);
 
   setUp(() async {
@@ -567,7 +574,7 @@ void main() {
   test('a full storage takes no more, and loses nothing', () async {
     const vlad = 'vlad@example.com', ana = 'ana@example.com';
     final bytes = drive(3000), size = pack(bytes).length;
-    storage = StorageLimits(size * 2 + 10, const {ana: null});
+    storage = StorageLimits(size * 2 + 200, const {ana: null});
     addTearDown(() => storage = const StorageLimits());
     await http.close(force: true);
     await start();
@@ -582,7 +589,7 @@ void main() {
     expect(await put('b'), 200);
     expect((await call('GET', '/api/storage')).$2, {
       'used': 2 * size,
-      'limit': 2 * size + 10,
+      'limit': 2 * size + 200,
       'sizes': {'a': size, 'b': size},
       'canRemove': true,
     });
@@ -619,6 +626,168 @@ void main() {
     );
   });
 
+  test('tracks, summaries and offers count too', () async {
+    const ana = 'ana@example.com';
+    final bytes = drive(3000), size = pack(bytes).length;
+    storage = StorageLimits(size + 1000);
+    addTearDown(() => storage = const StorageLimits());
+    await http.close(force: true);
+    await start();
+    final big = {'text': 'x' * 900000};
+    Future<int> track(int i, [Object? body]) async =>
+        (await call('PUT', '/api/items/track/t$i', body: body ?? big)).$1;
+    expect([await track(0), await track(1), await track(2)], [200, 200, 409]);
+    expect(
+      (await call('GET', '/api/storage')).$2['used'],
+      greaterThan(1800000),
+    );
+    // Making one smaller is always possible, and so is deleting.
+    expect(await track(1, {'text': 'x'}), 200);
+    expect((await call('DELETE', '/api/items/track/t0')).$1, 200);
+    expect(await track(2), 200);
+
+    await befriend('vlad@example.com', ana);
+    final people = (await call('GET', '/api/people')).$2['people'] as List;
+    Future<(int, int)> offer(String id) async => (
+      (await call(
+        'PUT',
+        '/api/transfers/$id',
+        body: {
+          'to': people.single['id'],
+          'session': 'a',
+          'info': {'id': id},
+        },
+      )).$1,
+      (await raw(
+        'PUT',
+        '/api/transfers/$id/data',
+        note: access.note(email: 'vlad@example.com'),
+        body: bytes,
+      )).$1,
+    );
+    expect(await offer('x'), (200, 200));
+    expect(await offer('y'), (200, 409));
+    // Once it was answered there is room again.
+    await call('POST', '/api/transfers/x/decline', as: ana);
+    expect((await offer('y')).$2, 200);
+  });
+
+  test('a full server keeps what it has, and says so', () async {
+    const ana = 'ana@example.com';
+    final bytes = drive(3000), size = pack(bytes).length;
+    Future<int> put(String id, {String as = ana}) async => (await raw(
+      'PUT',
+      '/api/data/$id',
+      note: access.note(email: as),
+      body: pack(bytes),
+    )).$1;
+    expect(await put('a'), 200);
+    storage = StorageLimits(size * 10, const {}, size * 3);
+    support = Uri.parse('https://example.com/help');
+    addTearDown(() {
+      storage = const StorageLimits();
+      support = null;
+    });
+    await http.close(force: true);
+    await start();
+    expect(await put('b'), 200);
+    final (status, answer) = await call('PUT', '/api/data/c', body: 'x' * size);
+    expect(status, 409);
+    expect(answer['code'], 'server_full');
+    // Something small still fits, and nothing was lost.
+    expect(
+      (await call(
+        'PUT',
+        '/api/items/session/b',
+        as: ana,
+        body: {'id': 'b'},
+      )).$1,
+      200,
+    );
+    expect(
+      (await raw('GET', '/api/data/a', note: access.note(email: ana))).$2,
+      bytes,
+    );
+    final told = (await call('GET', '/api/storage?server=1', as: ana)).$2;
+    expect(told['limit'], size * 10);
+    expect(told['left'], lessThan(size));
+    expect(told['support'], 'https://example.com/help');
+    // An older app reads only this, and then does not try again and again.
+    final old = (await call('GET', '/api/storage', as: ana)).$2;
+    expect(old['limit'] - old['used'], told['left']);
+    expect(old, isNot(contains('left')));
+  });
+
+  test('measures again before it refuses', () async {
+    final folder = await Directory('${dir.path}/disk').create();
+    final file = File('${folder.path}/a')..writeAsBytesSync(Uint8List(900));
+    final disk = Disk(folder, 1000, again: Duration.zero);
+    expect(await disk.left(), 100);
+    expect(await disk.take(101), isFalse);
+    // What is kept apart for small things.
+    expect(await disk.take(101, small: true), isTrue);
+    disk.back(101);
+    file.deleteSync();
+    expect(await disk.take(900), isTrue);
+  });
+
+  test('slows down who asks too much, and nobody else', () async {
+    pace = Pace(most: 5, perSecond: 0);
+    addTearDown(() => pace = null);
+    await http.close(force: true);
+    await start();
+    for (var i = 0; i < 5; i++) {
+      expect((await call('GET', '/api/me')).$1, 200);
+    }
+    final (status, answer) = await call('GET', '/api/me');
+    expect((status, answer['code']), (429, 'busy'));
+    expect((await call('GET', '/api/me', as: 'ana@example.com')).$1, 200);
+    expect((await raw('GET', '/healthz')).$1, 200);
+  });
+
+  test('who is blocked gets nothing and is on no leaderboard', () async {
+    final bytes = drive(500);
+    await raw(
+      'PUT',
+      '/api/data/a',
+      note: access.note(email: 'vlad@example.com'),
+      body: bytes,
+    );
+    await call(
+      'PUT',
+      '/api/items/session/a',
+      body: {
+        'id': 'a',
+        'startedAt': '2026-12-31T10:00:00Z',
+        'track': {'id': 'batalha'},
+        'kart': '390 cc',
+        'weather': 'clear',
+        'simulated': false,
+        'published': {
+          'laps': [
+            [1, 50000000, 0, 100],
+          ],
+        },
+      },
+    );
+    Future<List> boards() async =>
+        (await call(
+              'GET',
+              '/api/laps/batalha',
+              as: 'ana@example.com',
+            )).$2['boards']
+            as List;
+    expect(await boards(), hasLength(1));
+    blocked = const {'vlad@example.com'};
+    addTearDown(() => blocked = const {});
+    await http.close(force: true);
+    await start();
+    final (status, answer) = await call('GET', '/api/items');
+    expect(status, 403);
+    expect(answer['error'], contains('blocked'));
+    expect(await boards(), isEmpty);
+  });
+
   test('a recording can go while the session stays', () async {
     const vlad = 'vlad@example.com';
     final note = access.note(email: vlad), bytes = drive(500);
@@ -639,7 +808,8 @@ void main() {
     expect(await index(), containsPair('deleted', false));
     expect((await raw('GET', '/api/data/a', note: note)).$1, 404);
     expect(Directory('${dir.path}/$vlad/data').listSync(), isEmpty);
-    expect((await call('GET', '/api/storage')).$2['used'], 0);
+    // Only the summary.
+    expect((await call('GET', '/api/storage')).$2['used'], lessThan(100));
 
     // An older phone changed something and does not know about it.
     await call('PUT', '/api/items/session/a', body: {'id': 'a'});
@@ -654,6 +824,10 @@ void main() {
     expect(limits.of('ana@example.com'), 500000000);
     expect(limits.of('b@x.y'), isNull);
     expect(StorageLimits.parse('', '').of('b@x.y'), isNull);
+    expect(StorageLimits.parse('', '').server, isNull);
+    expect(StorageLimits.parse('', '', '0').server, isNull);
+    expect(StorageLimits.parse('', '', '6.5').server, 6500000000);
+    expect(() => StorageLimits.parse('', '', '-1'), throwsFormatException);
     expect(StorageLimits.parse('0', '').of('b@x.y'), isNull);
     for (final (a, b) in [('x', ''), ('-1', ''), ('1', 'ana'), ('1', 'a=b')]) {
       expect(() => StorageLimits.parse(a, b), throwsFormatException);

@@ -30,6 +30,14 @@ class SyncButton extends StatelessWidget {
                   if (sync.cloud case final cloud?) '${storageUsed(cloud)}.',
                 ].join(' '),
           ),
+          action: switch (sync.support) {
+            final page? when sync.serverDown || sync.serverFull =>
+              SnackBarAction(
+                label: 'Support',
+                onPressed: () => openSupport(page),
+              ),
+            _ => null,
+          },
         ),
       );
   }

@@ -27,6 +27,7 @@ void main() {
   var open = false, alsoAccess = false;
   var site = 'https://kart.example.com';
   PrivacySettings? privacy;
+  var blocked = const <String>{};
 
   setUpAll(() async {
     access = await FakeAccess.start();
@@ -44,6 +45,7 @@ void main() {
         : null,
     dir,
     admins: const {'boss@example.com'},
+    blocked: blocked,
     signIn: SignInSettings(
       site: Uri.parse(site),
       google: google.service,
@@ -62,6 +64,7 @@ void main() {
     open = alsoAccess = false;
     site = 'https://kart.example.com';
     privacy = null;
+    blocked = const {};
     dir = await Directory.systemTemp.createTemp('kartommy_sign_in');
     // Vlad was here before, through Cloudflare Access.
     await Directory('${dir.path}/vlad@example.com').create();
@@ -205,6 +208,28 @@ void main() {
     final (browser, page) = await begin();
     return via(google, browser, page, (n) => noteFor(n, name));
   }
+
+  test('who is blocked can delete the account, and not come back', () async {
+    open = true;
+    await restart();
+    final (browser, page) = await begin();
+    String note(String nonce) => microsoft.note(nonce, email: 'x@example.com');
+    final key = await finish(
+      await join(browser, await via(microsoft, browser, page, note)),
+    );
+    expect((await call('GET', '/api/me', key: key)).$1, 200);
+
+    // By the address, although the folder has another name.
+    blocked = const {'x@example.com', 'dora@example.com'};
+    await restart();
+    expect((await call('GET', '/api/items', key: key)).$1, 403);
+    expect((await call('DELETE', '/api/me', key: key)).$1, 200);
+    final (again, first) = await begin();
+    final refused = await via(microsoft, again, first, note);
+    expect(refused.status, 403);
+    expect(refused.text, contains('blocked'));
+    expect((await enter('dora')).status, 403);
+  });
 
   test('tells the app where to sign in, and refuses other apps', () async {
     final (_, about) = await call(

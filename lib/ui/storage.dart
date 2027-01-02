@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../sync/sync_controller.dart';
 import '../sync/sync_server.dart';
 import 'theme.dart';
 
@@ -91,12 +93,20 @@ class SessionSizes extends StatelessWidget {
 
 /// How full the user's storage on the server is.
 class StorageCard extends StatelessWidget {
-  const StorageCard(this.cloud, {super.key, this.waiting = 0});
+  const StorageCard(
+    this.cloud, {
+    super.key,
+    this.waiting = 0,
+    this.serverFull = false,
+  });
 
   final CloudStorage cloud;
 
   /// How many sessions found no room.
   final int waiting;
+
+  /// It is not the user's own storage that is full. [ServerNotice] says so.
+  final bool serverFull;
 
   @override
   Widget build(BuildContext context) {
@@ -104,7 +114,7 @@ class StorageCard extends StatelessWidget {
     final part = limit == null || limit == 0
         ? null
         : (cloud.used / limit).clamp(0.0, 1.0);
-    final color = waiting > 0
+    final color = waiting > 0 && !serverFull
         ? Kt.danger
         : part != null && part > 0.85
         ? Kt.slow
@@ -142,7 +152,7 @@ class StorageCard extends StatelessWidget {
                 semanticsLabel: 'Cloud storage used',
               ),
             ],
-            if (waiting > 0) ...[
+            if (waiting > 0 && !serverFull) ...[
               const SizedBox(height: 12),
               Text(
                 'New sessions stay on this phone until there is room again. '
@@ -152,6 +162,78 @@ class StorageCard extends StatelessWidget {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens the page for those who want to help to pay for the server.
+Future<void> openSupport(Uri page) =>
+    launchUrl(page, mode: LaunchMode.externalApplication);
+
+/// Says that the whole server is full or down, and how people can help. Empty
+/// when all is well.
+class ServerNotice extends StatelessWidget {
+  const ServerNotice(this.sync, {super.key});
+
+  final SyncController sync;
+
+  @override
+  Widget build(BuildContext context) {
+    final full = !sync.serverDown && sync.serverFull;
+    if (!full && !sync.serverDown) return const SizedBox.shrink();
+    final support = sync.support;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    full ? Icons.storage : Icons.cloud_off_outlined,
+                    color: Kt.slow,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      full
+                          ? 'The server is full'
+                          : 'The server is down or too busy',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                full
+                    ? 'New sessions stay on this phone for now. What is already '
+                          'in the cloud stays there.'
+                    : 'Your sessions are safe on this phone, and the app tries '
+                          'again by itself.',
+                style: const TextStyle(fontSize: 16, height: 1.45),
+              ),
+              if (support != null) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'KarTommy runs on a small personal server. Your support '
+                  'helps to move it to the cloud, with more room for everyone.',
+                  style: Kt.label,
+                ),
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  onPressed: () => openSupport(support),
+                  icon: const Icon(Icons.favorite_outline),
+                  label: const Text('Support KarTommy'),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

@@ -119,6 +119,18 @@ class SyncController extends ChangeNotifier {
   String? problem;
   bool needsSignIn = false;
 
+  bool _down = false;
+
+  /// The last answer was that the server is down or too busy.
+  bool get serverDown => signedIn && _down;
+
+  /// Nobody can put more on the server, until it gets more room.
+  bool get serverFull => signedIn && _state.serverFull;
+
+  /// Where people can help to pay for the server, as it said last. Null when it
+  /// does not ask for that.
+  Uri? get support => cloud?.support;
+
   static bool _never() => false;
 
   static Future<String> _openBrowser(Uri url) => FlutterWebAuth2.authenticate(
@@ -193,6 +205,7 @@ class SyncController extends ChangeNotifier {
     lastSync = null;
     problem = null;
     needsSignIn = false;
+    _down = false;
     notifyListeners();
     await _vault.write(null);
     // Without a connection the phone forgets the login all the same.
@@ -306,11 +319,12 @@ class SyncController extends ChangeNotifier {
       await _updateFriends(login);
       if (_login != login) return;
       needsSignIn = false;
+      _down = false;
       final waiting = _state.noRoom.length;
       if (run.failed.isEmpty && !late && waiting > 0) {
         _full = true;
         problem =
-            'Your cloud storage is full. '
+            '${serverFull ? 'The server is full' : 'Your cloud storage is full'}. '
             '${waiting == 1 ? 'One session is' : '$waiting sessions are'} only '
             'on this phone.';
       } else if (run.failed.isEmpty && !late) {
@@ -328,6 +342,7 @@ class SyncController extends ChangeNotifier {
     } catch (e) {
       if (_login != login) return;
       needsSignIn = e is SignInNeeded;
+      _down = e is ServerDown;
       problem = _explain(e);
     }
   }
@@ -864,6 +879,9 @@ class SyncController extends ChangeNotifier {
         if (t.state == TransferState.failed) continue;
         try {
           await _offer(server, t);
+        } on ServerFull catch (e) {
+          // It goes once there is room.
+          debugPrint('Not offered: $e');
         } on ItemRefused catch (e) {
           debugPrint('Not offered: $e');
           await transfers.move(t.id, TransferState.failed);
@@ -1111,6 +1129,7 @@ class SyncController extends ChangeNotifier {
 
   static String _explain(Object e) {
     if (e is SyncProblem) return e.message;
+    if (e is ServerFull) return 'The server has no room for more right now.';
     debugPrint('Sync: $e');
     return switch (e) {
       HandshakeException() => 'The server\'s certificate is not trusted.',

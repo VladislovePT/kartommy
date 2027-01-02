@@ -53,7 +53,12 @@ void main() {
   });
 
   /// Three drives, of which the server had no room for the last one.
-  Future<void> open(WidgetTester tester, {int? limit = 20000000}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    int? limit = 20000000,
+    int? left,
+    String? support,
+  }) async {
     tester.view.devicePixelRatio = 2;
     tester.view.physicalSize = const Size(390, 844) * 2;
     addTearDown(tester.view.reset);
@@ -96,6 +101,8 @@ void main() {
             'canRemove': true,
             'used': 151000 + 226000 + 17 * 1104000,
             'limit': limit,
+            'left': left,
+            'support': support,
             'sizes': {
               's0': 151000,
               's1': 226000,
@@ -263,6 +270,36 @@ void main() {
     expect(find.text('19 sessions'), findsOneWidget);
     expect(find.textContaining('From the cloud'), findsOneWidget);
     await shot('storage_sync');
+    await close(tester);
+  });
+
+  testWidgets('a full server asks for support, and only then', (tester) async {
+    await open(
+      tester,
+      limit: 100000000,
+      left: 0,
+      support: 'https://example.com/help',
+    );
+    await show(tester, SyncScreen(app.sync!));
+    expect(find.text('The server is full'), findsOneWidget);
+    expect(find.text('Support KarTommy'), findsOneWidget);
+    // Deleting sessions would not help much.
+    expect(find.textContaining('From the cloud'), findsNothing);
+    await shot('server_full');
+    await close(tester);
+    await open(tester, left: 5000000, support: 'https://example.com/help');
+    await show(tester, SyncScreen(app.sync!));
+    expect(find.text('Support KarTommy'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a server without a page for support has no button', (
+    tester,
+  ) async {
+    await open(tester, left: 0);
+    await show(tester, SyncScreen(app.sync!));
+    expect(find.text('The server is full'), findsOneWidget);
+    expect(find.text('Support KarTommy'), findsNothing);
     await close(tester);
   });
 

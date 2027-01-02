@@ -184,8 +184,13 @@ class _SyncScreenState extends State<SyncScreen> {
         ),
       ),
       const SizedBox(height: 12),
+      ServerNotice(sync),
       if (sync.cloud case final cloud?) ...[
-        StorageCard(cloud, waiting: sync.withoutRoom.length),
+        StorageCard(
+          cloud,
+          waiting: sync.withoutRoom.length,
+          serverFull: sync.serverFull,
+        ),
         const SizedBox(height: 12),
       ],
       if (sync.needsSignIn)

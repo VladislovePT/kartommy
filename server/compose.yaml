@@ -25,6 +25,12 @@ services:
       # numbers for some people: a@example.com=500,b@example.com=0
       STORAGE_MB: ${STORAGE_MB:-20}
       STORAGE_MB_FOR: ${STORAGE_MB_FOR:-}
+      # How many GB everybody's data can take together, 0 for no limit.
+      SERVER_GB: ${SERVER_GB:-6}
+      # Who is kept out, by email address or folder.
+      BLOCKED: ${BLOCKED:-}
+      # The page for those who want to help to pay for the server.
+      SUPPORT_URL: ${SUPPORT_URL:-}
     # Only this machine can reach it, unless BIND says otherwise for a tunnel that
     # runs elsewhere. Every request needs a login either way.
     ports:

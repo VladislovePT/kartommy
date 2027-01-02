@@ -6,6 +6,7 @@ import '../update/release.dart';
 import '../update/updater.dart';
 import 'licenses.dart';
 import 'pages.dart';
+import 'storage.dart';
 import 'theme.dart';
 import 'track_map.dart';
 
@@ -45,6 +46,17 @@ class AboutScreen extends StatelessWidget {
                 _Version(updater, app.sync, recording: app.live != null),
           ),
         const SizedBox(height: 14),
+        if (app.sync case final sync?)
+          ListenableBuilder(
+            listenable: sync,
+            builder: (context, _) => switch (sync.support) {
+              final page? => TextButton(
+                onPressed: () => openSupport(page),
+                child: const Text('Support KarTommy'),
+              ),
+              null => const SizedBox.shrink(),
+            },
+          ),
         TextButton(
           onPressed: () => showMapCredits(context),
           child: const Text('Map credits'),

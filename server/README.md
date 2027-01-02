@@ -75,8 +75,16 @@ To change the settings: `bash install.sh --configure`.
 - **Microsoft** always has an account of its own, also when the address is the same as at
   Google, because Microsoft does not promise that the address belongs to that person. Only
   personal accounts work, not those of a company or school.
-A phone stays signed in until it signs out or was not used for 400 days. To keep someone
-out, stop the server, delete their folder and start it again: see [Your data](#your-data).
+
+A phone stays signed in until it signs out or was not used for 400 days.
+
+To keep someone out, add their email address to `.env`, or the name of their folder (see
+[Your data](#your-data)), and run `docker compose up -d --no-build`:
+
+    BLOCKED=someone@example.com,other@example.com
+
+They cannot sign in or make a new account with it, their laps leave the leaderboards, and the
+only thing that their phone can still do is delete the account.
 
 ## Move the login from Cloudflare Access
 
@@ -171,7 +179,7 @@ Recordings from before 1.45 are made small the first time that version starts. T
 
 ## Storage limit
 
-Each person can keep 20 MB of recordings, which should be 10 to 20 hours of driving. What does not fit any more stays on their phone,
+Each person can keep 20 MB, which should be 10 to 20 hours of driving. What does not fit any more stays on their phone,
 and nothing is deleted. To change that, add these lines to `.env`, or edit them:
 
     cd /opt/kartommy/server
@@ -184,8 +192,26 @@ The first is for everybody, in MB, and 0 means no limit. The second is for some 
 
     docker compose up -d --no-build
 
-A lower limit deletes nothing either: it only stops new recordings. Only the recordings of
-someone's sessions count, not tracks, events or offers to friends.
+A lower limit deletes nothing either: it only stops what is new. Recordings, tracks and the
+summaries of sessions count. Sessions offered to others may take as much again until they are
+answered, and the laps and pictures in the events of one captain 50 MB.
+
+**All people together** can keep 6 GB. When that is full, new sessions stay on the phones, and
+the app says that the server is full. Choose a number that leaves about 5 GB of the disk free
+for the system and for building updates. 0 means no limit:
+
+    SERVER_GB=6
+
+If you have a page where people can help to pay for the server, the app shows a button for it
+under Settings > About, and when the server is full, down or too busy:
+
+    SUPPORT_URL=https://example.com/support
+
+One account can ask about 25 times a second for long, which is far more than the app does.
+
+`docker system df` shows how much the builds of Docker take. An update removes what no build
+used for a week, also of other projects in the same Docker. Everything can go with
+`docker builder prune`.
 
 ## Supported tracks
 

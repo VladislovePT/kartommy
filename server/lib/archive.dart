@@ -9,7 +9,10 @@ import 'profile.dart';
 
 /// One track or session summary, or the mark that it was deleted.
 class Item {
-  const Item(this.rev, this.value);
+  const Item(this.rev, this.value, this.size);
+
+  /// How much room it takes here, in bytes.
+  final int size;
 
   /// Goes up with every change, so that a phone sees what is new to it.
   final int rev;
@@ -60,6 +63,11 @@ class StorageFull implements Exception {
   const StorageFull();
 }
 
+/// The person has more tracks and sessions than anyone drives.
+class TooManyItems implements Exception {
+  const TooManyItems();
+}
+
 /// Everything of one person:
 ///   track/ID.json, session/ID.json   the item with its revision
 ///   data/ID.ktr                      the recording of a session, made small
@@ -102,7 +110,11 @@ class Archive {
         final name = file.uri.pathSegments.last;
         final id = name.substring(0, name.length - 5);
         final json = jsonDecode(await file.readAsString()) as Map;
-        items['$kind/$id'] = Item(json['rev'] as int, json['value']);
+        items['$kind/$id'] = Item(
+          json['rev'] as int,
+          json['value'],
+          await file.length(),
+        );
       }
     }
     final data = Directory('${root.path}/data');
@@ -238,7 +250,17 @@ class Archive {
     for (final MapEntry(:key, :value) in _recordings.entries) key: value.size,
   };
 
-  int get used => _recordings.values.fold(0, (sum, r) => sum + r.size);
+  /// Recordings, tracks and the summaries of sessions.
+  int get used =>
+      _recordings.values.fold(0, (sum, r) => sum + r.size) +
+      _items.values.fold(0, (sum, item) => sum + item.size);
+
+  /// Above the limit, so that someone whose storage is full can still change a
+  /// name or a note.
+  static const spare = 2 * 1000 * 1000;
+
+  /// With those that were deleted, of which a mark stays.
+  static const maxItems = 5000;
 
   Map<String, dynamic> index() => {
     for (final MapEntry(:key, value: item) in _items.entries)
@@ -263,22 +285,31 @@ class Archive {
       session is Map && session['cloud'] == false;
 
   /// Saves [value], or deletes when it is null. Returns the new revision.
-  Future<int> put(String key, Object? value) => _inOrder(() async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final old = _items[key]?.rev ?? 0;
-    final item = Item(now > old ? now : old + 1, value);
-    await _write(File('${root.path}/$key.json'), {
-      'rev': item.rev,
-      'value': value,
-    });
-    _items[key] = item;
-    if ((value == null || _keptOut(value)) && key.startsWith('session/')) {
-      final id = key.split('/').last;
-      await _deleteFiles(id);
-      _recordings.remove(id);
-    }
-    return item.rev;
-  });
+  /// Throws [StorageFull] when it grows and the person would then be too far
+  /// above [limit] bytes.
+  Future<int> put(String key, Object? value, {int? limit}) =>
+      _inOrder(() async {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final before = _items[key], old = before?.rev ?? 0;
+        if (before == null && _items.length >= maxItems) {
+          throw const TooManyItems();
+        }
+        final rev = now > old ? now : old + 1;
+        final json = {'rev': rev, 'value': value};
+        final item = Item(rev, value, utf8.encode(jsonEncode(json)).length);
+        final more = item.size - (before?.size ?? 0);
+        if (limit != null && more > 0 && used + more > limit + spare) {
+          throw const StorageFull();
+        }
+        await _write(File('${root.path}/$key.json'), json);
+        _items[key] = item;
+        if ((value == null || _keptOut(value)) && key.startsWith('session/')) {
+          final id = key.split('/').last;
+          await _deleteFiles(id);
+          _recordings.remove(id);
+        }
+        return item.rev;
+      });
 
   static int _uploads = 0;
 
@@ -289,20 +320,28 @@ class Archive {
     }
   }
 
+  /// Writes what comes in to [file]. What goes wrong on the way, such as a
+  /// refusal halfway, reaches the caller as it is.
+  static Future<void> receive(File file, Stream<List<int>> bytes) async {
+    final out = await file.open(mode: FileMode.write);
+    try {
+      await for (final part in bytes) {
+        await out.writeFrom(part);
+      }
+      await out.flush();
+    } finally {
+      await out.close();
+    }
+  }
+
   /// Saves a recording, which the phone may have packed. A broken upload leaves
   /// nothing behind. Throws [StorageFull] when the person would then use more
   /// than [limit] bytes, and a [FormatException] when it is damaged.
   Future<void> putData(String id, Stream<List<int>> bytes, {int? limit}) async {
     final tmp = _file(id, '.${_uploads++}.tmp');
     try {
-      final sink = tmp.openWrite();
-      try {
-        await sink.addStream(bytes);
-        await sink.flush();
-      } finally {
-        await sink.close();
-      }
-      final kind = await _pack(tmp) ? _packed : _plain;
+      await receive(tmp, bytes);
+      final kind = await pack(tmp) ? _packed : _plain;
       final size = await tmp.length();
       await _inOrder(() async {
         final others = used - (_recordings[id]?.size ?? 0);
@@ -325,7 +364,7 @@ class Archive {
   /// Makes a file small, or checks one that is. Returns false when it stays as
   /// it is, because it did not come back the same. One at a time for everybody,
   /// so that there is time for those who drive live.
-  static Future<bool> _pack(File file) {
+  static Future<bool> pack(File file) {
     final path = file.path;
     final result = _lastPack.then(
       (_) => Isolate.run(() {
@@ -355,7 +394,7 @@ class Archive {
       final tmp = _file(id, '.${_uploads++}.tmp');
       try {
         await recording.file.copy(tmp.path);
-        if (!await _pack(tmp)) continue;
+        if (!await pack(tmp)) continue;
         await _inOrder(() async {
           // Unless it was deleted or sent again in the meantime.
           if (_recordings[id] == recording) await _keep(id, tmp, _packed);

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:kartommy_recording/recording.dart';
@@ -24,13 +25,15 @@ class RemoteItem {
   final bool removed;
 }
 
-/// The room that the user's recordings take on the server.
+/// The room that the user's tracks and sessions take on the server.
 class CloudStorage {
   CloudStorage({
     required this.used,
     this.limit,
     Map<String, int>? sizes,
     this.canRemove = false,
+    this.left,
+    this.support,
   }) : sizes = sizes ?? {};
 
   /// In bytes.
@@ -45,27 +48,50 @@ class CloudStorage {
   /// Whether it can keep a session without its recording. Not before 1.46.
   final bool canRemove;
 
-  bool fits(int size) => limit == null || used + size <= limit!;
+  /// What everyone together can still put on the server, in bytes. Null when it
+  /// has no limit, or does not tell. Not before 1.57.
+  int? left;
+
+  /// Where people can help to pay for the server.
+  final Uri? support;
+
+  /// Not even a short session fits any more.
+  bool get serverFull => left != null && left! < 500 * 1000;
+
+  bool fitsUser(int size) => limit == null || used + size <= limit!;
+  bool fits(int size) => fitsUser(size) && (left == null || size <= left!);
 
   void add(String session, int size) {
     remove(session);
     sizes[session] = size;
     used += size;
+    if (left case final room?) left = max(0, room - size);
   }
 
-  void remove(String session) => used -= sizes.remove(session) ?? 0;
+  void remove(String session) {
+    final size = sizes.remove(session) ?? 0;
+    used -= size;
+    if (left case final room?) left = room + size;
+  }
 
   Map<String, dynamic> toJson() => {
     'used': used,
     'limit': limit,
     'sizes': sizes,
     'canRemove': canRemove,
+    'left': ?left,
+    'support': ?support?.toString(),
   };
 
   factory CloudStorage.fromJson(Map<String, dynamic> j) => CloudStorage(
     used: j['used'] as int,
     limit: j['limit'] as int?,
     canRemove: j['canRemove'] == true,
+    left: j['left'] as int?,
+    support: switch (Uri.tryParse(j['support'] as String? ?? '')) {
+      final uri? when uri.isScheme('https') && uri.host.isNotEmpty => uri,
+      _ => null,
+    },
     sizes: {
       for (final MapEntry(:key, :value) in (j['sizes'] as Map).entries)
         key as String: value as int,
@@ -85,6 +111,11 @@ class ItemRefused implements Exception {
 
   @override
   String toString() => '$key: status $status';
+}
+
+/// The whole server has no room, whatever the user deletes.
+class ServerFull extends ItemRefused {
+  const ServerFull(super.key, super.status, [super.reason]);
 }
 
 /// Talks to the server. The addresses are listed in server/lib/server.dart.
@@ -155,7 +186,9 @@ class SyncServer {
   Future<CloudStorage?> storage() async {
     try {
       return CloudStorage.fromJson(
-        await _json(await _open('GET', '/api/storage', item: 'storage')),
+        await _json(
+          await _open('GET', '/api/storage?server=1', item: 'storage'),
+        ),
       );
     } on ItemRefused catch (e) {
       if (e.status != HttpStatus.notFound) rethrow;
@@ -418,9 +451,11 @@ class SyncServer {
       _open('GET', '/api/events/$event/photos/$photo', item: 'photo');
 
   /// The server says why, Cloudflare in front of it with a page of its own.
-  static String? _reason(String text) {
+  static String? _reason(String text) => _field(text, 'error');
+
+  static String? _field(String text, String name) {
     try {
-      final reason = (jsonDecode(text) as Map)['error'];
+      final reason = (jsonDecode(text) as Map)[name];
       if (reason is String) return reason;
     } catch (_) {
       // Not from the server.
@@ -469,14 +504,25 @@ class SyncServer {
           null => 'The server does not allow this account.',
         });
       }
+      if (_field(text, 'code') == 'server_full') {
+        throw ServerFull(item ?? path, status, _reason(text));
+      }
       if (item != null && status >= 400 && status < 500 && status != 429) {
         throw ItemRefused(item, status, _reason(text));
       }
-      throw SyncProblem(
-        status == 502 || status == 503 || status == 530
-            ? 'Your server cannot be reached. Is it running?'
-            : 'Your server answered with error $status.',
-      );
+      if (status == 429 || _field(text, 'code') == 'busy') {
+        throw const ServerDown(
+          'The server is too busy right now. Everything is safe on this phone.',
+        );
+      }
+      // Cloudflare answers with these when the server does not.
+      if (const {502, 503, 504, 530}.contains(status) ||
+          status >= 520 && status <= 524) {
+        throw const ServerDown(
+          'The server is down right now. Everything is safe on this phone.',
+        );
+      }
+      throw SyncProblem('Your server answered with error $status.');
     }
   }
 }

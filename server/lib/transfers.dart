@@ -32,6 +32,9 @@ class Transfer {
   final Map<dynamic, dynamic> info;
   TransferState state;
 
+  /// How much room it takes here without the recording.
+  late final _size = utf8.encode(jsonEncode(_toJson())).length;
+
   Map<String, dynamic> _toJson() => {
     'id': id,
     'from': from,
@@ -132,28 +135,47 @@ class Transfers {
 
   /// Returns false when the ID is somebody else's. Sending the same one again
   /// changes nothing.
-  Future<bool> add(Transfer t) => _inOrder(() async {
+  Future<bool> add(Transfer t, {int? limit}) => _inOrder(() async {
     if (_all[t.id] case final old?) return old.from == t.from;
+    if (from(t.from).length >= maxOpen ||
+        limit != null && await _room(t.from) + t._size > limit) {
+      throw const StorageFull();
+    }
     await _save(t);
     _all[t.id] = t;
     return true;
   });
 
+  /// How many someone can have under way.
+  static const maxOpen = 300;
+
+  /// What someone offers and was not taken yet, in bytes.
+  Future<int> _room(String email, {String? except}) async {
+    var sum = 0;
+    for (final t in from(email).toList()) {
+      sum += t._size;
+      if (t.id != except && hasData(t.id)) sum += await _data(t.id).length();
+    }
+    return sum;
+  }
+
   static int _uploads = 0;
 
-  /// Saves the recording. A broken upload leaves nothing behind.
-  Future<void> putData(String id, Stream<List<int>> bytes) async {
+  /// Saves the recording, made small. A broken upload leaves nothing behind.
+  /// Throws [StorageFull] when the sender then offers more than [limit] bytes.
+  Future<void> putData(String id, Stream<List<int>> bytes, {int? limit}) async {
     final tmp = File('${root.path}/$id.${_uploads++}.tmp');
     try {
-      final sink = tmp.openWrite();
-      try {
-        await sink.addStream(bytes);
-        await sink.flush();
-      } finally {
-        await sink.close();
-      }
+      await Archive.receive(tmp, bytes);
+      await Archive.pack(tmp);
+      final size = await tmp.length();
       await _inOrder(() async {
-        if (_all[id]?.state == TransferState.waiting) {
+        final t = _all[id];
+        if (t?.state == TransferState.waiting) {
+          if (limit != null &&
+              await _room(t!.from, except: id) + size > limit) {
+            throw const StorageFull();
+          }
           await tmp.rename(_data(id).path);
         }
       });

@@ -184,7 +184,11 @@ void main() {
         '${dir.path}/server/vlad@example.com/data/${info.id}.ktr',
       );
       expect(cloud.sizes, {info.id: file.lengthSync()});
-      expect(cloud.used, file.lengthSync());
+      expect(
+        cloud.used - file.lengthSync(),
+        // The summary, which counts too.
+        allOf(greaterThan(0), lessThan(2000)),
+      );
       expect(cloud.used, lessThan(here ~/ 4));
       // Also known without a connection, and on the other phone.
       final again = await phone('a', vault: a.vault);
@@ -195,12 +199,41 @@ void main() {
 
       await a.app.deleteSession(info);
       await a.sync.syncNow();
-      expect(a.sync.cloud!.used, 0);
+      // Only the mark that it was deleted.
+      expect(a.sync.cloud!.used, lessThan(100));
       expect(file.existsSync(), isFalse);
     },
   );
 
-  test('sessions stay on the phone while the server is full', () async {
+  test('says that the whole server is full, and goes on later', () async {
+    final a = await signedIn('a');
+    await a.drive(110);
+    await a.sync.syncNow();
+    final port = http.port;
+    Future<void> restart(int? server) async {
+      await http.close(force: true);
+      storage = StorageLimits(20000000, const {}, server);
+      await startServer(port);
+    }
+
+    await restart(a.sync.cloud!.used + 3000);
+    final second = await a.drive(111);
+    await a.sync.syncNow();
+    expect(
+      a.sync.problem,
+      'The server is full. One session is only on this phone.',
+    );
+    expect(a.sync.serverFull, isTrue);
+    expect(a.sync.withoutRoom, {second.id});
+
+    await restart(null);
+    await a.sync.syncNow();
+    expect(a.sync.problem, isNull);
+    expect(a.sync.serverFull, isFalse);
+    expect(a.sync.withoutRoom, isEmpty);
+  });
+
+  test('sessions stay on the phone while the storage is full', () async {
     final a = await signedIn('a');
     final first = await a.drive(110);
     await a.sync.syncNow();
@@ -263,7 +296,7 @@ void main() {
     for (final p in [a, b, a, b, again]) {
       await p.sync.syncNow();
       expect(p.sync.problem, isNull);
-      expect(p.sync.cloud!.used, 0);
+      expect(p.sync.cloud!.used, lessThan(2000));
       expect(data.listSync(), isEmpty);
       expect(p.sessions, [info.id]);
       expect(p.app.sessions.single.inCloud, isFalse);
@@ -318,7 +351,8 @@ void main() {
       expect(p.sessions, [info.id]);
       expect(p.app.isHere(p.app.sessions.single), isFalse);
       expect(p.app.sessions.single.kart, '390 cc');
-      expect(p.sync.cloud!.used, size);
+      // The summary changed a little.
+      expect(p.sync.cloud!.used, closeTo(size, 50));
     }
     await b.sync.syncNow();
     expect(b.app.isHere(b.app.sessions.single), isTrue);
@@ -369,7 +403,7 @@ void main() {
     await b.sync.syncNow();
     await a.sync.syncNow();
     expect(a.sessions, isEmpty);
-    expect(a.sync.cloud!.used, 0);
+    expect(a.sync.cloud!.used, lessThan(100));
   });
 
   test('a session and a track reach the other phone unchanged', () async {
@@ -447,7 +481,7 @@ void main() {
     await a.app.deleteSession(a.app.sessions.single);
     final info = await a.drive(60);
     await a.sync.syncNow();
-    expect(a.sync.problem, contains('cannot be reached'));
+    expect(a.sync.problem, contains('server is down'));
     expect(a.sync.needsSignIn, isFalse);
     expect(a.sessions, [info.id]);
 

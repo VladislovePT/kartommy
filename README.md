@@ -572,6 +572,9 @@ server, unless you choose another one on that page. To run your own, see
   - **Everywhere:** from the cloud and from all your phones, for good.
 - **When the cloud is full,** new sessions stay on your phone and everything else goes on
   syncing. Nothing is deleted. They go up by themselves once there is room.
+- **When the whole server is full, down or too busy,** the app says so, and your sessions are
+  safe on your phone. If the owner of the server asks for support, there is a button for it,
+  also under Settings > About.
 
 ## Sport
 

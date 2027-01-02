@@ -95,6 +95,14 @@ class SyncState {
   /// what they would take there.
   final Map<String, int> noRoom = {};
 
+  /// Whether the user has room, and it is the server that is full.
+  bool get serverFull {
+    final cloud = this.cloud, left = cloud?.left;
+    if (cloud == null || left == null) return false;
+    return cloud.serverFull ||
+        noRoom.values.any((size) => size > left && cloud.fitsUser(size));
+  }
+
   /// Sessions that the user has in the cloud only, so that this phone does not
   /// fetch their recordings again by itself.
   final Set<String> elsewhere = {};
@@ -173,6 +181,7 @@ class SyncRun {
     final remote = await server.items();
     final rest = {...local.syncKeys, ...remote.keys}.difference(state.deleted);
     final full = <String>{};
+    var changed = false;
     for (final key in [
       // First what makes room.
       ...state.deleted,
@@ -180,9 +189,15 @@ class SyncRun {
       ...rest.toList()..sort((a, b) => b.compareTo(a)),
     ]) {
       try {
-        if (await _item(key, remote[key])) await save();
+        if (await _item(key, remote[key])) {
+          changed = true;
+          await save();
+        }
       } on _NoRoom {
         full.add(_session(key)!);
+      } on ServerFull catch (e) {
+        state.cloud?.left = 0;
+        failed[key] = e;
       } on ItemRefused catch (e) {
         failed[key] = e;
       } on FormatException catch (e) {
@@ -193,6 +208,8 @@ class SyncRun {
       }
     }
     state.noRoom.removeWhere((id, _) => !full.contains(id));
+    // Summaries and tracks count too, and only the server knows their size.
+    if (changed) state.cloud = await server.storage();
     await save();
   }
 
@@ -289,6 +306,9 @@ class SyncRun {
         await server.putPacked(id, packed);
         cloud.add(id, packed.length);
         return true;
+      } on ServerFull {
+        // Somebody else took the last room.
+        cloud.left = 0;
       } on ItemRefused catch (e) {
         // Another phone was faster.
         if (e.status != HttpStatus.conflict) rethrow;
