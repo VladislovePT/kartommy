@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/fonts.dart';
 import 'support/saved_tiles.dart';
+import 'support/wait.dart';
 
 const screenshots = bool.fromEnvironment('SCREENSHOTS');
 
@@ -179,9 +180,16 @@ void main() {
       await settle();
     }
 
+    /// The page knows about a change once it is saved, which takes a while on a
+    /// busy computer. Until then the menu is the old one.
     Future<void> menu(String action) async {
-      await tester.tap(find.byTooltip('Show menu'));
-      await settle();
+      for (var i = 0; i < 50; i++) {
+        await tester.tap(find.byTooltip('Show menu'));
+        await settle();
+        if (find.text(action).evaluate().isNotEmpty) break;
+        await tester.tapAt(const Offset(5, 400));
+        await settle();
+      }
       await tap(action);
     }
 
@@ -198,7 +206,7 @@ void main() {
     // The server does not answer, so nobody knows if the cloud has it.
     await menu('Delete');
     await tap('From this phone');
-    await settle();
+    await waitFor(tester, find.byType(SnackBar));
     expect(app.isHere(first()), isTrue);
     expect(find.byType(SnackBar), findsOneWidget);
 
@@ -207,6 +215,12 @@ void main() {
     expect(first().inCloud, isFalse);
     await menu('Put in the cloud');
     expect(first().inCloud, isTrue);
+    // The test deletes the folder, so not before this is saved too.
+    final saved = File('${app.store.dataFile('s0').parent.path}/session.json');
+    bool inCloud() =>
+        (jsonDecode(saved.readAsStringSync()) as Map)['cloud'] != false;
+    await waitUntil(tester, inCloud);
+    expect(inCloud(), isTrue);
     await close(tester);
   });
 
