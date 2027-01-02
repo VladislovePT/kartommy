@@ -100,7 +100,7 @@ yes_or_no() {
 }
 
 configure() {
-  local url google microsoft passwords=off sign_up=code bind=0.0.0.0 admins kept
+  local url google microsoft passwords=off sign_up=open bind=0.0.0.0 admins kept
   say 'How people sign in. Nothing you type here is a secret.'
   while :; do
     url=$(ask 'Address of this server (for example kart.example.com): ')
@@ -126,8 +126,8 @@ configure() {
     [ -n "$google$microsoft" ] || [ "$passwords" = on ] && break
     echo 'Then nobody could sign in. Choose at least one.'
   done
-  if ! yes_or_no 'Does somebody new need the code of a friend? With "n", anyone can join'; then
-    sign_up=open
+  if ! yes_or_no 'Can anyone make an account? With "n" it takes the code of a friend'; then
+    sign_up=code
   fi
   if yes_or_no 'Does cloudflared run on this same machine?'; then bind=127.0.0.1; fi
   admins=$(ask 'Who approves tracks that people send in? Email addresses with a comma between, or nothing: ')
@@ -158,7 +158,7 @@ wait_until_up() {
       say 'The server is running.'
       cat <<END
 1. In your Cloudflare Tunnel, point your address at:  http://$host:$port
-2. In the app: Settings > Sync with your server, and sign in.
+2. In the app: Settings > Account and sync, and sign in.
 
 To update, press "Run workflow" on
 https://github.com/VladislovePT/kartommy/actions/workflows/server.yml

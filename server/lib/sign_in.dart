@@ -79,7 +79,7 @@ class SignInSettings {
     this.google,
     this.microsoft,
     this.passwords = false,
-    this.open = false,
+    this.open = true,
   });
 
   /// The address of this server, such as https://kart.example.com
@@ -89,7 +89,7 @@ class SignInSettings {
   /// Whether people can also have a username and password here.
   final bool passwords;
 
-  /// Whether anyone can make an account, also without a friend's code.
+  /// Whether anyone can make an account. Otherwise it takes a friend's code.
   final bool open;
 }
 
@@ -179,6 +179,8 @@ class SignIn {
 
   String get _site => '${settings.site}'.replaceFirst(RegExp(r'/+$'), '');
 
+  String get _server => settings.site.host;
+
   /// Answers what has to do with signing in. Returns false for the rest.
   Future<bool> handle(HttpRequest q) async {
     final path = q.uri.path;
@@ -242,7 +244,15 @@ class SignIn {
         await _password(q);
       case ('GET', '/oauth/new') when settings.passwords:
         final visit = _visit(q, q.uri.queryParameters['t']);
-        _page(q, 200, newAccountPage(visit.token, asksCode: !settings.open));
+        _page(
+          q,
+          200,
+          newAccountPage(
+            visit.token,
+            server: _server,
+            asksCode: !settings.open,
+          ),
+        );
       case ('POST', '/oauth/new') when settings.passwords:
         await _newAccount(q);
       case ('GET', '/oauth/change') when settings.passwords:
@@ -309,6 +319,7 @@ class SignIn {
   String _choose(_Visit visit, {String? problem, String username = ''}) =>
       signInPage(
         visit.token,
+        server: _server,
         google: settings.google != null,
         microsoft: settings.microsoft != null,
         passwords: settings.passwords,
@@ -379,7 +390,10 @@ class SignIn {
     if (!Accounts.validEmail(email)) {
       throw NotAllowed('The email address from ${service.name} is not usable.');
     }
-    final name = claims['name'] is String ? claims['name'] as String : null;
+    // Only the first name: others on the server get to see it.
+    final name = claims['name'] is String
+        ? (claims['name'] as String).trim().split(RegExp(r'\s+')).first
+        : null;
     final _Newcomer person;
     if (service == settings.google) {
       if (claims['email_verified'] != true) {
@@ -462,6 +476,7 @@ class SignIn {
       200,
       newAccountPage(
         visit.token,
+        server: _server,
         asksCode: !settings.open,
         problem: problem,
         username: username,

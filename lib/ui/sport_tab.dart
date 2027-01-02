@@ -12,6 +12,7 @@ import 'live_drives.dart';
 import 'live_now.dart';
 import 'profile_screen.dart' show count;
 import 'race_screen.dart';
+import 'sign_in_invite.dart';
 import 'theme.dart';
 import 'watch_screen.dart';
 
@@ -41,11 +42,10 @@ class _SportTabState extends State<SportTab> {
   Widget build(BuildContext context) {
     final sync = app.sync;
     if (sync == null || !sync.signedIn) {
-      return const Text(
+      return SignInInvite(
+        sync,
         'Set up a team for a race, watch your teammates live and see where '
-        'they lose time to your best driver.\n\n'
-        'Press Sync on the Drive tab and sign in to begin.',
-        style: Kt.label,
+        'they lose time to your best driver. This needs an account.',
       );
     }
     if (sync.events.serverTooOld) {

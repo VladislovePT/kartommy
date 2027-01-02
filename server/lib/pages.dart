@@ -43,6 +43,7 @@ font:17px system-ui,-apple-system,Roboto,sans-serif}
 .bad{color:#ff8a8a}
 .links{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:8px}
 .links a{padding:8px 0}
+.small{margin:20px 0 0;font-size:14px}
 ''';
 
 String _page(String title, String body, {String head = ''}) =>
@@ -106,8 +107,18 @@ const _microsoft =
     'd="M11 1h9v9h-9z"/><path fill="#00a4ef" d="M1 11h9v9H1z"/>'
     '<path fill="#ffb900" d="M11 11h9v9h-9z"/></svg>';
 
+/// The server that the app uses unless somebody types another address.
+const _standard = 'kartommy.vladislove.win';
+
+/// Says whose server this is, and that there can be others.
+String _whose(String server) =>
+    '<p class="small">${server == _standard ? 'You are signing in to the default KarTommy server, $_standard.' : 'You are signing in to the KarTommy server ${_e(server)}.'} '
+    'You can also <a href="https://github.com/VladislovePT/kartommy/tree/main/server">'
+    'host your own</a> and choose it in the app.</p>';
+
 String signInPage(
   String token, {
+  required String server,
   required bool google,
   required bool microsoft,
   required bool passwords,
@@ -129,6 +140,7 @@ ${_passwordField('Password', 'password', 'current')}
 </form>
 <div class="links"><a href="/oauth/new?t=$t">Create an account</a>
 <a href="/oauth/change?t=$t">Change password</a></div>''' : ''}
+${_whose(server)}
 ''');
 }
 
@@ -138,6 +150,7 @@ String _back(String token) =>
 
 String newAccountPage(
   String token, {
+  required String server,
   required bool asksCode,
   String? problem,
   String username = '',
@@ -154,6 +167,7 @@ ${asksCode ? _codeField(code) : ''}
 <button>Create account</button>
 </form>
 ${_back(token)}
+${_whose(server)}
 ''');
 
 String changePasswordPage(

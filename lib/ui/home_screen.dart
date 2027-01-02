@@ -20,6 +20,7 @@ import 'live_screen.dart';
 import 'pages.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
+import 'sign_in_invite.dart';
 import 'sync_button.dart';
 import 'theme.dart';
 import 'track_list.dart';
@@ -504,8 +505,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final list = sync?.friends;
     final friends = list?.people ?? const [];
     final hint = sync == null || !sync.signedIn
-        ? 'Press Sync on the Drive tab and sign in to share sessions with '
-              'friends.'
+        ? null
         : sync.friends.serverTooOld ||
               sync.friends.code == null && sync.lastSync != null
         ? 'Your server needs an update before you can choose your '
@@ -527,7 +527,14 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.only(bottom: 10),
           child: RequestTile(app, p, key: ValueKey(p.id)),
         ),
-      if (sync != null && sync.signedIn) LiveNow(app),
+      if (sync != null && sync.signedIn)
+        LiveNow(app)
+      else
+        SignInInvite(
+          sync,
+          'Share sessions with friends, compare your laps and watch each other '
+          'live. This needs an account.',
+        ),
       if (list?.code != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),

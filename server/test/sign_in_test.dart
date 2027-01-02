@@ -364,8 +364,17 @@ void main() {
     );
     // Vlad sees who came.
     final people = (await call('GET', '/api/people', key: key)).$2;
-    expect(people['received'].single['name'], 'Ana B');
+    expect(people['received'].single['name'], 'Ana');
     expect((await call('GET', '/api/people', key: ana)).$2['people'], isEmpty);
+  });
+
+  test('every page to sign in says whose server it is', () async {
+    final (browser, page) = await begin();
+    final form = await browser.get('/oauth/new?t=${page.token}');
+    for (final text in [page.text, form.text]) {
+      expect(text, contains('KarTommy server kart.example.com'));
+      expect(text, contains('host your own'));
+    }
   });
 
   test('admins need no code, and nobody does when it is open', () async {
@@ -408,7 +417,7 @@ void main() {
     );
     final me = (await call('GET', '/api/me', key: key)).$2;
     expect(me['email'], 'vlad@example.com (Microsoft)');
-    expect((await call('GET', '/api/people', key: key)).$2['name'], 'Vlad A');
+    expect((await call('GET', '/api/people', key: key)).$2['name'], 'Vlad');
     // The second time it is known.
     final (again, start) = await begin();
     await finish(

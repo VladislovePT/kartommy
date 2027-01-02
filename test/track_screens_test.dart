@@ -717,18 +717,32 @@ void main() {
     app.sync = sync;
     await tester.pumpWidget(KarTommyApp(app));
     await settle(tester);
-    expect(find.byTooltip('Sign in and sync'), findsOneWidget);
+    expect(find.byTooltip('Account, optional'), findsOneWidget);
     await shot(tester, 'home_sync');
     await tester.tap(find.byTooltip('Settings'));
     await settle(tester);
-    await tester.scrollUntilVisible(find.text('Sync with your server'), 100);
+    await tester.scrollUntilVisible(find.text('Account and sync'), 100);
     await settle(tester);
-    await tester.tap(find.text('Sync with your server'));
+    await tester.tap(find.text('Account and sync'));
     await settle(tester);
-    expect(find.text('kartommy.vladislove.win'), findsOneWidget);
+    expect(find.text('You do not need an account'), findsOneWidget);
+    await shot(tester, 'account');
+    Future<void> tap(Finder what) async {
+      await tester.ensureVisible(what);
+      await settle(tester);
+      await tester.tap(what);
+      await settle(tester);
+    }
+
+    expect(
+      find.textContaining('our default server, kartommy.vladislove.win'),
+      findsOneWidget,
+    );
+    await tap(find.text('Use another server'));
     await tester.enterText(find.byType(TextField), 'http://kart.example.com');
-    await tester.tap(find.text('Sign in'));
-    await tester.pump();
+    await settle(tester);
+    expect(find.textContaining('default server'), findsNothing);
+    await tap(find.text('Sign in or create an account'));
     expect(find.textContaining('Type an address'), findsOneWidget);
     await shot(tester, 'sync_off');
     await tester.pumpWidget(const SizedBox());
@@ -758,13 +772,13 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await settle(tester);
     await tester.scrollUntilVisible(
-      find.text('Sync with your server'),
+      find.text('Account and sync'),
       100,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.ensureVisible(find.text('Sync with your server'));
+    await tester.ensureVisible(find.text('Account and sync'));
     await settle(tester);
-    await tester.tap(find.text('Sync with your server'));
+    await tester.tap(find.text('Account and sync'));
     await settle(tester);
     expect(find.text('Sign in again'), findsOneWidget);
     expect(find.text('kart.driver@example.com'), findsOneWidget);

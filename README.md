@@ -413,11 +413,21 @@ from the track page with "Sync with live timing".
 
 ## Friends and sync
 
-All of this is optional, and everything is saved on the phone first and works without a
-connection. The Sync button on the first page signs you in with Google, Microsoft, or
-a username and password. Somebody new needs the code of a friend who already uses it. It
-uses Vlad's server unless you type another address in the settings. To run your own, see
+The app works without an account and without a connection. An account adds what is below, and
+20 MB for your sessions in the cloud. Press "Sign in" on the first page to see what you get, and
+use Google, Microsoft, or a username and password. Anyone can make one. It is on our default
+server, unless you choose another one on that page. To run your own, see
 [`server`](server/README.md).
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <b>What an account adds</b><br>
+      <img src="docs/screenshots/account.png" width="230" alt="Account page: you do not need an account, then what one adds, such as the cloud, friends, leaderboards, team races and more tracks"><br>
+      Nothing asks you to sign in. This page opens when you press "Sign in".
+    </td>
+  </tr>
+</table>
 
 <table>
   <tr>
@@ -512,7 +522,7 @@ uses Vlad's server unless you type another address in the settings. To run your 
     </td>
     <td width="50%" align="center" valign="top">
       <b>How full it is</b><br>
-      <img src="docs/screenshots/storage_sync.png" width="230" alt="Sync page with a red bar, 99.7 of 100 MB used by 92 sessions"><br>
+      <img src="docs/screenshots/storage_sync.png" width="230" alt="Sync page with a red bar, 19.1 of 20 MB used by 19 sessions"><br>
       Under Settings > Sync.
     </td>
   </tr>

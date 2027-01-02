@@ -52,7 +52,7 @@ least one way to sign in. Username and password need no preparation.
    machine, set `BIND=0.0.0.0` in `.env` and use this machine's address. If
    `cloudflared` runs in Docker on this machine, put it on the same Docker network
    and use `http://kartommy:8080`.
-5. **App.** Settings > Sync with your server, type `kart.example.com`, sign in.
+5. **App.** Settings > Account and sync, type `kart.example.com`, sign in.
 
 `https://kart.example.com/healthz` shows whether the server can be reached, and its version.
 
@@ -67,11 +67,10 @@ To change the settings: `bash install.sh --configure`.
 
 ## Who can sign in
 
-- **Somebody new** needs the code of a friend who already has an account. The friend finds
-  it in the app under Friends > Add a friend, and gets a friend request from them. With
-  `SIGN_UP=open` in `.env` anyone can join. The addresses in `ADMINS` need no code when they
-  sign in with Google, which is how the first one gets in. Without Google, begin with
-  `SIGN_UP=open`, make your own account, and then change it to `code`.
+- **Anyone** can make an account, unless `SIGN_UP=code` is in `.env`. Then somebody new needs
+  the code of a friend who already has one, and the friend gets a friend request from them.
+  The code is in the app under Friends > Add a friend. With that, make your own account
+  before you turn it on, or sign in with Google and an address in `ADMINS`.
 - **Google** leads to the account of that email address, also one from Cloudflare Access.
 - **Microsoft** always has an account of its own, also when the address is the same as at
   Google, because Microsoft does not promise that the address belongs to that person. Only
@@ -148,13 +147,13 @@ Recordings from before 1.45 are made small the first time that version starts. T
 
 ## Storage limit
 
-Each person can keep 100 MB of recordings. What does not fit any more stays on their phone,
+Each person can keep 20 MB of recordings, which should be 10 to 20 hours of driving. What does not fit any more stays on their phone,
 and nothing is deleted. To change that, add these lines to `.env`, or edit them:
 
     cd /opt/kartommy/server
     nano .env
 
-    STORAGE_MB=250
+    STORAGE_MB=50
     STORAGE_MB_FOR=you@example.com=0,ana@example.com=1000
 
 The first is for everybody, in MB, and 0 means no limit. The second is for some people. Then:
@@ -196,7 +195,7 @@ the other person's code, which is in the app under Friends > Add a friend. There
 list of everyone to search. Friends see each other's driver profile, the
 sessions that the other one chose to share, and their live drives. Everything else stays private.
 
-A driver profile has a name, a picture, a favourite track and links. Everyone you let in can
+A driver profile has a name, a picture, a favourite track and links. Everyone with an account here can
 open it, unless its owner turns "Public profile" off. Then only friends can. It is not on the
 web: the picture needs a sign-in too.
 
@@ -211,14 +210,13 @@ RaceBox are not shown to others.
 When someone stops sharing or deletes a session, it can no longer be downloaded,
 but copies already on a friend's phone stay there.
 
-Someone you no longer let in keeps their folder, so friends still see what they shared.
-Delete that folder in `/data` and restart the container to remove it, also from the lists
-of their friends.
+To remove somebody and what they shared, stop the server, delete their folder in `/data` and
+start it again. They are then gone from the lists of their friends too.
 
 ## Leaderboards of published laps
 
 Someone can put the fastest laps of a session on the leaderboard of its track. Everyone
-you let in sees those in the top 20, with the driver's name, and can download the
+with an account here sees those in the top 20, with the driver's name, and can download the
 recording of just that lap. The server keeps no copy: it reads them from the sessions,
 so a lap is gone as soon as its session is deleted or no longer published.
 

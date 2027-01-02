@@ -3,17 +3,19 @@ import 'package:material_ui/material_ui.dart';
 import '../sync/sync_controller.dart';
 import 'glass.dart';
 import 'storage.dart';
+import 'sync_screen.dart';
 import 'theme.dart';
 
-/// Signs in when nobody is, and syncs otherwise.
+/// Syncs. Without an account it shows what one is for, and never pushes.
 class SyncButton extends StatelessWidget {
   const SyncButton(this.sync, {super.key});
 
   final SyncController sync;
 
   Future<void> _press(BuildContext context) async {
+    if (!sync.signedIn) return openSyncScreen(context, sync);
     final messenger = ScaffoldMessenger.of(context);
-    await (sync.signedIn && !sync.needsSignIn
+    await (!sync.needsSignIn
         ? sync.syncNow()
         : sync.signIn(sync.address ?? SyncController.standardServer));
     messenger
@@ -38,7 +40,11 @@ class SyncButton extends StatelessWidget {
       final busy = sync.syncing || sync.signingIn;
       final login = !sync.signedIn || sync.needsSignIn;
       return Tooltip(
-        message: login ? 'Sign in and sync' : 'Sync now',
+        message: !sync.signedIn
+            ? 'Account, optional'
+            : login
+            ? 'Sign in again'
+            : 'Sync now',
         child: Glass(
           radius: 24,
           child: InkWell(
@@ -66,7 +72,7 @@ class SyncButton extends StatelessWidget {
                     ),
                     const SizedBox(width: 9),
                     Text(
-                      sync.needsSignIn ? 'Sign in' : 'Sync',
+                      login ? 'Sign in' : 'Sync',
                       textScaler: TextScaler.noScaling,
                       style: TextStyle(
                         fontSize: 16,

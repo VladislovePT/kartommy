@@ -110,7 +110,7 @@ SignInSettings? _signIn(Map<String, String> env) {
     google: google.isEmpty ? null : LoginService.google(google),
     microsoft: microsoft.isEmpty ? null : LoginService.microsoft(microsoft),
     passwords: passwords,
-    open: on('SIGN_UP', 'open', 'code'),
+    open: !on('SIGN_UP', 'code', 'open'),
   );
 }
 
