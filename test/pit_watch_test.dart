@@ -10,6 +10,7 @@ import 'package:kartommy/competition/plan_room.dart';
 import 'package:kartommy/competition/team_event.dart';
 import 'package:kartommy/core/race_simulator.dart';
 import 'package:kartommy/core/sample.dart';
+import 'package:kartommy/core/session_type.dart';
 import 'package:kartommy/core/simulated_drive.dart';
 import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/ui/live_screen.dart';
@@ -293,7 +294,7 @@ void main() {
       expect(pit.waitsForStart, isTrue);
       await until(() => vlad.live!.info.id != qualifying, 'the race session');
       await until(() => vlad.liveDriver?.name == 'Ana', 'the first driver');
-      expect(vlad.live!.info.qualifying, isFalse);
+      expect(vlad.live!.info.type, SessionType.stint);
       await until(
         () => vlad.sessions.any((s) => s.id == qualifying),
         'the save',
@@ -409,8 +410,18 @@ void main() {
     expect(event().results.map((r) => r.qualifying), [true, false]);
     // Another drive in this event is the race too.
     await vlad.startSession(event: event());
-    expect(vlad.live!.info.qualifying, isFalse);
+    expect(vlad.live!.info.type, SessionType.sprint);
     await vlad.stopSession();
+    // Corrected by hand, which the event follows.
+    final race = vlad.sessions.firstWhere(
+      (s) => s.event == 'e2' && s.raced && s.lapCount > 0,
+    );
+    await vlad.setType(race, SessionType.qualifying);
+    await vlad.sync!.syncNow();
+    await until(
+      () => event().results.every((r) => r.qualifying),
+      'the correction',
+    );
     wall.dispose();
     await phones.finish();
   });

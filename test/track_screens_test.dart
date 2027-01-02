@@ -11,6 +11,7 @@ import 'package:kartommy/core/race_simulator.dart';
 import 'package:kartommy/core/racebox_protocol.dart';
 import 'package:kartommy/core/published.dart';
 import 'package:kartommy/core/venues.dart';
+import 'package:kartommy/core/session_type.dart';
 import 'package:kartommy/core/weather.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/leaderboard/leaderboard.dart';
@@ -104,6 +105,64 @@ void main() {
       matchesGoldenFile('shots/$name.png'),
     );
   }
+
+  testWidgets('each kind of session has its icon, and can be corrected', (
+    tester,
+  ) async {
+    phone(tester, const Size(393, 852));
+    await tester.runAsync(() async {
+      for (final (i, (type, laps, best)) in const [
+        (SessionType.practice, 14, 62412000),
+        (SessionType.qualifying, 9, 61874000),
+        (SessionType.sprint, 22, 61530000),
+        (SessionType.stint, 41, 62037000),
+      ].indexed) {
+        await app.store.saveSession(
+          SessionInfo(
+            id: 's$i',
+            startedAt: DateTime(2026, 12, 20, 10 + i, 15),
+            deviceName: 'RaceBox Mini S',
+            track: batalha.layouts.first,
+            kart: '390 cc',
+            weather: Weather.clear,
+            lapCount: laps,
+            bestLapUs: best,
+            type: type,
+          ),
+        );
+      }
+      await app.load();
+    });
+    await tester.pumpWidget(KarTommyApp(app));
+    await settle(tester);
+    await tester.tap(find.text('Tracks'));
+    await settle(tester);
+    await tester.tap(find.text('Euroindy Batalha'));
+    await settle(tester);
+    await tester.ensureVisible(find.text('390 cc'));
+    await settle(tester);
+    expect(find.text('Qualifying, 9 laps'), findsOneWidget);
+    expect(find.text('Sprint race, 22 laps'), findsOneWidget);
+    expect(find.text('Endurance stint, 41 laps'), findsOneWidget);
+    await shot(tester, 'session_types');
+
+    await tester.ensureVisible(find.text('14 laps'));
+    await settle(tester);
+    await tester.tap(find.text('14 laps'));
+    await settle(tester);
+    await tester.tap(find.text('Practice'));
+    await settle(tester);
+    await shot(tester, 'session_type_picker');
+    await tester.tap(find.text('Endurance stint'));
+    await waitFor(tester, find.text('Endurance stint'));
+    await settle(tester);
+    expect(find.text('Practice'), findsNothing);
+    expect(
+      app.sessions.firstWhere((s) => s.id == 's0').type,
+      SessionType.stint,
+    );
+    await shot(tester, 'session_type');
+  });
 
   testWidgets('every map tells who made its pictures', (tester) async {
     phone(tester, const Size(393, 852));

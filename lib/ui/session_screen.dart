@@ -25,6 +25,7 @@ import 'track_edit_screen.dart';
 import 'track_map.dart';
 import 'transfer_screen.dart';
 import 'transfer_tiles.dart';
+import 'session_type_picker.dart';
 import 'weather_picker.dart';
 
 class SessionScreen extends StatefulWidget {
@@ -147,6 +148,13 @@ class _SessionScreenState extends State<SessionScreen> {
     if (chosen == null) return;
     await widget.app.setKart([_session], chosen.name);
     if (mounted) setState(() => _session = _session.withKart(chosen.name));
+  }
+
+  Future<void> _chooseType() async {
+    final type = await chooseSessionType(context, widget.app.typeOf(_session));
+    if (type == null) return;
+    await widget.app.setType(_session, type);
+    if (mounted) setState(() => _session = _session.withType(type));
   }
 
   Future<void> _setWeather(Weather weather) async {
@@ -361,9 +369,10 @@ class _SessionScreenState extends State<SessionScreen> {
 
   List<Widget> _content(List<Sample> samples) {
     final noPositions = !samples.any((s) => s.positionValid);
-    final timer = _timer;
+    final timer = _timer, type = widget.app.typeOf(_session);
     return [
       Text(
+        '${widget.friend != null && type != null ? '${type.label}, ' : ''}'
         '${formatDate(_session.startedAt)}, '
         '${widget.friend?.name ?? _session.deviceName}'
         '${_session.from == null ? '' : 'from ${_session.from}'}'
@@ -377,6 +386,13 @@ class _SessionScreenState extends State<SessionScreen> {
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
+              ListTile(
+                leading: SessionTypeIcon(type),
+                title: Text(type?.label ?? 'Race'),
+                subtitle: const Text('Kind of session'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _chooseType,
+              ),
               ListTile(
                 leading: const Icon(Icons.sports_motorsports),
                 title: Text(_session.kart ?? 'Kart not set'),

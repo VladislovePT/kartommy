@@ -33,6 +33,7 @@ import 'core/race_simulator.dart';
 import 'core/track.dart';
 import 'core/track_draft.dart';
 import 'core/venues.dart';
+import 'core/session_type.dart';
 import 'core/weather.dart';
 import 'data/backup.dart';
 import 'data/racechrono.dart';
@@ -648,24 +649,26 @@ class AppController extends ChangeNotifier implements SyncLocal {
       notices: _detectPits,
       onDriver: _pitDriver,
       onRace: _onRace,
-      onBack: () => _markQualifying(event?.qualifying != null),
+      onBack: () => _markType(
+        event?.qualifying != null ? SessionType.qualifying : _raceType(event),
+      ),
     );
   }
 
   /// The race gets a session of its own, apart from the qualifying.
   void _onRace(PitDriver? first) {
     final laps = (live?.info.lapCount ?? 0) > 0;
-    if (!laps) _markQualifying(false);
+    if (!laps) _markType(_raceType(liveEvent));
     _want(
       first == null || !canTransfer ? liveDriver : _personOf(first),
       fresh: laps,
     );
   }
 
-  void _markQualifying(bool on) {
+  void _markType(SessionType type) {
     final session = live;
-    if (session == null || session.info.qualifying == on) return;
-    session.info = session.info.withQualifying(on);
+    if (session == null || session.info.type == type) return;
+    session.info = session.info.withType(type);
     unawaited(store.saveSession(session.info));
   }
 
@@ -674,11 +677,26 @@ class AppController extends ChangeNotifier implements SyncLocal {
   bool _beginsQualifying(TeamEvent? event) {
     if (event?.qualifying == null) return false;
     if (event!.kind == EventKind.race) {
-      return !sessions.any((s) => s.event == event.id && !s.qualifying);
+      return !sessions.any((s) => s.event == event.id && s.raced);
     }
     final plan = sync?.events.drafts[event.id]?.plan ?? event.pit.plan;
     return plan == null || !plan.ready && !plan.clock.started;
   }
+
+  static SessionType _raceType(TeamEvent? event) => switch (event?.kind) {
+    null => SessionType.practice,
+    EventKind.race => SessionType.sprint,
+    EventKind.endurance => SessionType.stint,
+  };
+
+  /// What [session] was driven for. Older sessions do not say which kind of race
+  /// it was, so then the event does, if this phone knows it.
+  SessionType? typeOf(SessionInfo session) =>
+      session.type ??
+      switch (sync?.events[session.event]) {
+        final event? => _raceType(event),
+        null => null,
+      };
 
   Person? _personOf(PitDriver driver) =>
       takers(live?.info.event).where((p) => p.id == driver.member).firstOrNull;
@@ -860,6 +878,10 @@ class AppController extends ChangeNotifier implements SyncLocal {
   Future<void> setWeather(SessionInfo session, Weather weather) => _correct([
     session,
   ], (s) => s.weather == weather ? s : s.withWeather(weather));
+
+  /// Corrects what a saved session was driven for.
+  Future<void> setType(SessionInfo session, SessionType type) =>
+      _correct([session], (s) => s.type == type ? s : s.withType(type));
 
   /// [change] gives the same session back when there is nothing to change.
   Future<void> _correct(
@@ -1050,7 +1072,9 @@ class AppController extends ChangeNotifier implements SyncLocal {
         weather: weather,
         simulated: simulated,
         event: event?.id,
-        qualifying: _beginsQualifying(event),
+        type: _beginsQualifying(event)
+            ? SessionType.qualifying
+            : _raceType(event),
       ),
     );
     _watchPits(live?.info.track, event);
@@ -1160,7 +1184,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       weather: old.info.weather,
       simulated: old.info.simulated,
       event: old.info.event,
-      qualifying: old.info.qualifying && !fresh,
+      type: fresh ? _raceType(liveEvent) : old.info.type,
     );
     // Before recording, so that it is still known after a crash.
     if (to != null) await transfers.add(_transfer(info.id, to));
@@ -1231,6 +1255,13 @@ class AppController extends ChangeNotifier implements SyncLocal {
     sync!.changed();
   }
 
+  /// A part of a session is no longer tied to the event, so it has to say
+  /// itself what it was.
+  SessionInfo _typed(SessionInfo session) => switch (typeOf(session)) {
+    final type? => session.withType(type),
+    null => session,
+  };
+
   @override
   Future<({SessionInfo info, Uint8List recording})?> partFor(
     Transfer transfer,
@@ -1248,7 +1279,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       if (!transfer.whole && part.lengthUs < minPartUs) continue;
       final first = part.firstUs;
       return (
-        info: s.part(
+        info: _typed(s).part(
           transfer.id,
           startedAt: transfer.fromUs == null || first == null
               ? s.startedAt
@@ -1279,7 +1310,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       final parts = <SessionInfo>[];
       for (final (part, timer) in rest) {
         final first = part.firstUs!;
-        final info = s
+        final info = _typed(s)
             .part(
               Transfer.partId(transfer.session, first, part.lastUs!),
               startedAt: DateTime.fromMicrosecondsSinceEpoch(
