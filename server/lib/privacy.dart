@@ -192,8 +192,10 @@ declined or taken back</td></tr>
 their account</td></tr>
 <tr><td>Signed-in phones</td><td>Until you sign out. After 400 days without use, the phone
 has to sign in again</td></tr>
-<tr><td>IP addresses, to stop abuse of the sign-in</td><td>Only in memory, and gone when
+<tr><td>IP addresses, to stop abuse</td><td>Only in memory, and gone when
 the server restarts at the latest</td></tr>
+<tr><td>The email address or account number of a blocked account</td><td>As long as it is
+blocked, also after the account is deleted, so that it cannot come back</td></tr>
 <tr><td>Error logs, which can contain an email address</td><td>Limited in size, and deleted
 with every update of the server</td></tr>
 <tr><td>Backups of the server</td><td>$backups</td></tr>

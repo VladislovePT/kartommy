@@ -29,21 +29,29 @@ Future<void> main() async {
   if (!team.startsWith('https://')) team = 'https://$team';
   team = team.toLowerCase().replaceFirst(RegExp(r'/+$'), '');
 
-  final admins = {
-    for (final a in (env['ADMINS'] ?? '').toLowerCase().split(
-      RegExp(r'[\s,;]+'),
-    ))
+  Set<String> addresses(String name) => {
+    for (final a in (env[name] ?? '').toLowerCase().split(RegExp(r'[\s,;]+')))
       if (a.isNotEmpty) a,
   };
+  final admins = addresses('ADMINS');
+
+  final help = (env['SUPPORT_URL'] ?? '').trim();
+  final support = help.isEmpty ? null : Uri.tryParse(help);
+  if (help.isNotEmpty &&
+      (support == null || !support.isScheme('https') || support.host.isEmpty)) {
+    stderr.writeln('SUPPORT_URL has to be like https://example.com/support');
+    exit(64);
+  }
 
   final StorageLimits storage;
   try {
     storage = StorageLimits.parse(
       env['STORAGE_MB'] ?? '',
       env['STORAGE_MB_FOR'] ?? '',
+      env['SERVER_GB'] ?? '',
     );
   } on FormatException catch (e) {
-    stderr.writeln('STORAGE_MB or STORAGE_MB_FOR is wrong: $e');
+    stderr.writeln('STORAGE_MB, STORAGE_MB_FOR or SERVER_GB is wrong: $e');
     exit(64);
   }
 
@@ -54,6 +62,8 @@ Future<void> main() async {
     version: env['VERSION'] ?? '',
     admins: admins,
     storage: storage,
+    blocked: addresses('BLOCKED'),
+    support: support,
     tracks: Directory(env['TRACKS_DIR'] ?? '/tracks'),
   ).start(InternetAddress.anyIPv4, int.parse(env['PORT'] ?? '8080'));
   stdout.writeln(

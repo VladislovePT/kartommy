@@ -131,7 +131,7 @@ configure() {
   if yes_or_no 'Does cloudflared run on this same machine?'; then bind=127.0.0.1; fi
   admins=$(ask 'Who approves tracks that people send in? Email addresses with a comma between, or nothing: ')
   # What was set by hand stays, and so does Cloudflare Access until you remove it.
-  kept=$(grep -E '^(STORAGE_|ACCESS_|PRIVACY_|PORT=)' .env 2>/dev/null || true)
+  kept=$(grep -E '^(STORAGE_|SERVER_GB=|BLOCKED=|SUPPORT_URL=|ACCESS_|PRIVACY_|PORT=)' .env 2>/dev/null || true)
   cat > .env <<END
 PUBLIC_URL=https://$url
 GOOGLE_CLIENT_ID=$google

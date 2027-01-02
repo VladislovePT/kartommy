@@ -107,6 +107,9 @@ update() {
   if docker compose up -d --no-build && wait_until_up "(${commit:0:7})"; then
     echo "Updated to $KARTOMMY_VERSION"
     if [ -n "$image" ]; then docker image rm "$image" >/dev/null 2>&1 || true; fi
+    # Every build leaves about as much behind as the last one. What no build used
+    # for a week goes, so that the disk does not fill up.
+    docker builder prune -f --filter until=168h >/dev/null 2>&1 || true
     bash ./update.sh --timer
     return
   fi

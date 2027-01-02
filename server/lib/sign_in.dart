@@ -146,6 +146,7 @@ class SignIn {
     this.settings,
     this.accounts, {
     required this.admins,
+    this.blocked = const {},
     required this.personByCode,
     required this.welcome,
   });
@@ -155,6 +156,9 @@ class SignIn {
 
   /// They need no friend's code.
   final Set<String> admins;
+
+  /// Email addresses and folders that are kept out.
+  final Set<String> blocked;
 
   /// Whose friend code it is.
   final Future<String?> Function(String code) personByCode;
@@ -308,7 +312,7 @@ class SignIn {
         state.length > 200) {
       throw const _Wrong(400, 'Open this page with "Sign in" in the app.');
     }
-    final from = _address(q);
+    final from = addressOf(q);
     if (_begun.tooMany(from)) throw _tooOften;
     _begun.add(from);
     _tidy();
@@ -422,6 +426,9 @@ class SignIn {
         () => accounts.addMicrosoft(who, email),
       );
     }
+    if (blocked.contains(person.who) || blocked.contains(email)) {
+      throw const NotAllowed('This account is blocked on this server.');
+    }
     if (await accounts.exists(person.who)) {
       await person.create();
       return _done(q, visit, person.who);
@@ -492,7 +499,7 @@ class SignIn {
 
   /// Whose code a newcomer typed.
   Future<String?> _friend(HttpRequest q, String? code) async {
-    final from = _address(q);
+    final from = addressOf(q);
     if (_failed.tooMany(from)) throw _tooOften;
     final friend = await personByCode(
       (code ?? '').replaceAll(RegExp(r'[\s-]+'), '').toUpperCase(),
@@ -502,7 +509,7 @@ class SignIn {
   }
 
   void _mayJoin(HttpRequest q) {
-    final from = _address(q);
+    final from = addressOf(q);
     if (_made.tooMany(from)) throw _tooOften;
     _made.add(from);
   }
@@ -549,7 +556,7 @@ class SignIn {
   }
 
   /// Where a request comes from. Cloudflare says so for the tunnel.
-  static String _address(HttpRequest q) {
+  static String addressOf(HttpRequest q) {
     final said = q.headers.value('cf-connecting-ip');
     final address =
         InternetAddress.tryParse(said ?? '') ?? q.connectionInfo?.remoteAddress;

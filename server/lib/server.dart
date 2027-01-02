@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -8,6 +9,7 @@ import 'package:crypto/crypto.dart';
 import 'access.dart';
 import 'accounts.dart';
 import 'archive.dart';
+import 'disk.dart';
 import 'events.dart';
 import 'friends.dart';
 import 'laps.dart';
@@ -17,9 +19,12 @@ import 'sign_in.dart';
 import 'tracks.dart';
 import 'transfers.dart';
 
-/// How many bytes of recordings each person can keep. Null is without a limit.
+/// How many bytes each person can keep. Null is without a limit.
 class StorageLimits {
-  const StorageLimits([this.standard, this.others = const {}]);
+  const StorageLimits([this.standard, this.others = const {}, this.server]);
+
+  /// For everything that all people together keep.
+  final int? server;
 
   final int? standard;
 
@@ -30,7 +35,15 @@ class StorageLimits {
 
   /// From the settings: [standard] is a number of MB, and [others] is like
   /// "a@example.com=500, b@example.com=0", where 0 is without a limit.
-  static StorageLimits parse(String standard, String others) {
+  /// [server] is for everyone together, in GB such as "6" or "7.5".
+  static StorageLimits parse(
+    String standard,
+    String others, [
+    String server = '',
+  ]) {
+    final gb = server.trim().isEmpty ? 0.0 : double.parse(server.trim());
+    if (!gb.isFinite || gb < 0) throw FormatException('Not a size', server);
+
     int? bytes(String text) {
       final mb = int.parse(text.trim());
       if (mb < 0) throw FormatException('Not a size', text);
@@ -49,15 +62,19 @@ class StorageLimits {
     return StorageLimits(
       standard.trim().isEmpty ? null : bytes(standard),
       some,
+      gb == 0 ? null : (gb * 1e9).round(),
     );
   }
 }
 
 class _Refusal implements Exception {
-  const _Refusal(this.status, this.message);
+  const _Refusal(this.status, this.message, [this.code]);
 
   final int status;
   final String message;
+
+  /// For the app, which says more about some of them.
+  final String? code;
 }
 
 /// The web service:
@@ -80,7 +97,13 @@ class _Refusal implements Exception {
 ///   PUT    /api/data/ID             as it is, or packed (recording/), and 409
 ///                                   when the person has no room left
 ///   GET    /api/storage             {used, limit, sizes: {ID: bytes}}: the room
-///                                   that recordings take. No limit is null.
+///                                   that everything of the person takes, and
+///                                   each recording. No limit is null. With
+///                                   ?server=1 also {left, support}: what still
+///                                   fits on the whole server, or null, and
+///                                   where people can support it, or null.
+///                                   Without that the limit is lowered to what
+///                                   fits, for phones from before 1.57.
 ///                                   "canRemove": a session with "cloud": false
 ///                                   keeps its summary here, not its recording
 ///   GET    /api/tracks              {tracks}: the officially supported ones, in short
@@ -162,6 +185,12 @@ class _Refusal implements Exception {
 /// With ?as=packed a recording may come packed, which its content type says.
 /// Phones from before 1.45 do not ask for that and get it as it was.
 ///
+/// An answer that refuses is {error, code}. The code is "server_full" when the
+/// whole server has no room left (409), "busy" when there are too many requests
+/// (429 for one person, 503 for everybody), or missing.
+///
+/// Those in BLOCKED can only delete their account.
+///
 /// Admins are the email addresses in ADMINS. For anyone else their addresses do
 /// not exist.
 ///
@@ -180,7 +209,13 @@ class KartommyServer {
     this.admins = const {},
     this.storage = const StorageLimits(),
     this.signIn,
-  }) : assert(guard != null || signIn != null);
+    this.blocked = const {},
+    this.support,
+    Pace? pace,
+    this.maxAtOnce = 300,
+  }) : pace = pace ?? Pace(),
+       _disk = Disk(folder, storage.server),
+       assert(guard != null || signIn != null);
 
   /// The address that opens the app on the phone, at the end of a sign-in.
   static const appSignIn = SignIn.app;
@@ -202,8 +237,24 @@ class KartommyServer {
   /// The email addresses, in small letters, of those who approve tracks.
   final Set<String> admins;
 
-  /// How much room each person has.
+  /// How much room each person has, and all of them together.
   final StorageLimits storage;
+  final Disk _disk;
+
+  /// Who is kept out: email addresses, or the names of folders.
+  final Set<String> blocked;
+
+  /// Where people can help to pay for the server. The app then has a button.
+  final Uri? support;
+
+  final Pace pace;
+
+  /// How many requests are answered at the same time, without those that wait
+  /// for news, and how many of them can be of one person.
+  final int maxAtOnce;
+  static const _maxOfOne = 20;
+  int _atOnce = 0;
+  final _ofOne = <String, int>{};
 
   // Never mistaken for a person's folder, because these have no @.
   late final Future<SupportedTracks> _tracks = SupportedTracks.load(
@@ -236,6 +287,7 @@ class KartommyServer {
       signIn!,
       accounts,
       admins: admins,
+      blocked: blocked,
       personByCode: (code) async => (await _friends).byCode(code),
       welcome: _welcome,
     ),
@@ -287,11 +339,18 @@ class KartommyServer {
 
   Future<void> _handle(HttpRequest request) async {
     final response = request.response;
+    // The update script asks for /healthz, and must get an answer.
+    final counts =
+        request.uri.path != '/healthz' &&
+        !request.uri.queryParameters.containsKey('wait');
+    if (counts) _atOnce++;
     try {
+      if (counts && _atOnce > maxAtOnce) throw _busy(503);
       await _route(request);
     } on _Refusal catch (e) {
       response.statusCode = e.status;
-      _json(response, {'error': e.message});
+      if (e.code == 'busy') response.headers.set('retry-after', '60');
+      _json(response, {'error': e.message, 'code': ?e.code});
     } catch (e, stack) {
       stderr.writeln('${request.method} ${request.uri.path}: $e\n$stack');
       try {
@@ -300,11 +359,71 @@ class KartommyServer {
       } catch (_) {
         // Part of the answer was already on its way.
       }
+    } finally {
+      if (counts) _atOnce--;
     }
     try {
       await response.close();
     } catch (_) {
       // The phone went away.
+    }
+  }
+
+  static _Refusal _busy(int status) => _Refusal(
+    status,
+    status == 429
+        ? 'Too many requests from this account. Try again in a minute.'
+        : 'The server is too busy right now. Try again in a minute.',
+    'busy',
+  );
+
+  static const _serverFull = _Refusal(
+    409,
+    'The server has no room for more right now.',
+    'server_full',
+  );
+
+  /// Whose accounts are kept out. Those from Microsoft have a folder that is not
+  /// called after their address.
+  late final Future<Set<String>> _blockedPeople = () async {
+    if (blocked.isEmpty) return const <String>{};
+    final accounts = await _accounts;
+    return {
+      for (final who in await _emails())
+        if (blocked.contains(who) ||
+            blocked.contains((await accounts.label(who)).split(' ').first))
+          who,
+    };
+  }();
+
+  /// Whether a request keeps something here. Null when not, and true when it is
+  /// small, so that it is still fine when nothing big fits any more.
+  static bool? _keepsSmall(String method, List<String> path) =>
+      switch ((method, path)) {
+        ('PUT', ['api', 'data', _]) ||
+        ('PUT', ['api', 'transfers', _, 'data']) ||
+        ('PUT', ['api', 'submissions', _]) ||
+        ('PUT', ['api', 'events', _, 'lap' || 'photos', ...]) => false,
+        ('PUT', ['api', 'items' || 'transfers' || 'profile', ...]) => true,
+        ('PUT' || 'POST', ['api', 'events', ...]) => true,
+        _ => null,
+      };
+
+  /// Runs [answer] when what comes with the request still fits on the server.
+  Future<void> _ifItFits(
+    HttpRequest request,
+    List<String> path,
+    Future<void> Function() answer,
+  ) async {
+    final small = _keepsSmall(request.method, path);
+    if (small == null) return answer();
+    final bytes = max(0, request.contentLength);
+    if (!await _disk.take(bytes, small: small)) throw _serverFull;
+    try {
+      await answer();
+    } catch (_) {
+      _disk.back(bytes);
+      rethrow;
     }
   }
 
@@ -388,6 +507,13 @@ class KartommyServer {
     if (signIn != null && request.method == 'GET') {
       // No account is needed for these. Cloudflare Access would stop such a
       // request, and whoever uses only that wants it so.
+      if (path case [
+        'api',
+        'tracks',
+        ...,
+      ] when !pace.allows(SignIn.addressOf(request))) {
+        throw _busy(429);
+      }
       switch (path) {
         case ['api', 'tracks']:
           return _json(response, {'tracks': (await _tracks).list});
@@ -396,6 +522,38 @@ class KartommyServer {
       }
     }
     final (email, throughAccess) = await _who(request);
+    if (!pace.allows(email)) throw _busy(429);
+    if ((await _blockedPeople).contains(email) || blocked.contains(email)) {
+      if (request.method != 'DELETE' || request.uri.path != '/api/me') {
+        throw const _Refusal(403, 'This account is blocked on this server.');
+      }
+    }
+    final waits = request.uri.queryParameters.containsKey('wait');
+    final open = _ofOne[email] ?? 0;
+    if (!waits && open >= _maxOfOne) throw _busy(429);
+    if (!waits) _ofOne[email] = open + 1;
+    try {
+      await _ifItFits(
+        request,
+        path,
+        () => _answer(request, path, email, throughAccess: throughAccess),
+      );
+    } finally {
+      if (!waits) {
+        final left = _ofOne[email]! - 1;
+        left == 0 ? _ofOne.remove(email) : _ofOne[email] = left;
+      }
+    }
+  }
+
+  /// What the person [email] asks for.
+  Future<void> _answer(
+    HttpRequest request,
+    List<String> path,
+    String email, {
+    required bool throughAccess,
+  }) async {
+    final response = request.response;
     // Cloudflare Access lets in people who have nothing here yet.
     final archive = await _open(email, create: throughAccess);
     final friends = await _friends;
@@ -424,15 +582,22 @@ class KartommyServer {
         _json(response, archive.index());
       case (final method, ['api', 'items', final kind, final id])
           when Archive.kinds.contains(kind) && Archive.validId(id):
-        await _item(method, archive, '$kind/$id', request);
+        await _item(method, archive, '$kind/$id', email, request);
       case (final method, ['api', 'data', final id]) when Archive.validId(id):
         await _data(method, archive, id, email, request);
       case ('GET', ['api', 'storage']):
+        final left = await _disk.left(), limit = storage.of(email);
+        final told = request.uri.queryParameters.containsKey('server');
+        final most = left == null ? null : archive.used + left;
         _json(response, {
           'used': archive.used,
-          'limit': storage.of(email),
+          'limit': told || most == null ? limit : min(limit ?? most, most),
           'sizes': archive.sizes,
           'canRemove': true,
+          if (told) ...{
+            'left': left,
+            'support': support == null ? null : '$support',
+          },
         });
       case ('GET', ['api', 'tracks']):
         _json(response, {'tracks': (await _tracks).list});
@@ -830,7 +995,16 @@ class KartommyServer {
       default:
         // Someone outside the team cannot tell whether the event exists.
         if (event == null || !event.members.containsKey(email)) throw gone;
-        if (await _inEvent(method, rest, event, email, events, request)) return;
+        try {
+          if (await _inEvent(method, rest, event, email, events, request)) {
+            return;
+          }
+        } on StorageFull {
+          throw const _Refusal(
+            409,
+            'The events of this captain have no room for more laps and pictures.',
+          );
+        }
     }
     event = events[id];
     if (event == null) throw gone;
@@ -1005,6 +1179,7 @@ class KartommyServer {
     String method,
     Archive archive,
     String key,
+    String email,
     HttpRequest request,
   ) async {
     switch (method) {
@@ -1014,7 +1189,18 @@ class KartommyServer {
         _json(request.response, value);
       case 'PUT':
         final value = await _object(request);
-        _json(request.response, {'rev': await archive.put(key, value)});
+        try {
+          _json(request.response, {
+            'rev': await archive.put(key, value, limit: storage.of(email)),
+          });
+        } on StorageFull {
+          throw _full;
+        } on TooManyItems {
+          throw const _Refusal(
+            409,
+            'You have more tracks and sessions than fit here.',
+          );
+        }
       case 'DELETE':
         _json(request.response, {'rev': await archive.put(key, null)});
       default:
@@ -1022,7 +1208,7 @@ class KartommyServer {
     }
   }
 
-  static Future<Map<dynamic, dynamic>> _object(HttpRequest request) async {
+  Future<Map<dynamic, dynamic>> _object(HttpRequest request) async {
     final bytes = BytesBuilder(copy: false);
     await _limited(request, maxItem).forEach(bytes.add);
     final Object? value;
@@ -1163,7 +1349,9 @@ class KartommyServer {
 
   Future<List<LapBoard>> _boardsOf(String track) async {
     final all = <PublishedLap>[];
+    final blocked = await _blockedPeople;
     for (final email in await _emails()) {
+      if (blocked.contains(email)) continue;
       try {
         all.addAll(PublishedLap.of(email, await _open(email)));
       } catch (e) {
@@ -1287,10 +1475,26 @@ class KartommyServer {
         }
         final transfer = Transfer.parse(id, email, to, json);
         if (transfer == null) throw const _Refusal(400, 'Not a transfer');
-        if (!await all.add(transfer)) throw const _Refusal(409, 'In use');
+        try {
+          if (!await all.add(transfer, limit: storage.of(email))) {
+            throw const _Refusal(409, 'In use');
+          }
+        } on StorageFull {
+          throw _offersFull;
+        }
       case ('PUT', 'data'):
         if (all[id]?.from != email) throw gone;
-        await all.putData(id, _limited(request, maxData));
+        try {
+          await all.putData(
+            id,
+            _limited(request, maxData),
+            limit: storage.of(email),
+          );
+        } on StorageFull {
+          throw _offersFull;
+        } on FormatException {
+          throw const _Refusal(400, 'The recording is damaged');
+        }
       case ('POST', 'accept'):
         final from = all[id]?.from;
         if (from == null) throw gone;
@@ -1345,6 +1549,12 @@ class KartommyServer {
     );
   }
 
+  static const _offersFull = _Refusal(
+    409,
+    'The sessions that you offer take too much room. Wait until they are '
+    'accepted, or take one back.',
+  );
+
   static const _full = _Refusal(
     409,
     'Your cloud storage is full. Delete sessions to make room.',
@@ -1380,12 +1590,20 @@ class KartommyServer {
     }
   }
 
-  static Stream<List<int>> _limited(HttpRequest request, int most) async* {
+  Stream<List<int>> _limited(HttpRequest request, int most) async* {
     if (request.contentLength > most) throw const _Refusal(413, 'Too large');
+    final small = _keepsSmall(request.method, request.uri.pathSegments);
     var total = 0;
-    await for (final part in request) {
+    // Whoever stops sending must not hold a place for long.
+    await for (final part in request.timeout(const Duration(minutes: 1))) {
       total += part.length;
       if (total > most) throw const _Refusal(413, 'Too large');
+      // Otherwise it was counted before it came, see [_ifItFits].
+      if (small != null &&
+          request.contentLength < 0 &&
+          !await _disk.take(part.length, small: small)) {
+        throw _serverFull;
+      }
       yield part;
     }
   }

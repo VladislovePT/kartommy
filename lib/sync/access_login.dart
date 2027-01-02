@@ -15,6 +15,12 @@ class SyncProblem implements Exception {
   String toString() => message;
 }
 
+/// The server is down or has too much to do. The phone itself is online, or
+/// nobody would have answered.
+class ServerDown extends SyncProblem {
+  const ServerDown(super.message);
+}
+
 /// The login was withdrawn or has run out.
 class SignInNeeded extends SyncProblem {
   const SignInNeeded() : super('Sign in again to continue syncing.');
