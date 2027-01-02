@@ -95,7 +95,7 @@ Press it before publishing an app that needs something new from the server. See 
   accounts in `accounts.dart`). It speaks the same OAuth as Cloudflare Access, so the app
   (`lib/sync/access_login.dart`) does not know which of the two it talks to. A person is
   their folder name everywhere: an email address only when Google or Cloudflare vouched for
-  it, otherwise `NAME@password` or `NUMBER@microsoft`, which can never be an address.
+  it, otherwise `NUMBER@microsoft`, which can never be an address.
 - Deleting an account (`KartommyServer._delete`) goes through everything that holds somebody's
   folder name. Whatever new keeps one outside that folder needs a `forget` there too; the test
   "deleting an account leaves nothing of it" searches the whole data folder.

@@ -2,16 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:kartommy_server/access.dart';
-import 'package:kartommy_server/accounts.dart';
 import 'package:kartommy_server/server.dart';
 import 'package:kartommy_server/sign_in.dart';
 
-Future<void> main(List<String> arguments) async {
+Future<void> main() async {
   final env = Platform.environment;
   final folder = Directory(env['DATA_DIR'] ?? '/data');
-  if (arguments case ['new-password', final username]) {
-    return _newPassword(folder, username.toLowerCase());
-  }
   var team = (env['ACCESS_TEAM'] ?? '').trim();
   final audience = (env['ACCESS_AUD'] ?? '').trim();
   final SignInSettings? signIn;
@@ -98,29 +94,15 @@ SignInSettings? _signIn(Map<String, String> env) {
   }
   final google = value('GOOGLE_CLIENT_ID');
   final microsoft = value('MICROSOFT_CLIENT_ID');
-  final passwords = on('PASSWORDS', 'on', 'off');
-  if (google.isEmpty && microsoft.isEmpty && !passwords) {
+  if (google.isEmpty && microsoft.isEmpty) {
     throw const FormatException(
-      'With PUBLIC_URL, set at least one of GOOGLE_CLIENT_ID, '
-      'MICROSOFT_CLIENT_ID and PASSWORDS=on.',
+      'With PUBLIC_URL, set GOOGLE_CLIENT_ID, MICROSOFT_CLIENT_ID or both.',
     );
   }
   return SignInSettings(
     site: Uri.parse(site.origin),
     google: google.isEmpty ? null : LoginService.google(google),
     microsoft: microsoft.isEmpty ? null : LoginService.microsoft(microsoft),
-    passwords: passwords,
     open: !on('SIGN_UP', 'code', 'open'),
   );
-}
-
-/// For somebody who forgot theirs. The server can keep running, but phones that
-/// are signed in stay so.
-Future<void> _newPassword(Directory folder, String username) async {
-  final password = randomText(9);
-  if (!await Accounts.replacePassword(folder, username, password)) {
-    stderr.writeln('There is no account called "$username".');
-    exit(1);
-  }
-  stdout.writeln('The new password of $username is: $password');
 }

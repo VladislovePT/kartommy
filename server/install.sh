@@ -100,7 +100,7 @@ yes_or_no() {
 }
 
 configure() {
-  local url google microsoft passwords=off sign_up=open bind=0.0.0.0 admins kept
+  local url google microsoft sign_up=open bind=0.0.0.0 admins kept
   say 'How people sign in. Nothing you type here is a secret.'
   while :; do
     url=$(ask 'Address of this server (for example kart.example.com): ')
@@ -122,8 +122,7 @@ configure() {
       [[ -z $microsoft || $microsoft =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] && break
       echo 'It looks like 00001111-aaaa-2222-bbbb-3333cccc4444.'
     done
-    if yes_or_no 'Can people also have a username and password here?'; then passwords=on; fi
-    [ -n "$google$microsoft" ] || [ "$passwords" = on ] && break
+    [ -z "$google$microsoft" ] || break
     echo 'Then nobody could sign in. Choose at least one.'
   done
   if ! yes_or_no 'Can anyone make an account? With "n" it takes the code of a friend'; then
@@ -137,7 +136,6 @@ configure() {
 PUBLIC_URL=https://$url
 GOOGLE_CLIENT_ID=$google
 MICROSOFT_CLIENT_ID=$microsoft
-PASSWORDS=$passwords
 SIGN_UP=$sign_up
 BIND=$bind
 ADMINS=${admins,,}

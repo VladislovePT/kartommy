@@ -416,7 +416,7 @@ from the track page with "Sync with live timing".
 
 The app works without an account and without a connection. An account adds what is below, and
 20 MB for your sessions in the cloud. Press "Sign in" on the first page to see what you get, and
-use Google, Microsoft, or a username and password. Anyone can make one. It is on our default
+use Google or Microsoft. Anyone can make one. It is on our default
 server, unless you choose another one on that page. To run your own, see
 [`server`](server/README.md).
 

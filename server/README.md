@@ -1,8 +1,8 @@
 # KarTommy server
 
 Keeps your tracks and sessions on your own machine, so that all your phones have
-them. It runs in Docker behind a Cloudflare Tunnel. People sign in with Google,
-Microsoft, or a username and password. There is no password or key of yours in the app,
+them. It runs in Docker behind a Cloudflare Tunnel. People sign in with Google
+or Microsoft. There is no password or key of yours in the app,
 in this repository or on the server.
 
 A server from before version 1.52 leaves the login to Cloudflare Access. It keeps working
@@ -12,7 +12,7 @@ that way until you [move the login](#move-the-login-from-cloudflare-access).
 
 You need a Debian 12 or 13 machine (or any machine with Docker), a domain at
 Cloudflare, and a tunnel (`cloudflared`). The examples use `kart.example.com`. Choose at
-least one way to sign in. Username and password need no preparation.
+least one way to sign in. The server has no passwords of its own.
 
 1. **Google.** In the [Google Cloud console](https://console.cloud.google.com/auth/overview),
    make a project and set up "Google Auth Platform" with the audience "External". Under
@@ -75,13 +75,6 @@ To change the settings: `bash install.sh --configure`.
 - **Microsoft** always has an account of its own, also when the address is the same as at
   Google, because Microsoft does not promise that the address belongs to that person. Only
   personal accounts work, not those of a company or school.
-- **Username and password:** there is no email address, so the server cannot send a new
-  password. Somebody forgot theirs? This shows a new one, which they can change on the
-  sign-in page:
-
-      cd /opt/kartommy/server
-      docker compose exec kartommy /server new-password THEIR-USERNAME
-
 A phone stays signed in until it signs out or was not used for 400 days. To keep someone
 out, stop the server, delete their folder and start it again: see [Your data](#your-data).
 
@@ -136,8 +129,8 @@ You can still update by hand with `bash install.sh`, or without the installer wi
 
 ## Your data
 
-It is in the Docker volume `kartommy`, in one folder per person: the email address, or a name that ends in
-`@password` or `@microsoft`. Recordings are kept
+It is in the Docker volume `kartommy`, in one folder per person: the email address, or a number that ends in
+`@microsoft`. Recordings are kept
 small: 46 minutes of a RaceChrono import went from 6.0 MB to 0.28 MB, and real RaceBox drives,
 which also have shaking sensors in them, should take 1 to 2 MB an hour. Nothing is lost by it.
 Recordings from before 1.45 are made small the first time that version starts. To make a copy:
@@ -258,9 +251,7 @@ Deleting an event in the app deletes all of it.
 - The app opens the sign-in page of the server in the browser (OAuth 2.1 with PKCE). Google
   and Microsoft send a signed note with who it is by way of the browser. The server checks
   the signature, and that the note was made for this login. So it needs no secret of its own.
-- Each phone gets a key. The server keeps only a fingerprint of it, in `phones.json`, and
-  passwords only as Argon2id hashes, in `account.json` in the folder of that person. Whoever
-  keeps guessing has to wait a quarter of an hour.
+- Each phone gets a key. The server keeps only a fingerprint of it, in `phones.json`.
 - Behind Cloudflare Access, the server checks the note that Cloudflare signs for every
   request instead.
 - The app sends what changed on the phone since the last time and fetches the
