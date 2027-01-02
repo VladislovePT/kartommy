@@ -74,6 +74,18 @@ void main() {
     return (status, jsonDecode(utf8.decode(bytes)));
   }
 
+  Future<String> codeOf(String who) async =>
+      (await call('GET', '/api/people', as: who)).$2['code'] as String;
+
+  Future<int> ask(String who, String whom) async => (await call(
+    'POST',
+    '/api/friends/code/${await codeOf(whom)}',
+    as: who,
+  )).$1;
+
+  Future<void> befriend(String a, String b) async =>
+      expect([await ask(a, b), await ask(b, a)], [200, 200]);
+
   test('sends the browser on to the app after a sign-in', () async {
     Future<HttpClientResponse> get(String path) async {
       final q = await client.getUrl(
@@ -580,6 +592,7 @@ void main() {
     expect((await call('GET', '/api/storage', as: ana)).$2['limit'], isNull);
 
     // What a friend hands over does not fit either, and stays with them.
+    await befriend(ana, vlad);
     final people = (await call('GET', '/api/people', as: ana)).$2['people'];
     final offer = {
       'to': (people as List).single['id'],
@@ -666,7 +679,7 @@ void main() {
       if (id == '3') continue;
       await raw('PUT', '/api/data/$id', note: anas, body: [1, 2, 3]);
     }
-    await call('GET', '/api/items');
+    await befriend(ana, 'vlad@example.com');
 
     Future<Map> people() async => (await call('GET', '/api/people')).$2;
     var seen = await people();
@@ -708,12 +721,173 @@ void main() {
     expect((await people())['people'].single['sessions'], isEmpty);
   });
 
+  group('friends', () {
+    const vlad = 'vlad@example.com', ana = 'ana@example.com';
+    const eve = 'eve@example.com';
+
+    Future<Map> list(String who) async =>
+        (await call('GET', '/api/people', as: who)).$2 as Map;
+    List<String> names(Map list, String key) => [
+      for (final p in list[key] as List) p['name'] as String,
+    ];
+    Future<void> restart() async {
+      await http.close(force: true);
+      await start();
+    }
+
+    test('a request has to be accepted', () async {
+      final code = await codeOf(ana);
+      expect(code, matches(RegExp(r'^[A-HJKMNP-Z2-9]{8}$')));
+      Future<dynamic> look(String who) async =>
+          (await call('GET', '/api/friends/code/$code', as: who)).$2;
+      final seen = await look(vlad);
+      expect(seen, {'id': isNotEmpty, 'name': 'ana', 'tie': 'none'});
+      expect((await look(ana))['tie'], 'me');
+      expect(await ask(ana, ana), 409);
+      expect((await call('POST', '/api/friends/code/AAAAAAAA')).$1, 404);
+
+      // Twice is the same as once.
+      expect([await ask(vlad, ana), await ask(vlad, ana)], [200, 200]);
+      expect((await look(vlad))['tie'], 'sent');
+      await restart();
+      expect(names(await list(vlad), 'sent'), ['ana']);
+      expect(names(await list(vlad), 'people'), isEmpty);
+      final asked = await list(ana);
+      expect(names(asked, 'received'), ['vlad']);
+      expect(jsonEncode(asked), isNot(contains('example.com')));
+      // Nobody else can accept it, and the one who asked cannot either.
+      final id = (asked['received'] as List).single['id'];
+      for (final (who, whom) in [(eve, id), (vlad, seen['id'])]) {
+        for (final answer in ['accept', 'decline']) {
+          expect(
+            (await call('POST', '/api/friends/$whom/$answer', as: who)).$1,
+            404,
+          );
+        }
+      }
+      expect((await call('POST', '/api/friends/$id/accept', as: ana)).$1, 200);
+      expect((await call('POST', '/api/friends/$id/accept', as: ana)).$1, 200);
+      await restart();
+      for (final (who, other) in [(vlad, 'ana'), (ana, 'vlad')]) {
+        final now = await list(who);
+        expect(names(now, 'people'), [other]);
+        expect(names(now, 'sent') + names(now, 'received'), isEmpty);
+      }
+      expect(names(await list(eve), 'people'), isEmpty);
+
+      // Ended by one of them, for both, and asked again.
+      expect((await call('DELETE', '/api/friends/$id', as: ana)).$1, 200);
+      for (final who in [vlad, ana]) {
+        final now = await list(who);
+        for (final key in ['people', 'sent', 'received']) {
+          expect(names(now, key), isEmpty);
+        }
+      }
+      expect(await ask(vlad, ana), 200);
+      expect(names(await list(ana), 'received'), ['vlad']);
+    });
+
+    test('someone who was declined cannot go on asking', () async {
+      await ask(eve, ana);
+      final id = ((await list(ana))['received'] as List).single['id'];
+      expect((await call('POST', '/api/friends/$id/decline', as: ana)).$1, 200);
+      // Not told, and asking again changes nothing.
+      final anas = ((await list(eve))['sent'] as List).single['id'];
+      await call('DELETE', '/api/friends/$anas', as: eve);
+      await ask(eve, ana);
+      await restart();
+      expect(names(await list(eve), 'sent'), ['ana']);
+      expect(names(await list(ana), 'received'), isEmpty);
+      // Until Ana wants to.
+      await ask(ana, eve);
+      expect(names(await list(ana), 'people'), ['eve']);
+    });
+
+    test('stops a viewer who is no longer a friend', () async {
+      await befriend(vlad, ana);
+      await call('POST', '/api/live/d1', body: {'info': <String, int>{}});
+      final (_, first) = await call('GET', '/api/live/d1', as: ana);
+      final waiting = call(
+        'GET',
+        '/api/live/d1?after=${first['rev']}&wait=30',
+        as: ana,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final id = ((await list(vlad))['people'] as List).single['id'];
+      await call('DELETE', '/api/friends/$id');
+      await call('POST', '/api/live/d1', body: {'points': 'AA'});
+      expect((await waiting).$1, 404);
+    });
+
+    test('those from before there were requests stay friends', () async {
+      for (final who in [vlad, ana]) {
+        await call('GET', '/api/me', as: who);
+      }
+      await http.close(force: true);
+      for (final path in ['', '/$vlad', '/$ana']) {
+        await File('${dir.path}$path/friends.json').delete();
+      }
+      await start();
+      expect(names(await list(vlad), 'people'), ['ana']);
+      expect(names(await list(ana), 'people'), ['vlad']);
+      // Only once: who comes later has to ask.
+      expect(names(await list(eve), 'people'), isEmpty);
+      await restart();
+      expect(names(await list(eve), 'people'), isEmpty);
+      expect(names(await list(vlad), 'people'), ['ana']);
+
+      // Without the folder of a person they are gone.
+      await http.close(force: true);
+      await Directory('${dir.path}/$ana').delete(recursive: true);
+      await start();
+      expect(names(await list(vlad), 'people'), isEmpty);
+      expect(Directory('${dir.path}/$ana').existsSync(), isFalse);
+    });
+  });
+
+  test('a teammate can get a session too', () async {
+    const ana = 'ana@example.com', eve = 'eve@example.com';
+    final (_, event) = await call(
+      'PUT',
+      '/api/events/e1',
+      body: {
+        'name': 'Race',
+        'track': {'id': 't'},
+        'at': '2027-01-23T20:00:00Z',
+      },
+    );
+    await call(
+      'POST',
+      '/api/events/e1/join',
+      as: ana,
+      body: {'code': event['code']},
+    );
+    Future<int> offer(String who, String id) async {
+      final (_, whose) = await call(
+        'GET',
+        '/api/friends/code/${await codeOf(who)}',
+      );
+      return (await call(
+        'PUT',
+        '/api/transfers/$id',
+        body: {
+          'to': whose['id'],
+          'session': '1',
+          'info': {'id': id},
+        },
+      )).$1;
+    }
+
+    expect(await offer(ana, 't1'), 200);
+    expect(await offer(eve, 't2'), 404);
+  });
+
   test('hands a session to a friend, who has to accept it', () async {
     const vlad = 'vlad@example.com', ana = 'ana@example.com';
     const eve = 'eve@example.com';
-    for (final who in [vlad, ana, eve]) {
-      await call('GET', '/api/me', as: who);
-    }
+    await befriend(vlad, ana);
+    await befriend(vlad, eve);
+    await befriend(ana, eve);
     final people = (await call('GET', '/api/people')).$2['people'] as List;
     final to = people.firstWhere((p) => p['name'] == 'ana')['id'];
     Map<String, Object?> offer(String id) => {
@@ -898,6 +1072,9 @@ void main() {
           'points': 'BB',
         },
       );
+      expect((await call('GET', '/api/live', as: ana)).$2['streams'], isEmpty);
+      expect((await call('GET', '/api/live/d1', as: ana)).$1, 404);
+      await befriend(ana, 'vlad@example.com');
       final list = (await call('GET', '/api/live', as: ana)).$2['streams'];
       expect(list, hasLength(1));
       expect(list[0], containsPair('name', 'vlad'));

@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import 'access.dart';
 import 'archive.dart';
 import 'events.dart';
+import 'friends.dart';
 import 'laps.dart';
 import 'live.dart';
 import 'tracks.dart';
@@ -82,20 +83,27 @@ class _Refusal implements Exception {
 ///   POST   /api/submissions/ID/approve    an admin puts it on the list: {rev,
 ///                                   track}, the track only when corrected
 ///   POST   /api/submissions/ID/return     or sends it back: {rev, reason}
-///   GET    /api/people              {name, people: [{id, name, sessions}]}
+///   GET    /api/people              {name, code, people: [{id, name, sessions}],
+///                                   received, sent}: friends and what they
+///                                   share, and open requests: [{id, name}]
+///   GET    /api/friends/code/CODE   whose code it is: {id, name, tie}
+///   POST   /api/friends/code/CODE   sends that person a friend request
+///   POST   /api/friends/ID/accept, /api/friends/ID/decline
+///   DELETE /api/friends/ID          ends it, or takes a request back
 ///   PUT    /api/name                {name}
-///   GET    /api/people/ID/data/ID   the recording of a shared session
+///   GET    /api/people/ID/data/ID   the recording of a friend's shared session
 ///   GET    /api/laps/TRACK          {boards: [{kart, weather, laps}]}: the fastest
 ///                                   published laps of a layout, up to 20 each
 ///   GET    /api/laps/TRACK/PERSON/SESSION/FROM  the recording of one of them
 ///   GET    /api/transfers           {sent, received}
-///   PUT    /api/transfers/ID        offers a session to a friend: {to, session,
-///                                   fromUs, toUs, info}
+///   PUT    /api/transfers/ID        offers a session to a friend or a teammate:
+///                                   {to, session, fromUs, toUs, info}
 ///   DELETE /api/transfers/ID        takes it back; with ?state=accepted the
 ///                                   sender confirms that it was accepted
 ///   PUT    /api/transfers/ID/data   its recording
 ///   POST   /api/transfers/ID/accept, /api/transfers/ID/decline
-///   GET    /api/live                {streams}: who lets others watch right now
+///   GET    /api/live                {streams}: the friends and teammates who
+///                                   can be watched right now
 ///   POST   /api/live/ID             the phone in the kart sends news of a drive:
 ///                                   {info, event, now, points, shown, ended}.
 ///                                   The answer has messages for the driver
@@ -134,10 +142,10 @@ class _Refusal implements Exception {
 /// Admins are the email addresses in ADMINS. For anyone else their addresses do
 /// not exist.
 ///
-/// Everything belongs to the person who is logged in, except what others share
-/// under /api/people, what is offered to that person under /api/transfers,
-/// live drives, and the events of their teams. A session is shared when it says
-/// so itself: "shared". Its fastest laps are on the leaderboard while it says
+/// Everything belongs to the person who is logged in, except what friends share
+/// under /api/people, what is offered to that person under /api/transfers, live
+/// drives of friends, and the events of their teams. A session is shared when it
+/// says so itself: "shared". Its fastest laps are on the leaderboard while it says
 /// "published", with where they are in the recording. A live drive that belongs to an event is only for its
 /// team, and only that team can send its driver messages.
 class KartommyServer {
@@ -192,6 +200,8 @@ class KartommyServer {
   final _live = LiveStreams();
 
   Future<HttpServer> start(Object address, int port) async {
+    // Before the first new person comes in.
+    await _friends;
     final server = await HttpServer.bind(address, port);
     server.idleTimeout = const Duration(minutes: 2);
     server.listen((request) => unawaited(_handle(request)));
@@ -270,6 +280,8 @@ class KartommyServer {
       throw _Refusal(403, e.reason);
     }
     final archive = await _open(email);
+    final friends = await _friends;
+    await friends.meet(email);
     switch ((request.method, path)) {
       case ('GET', ['api', 'me']):
         _json(response, {'email': email, 'version': version});
@@ -311,13 +323,51 @@ class KartommyServer {
       case ('GET', ['api', 'people']):
         _json(response, {
           'name': _name(email, archive),
-          'people': await _people(except: email),
+          'code': friends.codeOf(email),
+          'people': await _people(friends.of(email).toList()),
+          'received': await _named(friends.received(email).toList()),
+          'sent': await _named(friends.sent(email).toList()),
         });
+      case (final method, ['api', 'friends', 'code', final code]):
+        final who = friends.byCode(code);
+        if (who == null) throw const _Refusal(404, 'No such code');
+        switch (method) {
+          case 'GET':
+            _json(response, {
+              'id': _personId(who),
+              'name': _name(who, await _open(who)),
+              'tie': friends.tie(email, who).name,
+            });
+          case 'POST':
+            await _ask(friends, email, who, response);
+          default:
+            throw const _Refusal(405, 'Not possible here');
+        }
+      case ('POST', ['api', 'friends', final id, 'accept']):
+        final who = friends.byId(id);
+        // Again is fine, when the first answer got lost.
+        if (who == null ||
+            !const [
+              Tie.received,
+              Tie.friends,
+            ].contains(friends.tie(email, who))) {
+          throw const _Refusal(404, 'No such request');
+        }
+        await _ask(friends, email, who, response);
+      case ('POST', ['api', 'friends', final id, 'decline']):
+        final who = friends.byId(id);
+        if (who == null || !await friends.decline(email, who)) {
+          throw const _Refusal(404, 'No such request');
+        }
+        _json(response, {'ok': true});
+      case ('DELETE', ['api', 'friends', final id]):
+        if (friends.byId(id) case final who?) await friends.remove(email, who);
+        _json(response, {'ok': true});
       case ('PUT', ['api', 'name']):
         await _rename(archive, request);
       case ('GET', ['api', 'people', final person, 'data', final id])
           when Archive.validId(id):
-        await _sharedData(person, id, request);
+        await _sharedData(friends, email, person, id, request);
       case ('GET', ['api', 'laps', final track]):
         _json(response, await _lapBoards(track, email));
       case (
@@ -336,7 +386,9 @@ class KartommyServer {
         _json(response, {
           'streams': [
             for (final s in _live.all)
-              if (!s.ended && s.info != null && _mayWatch(events, s, email))
+              if (!s.ended &&
+                  s.info != null &&
+                  _mayWatch(events, friends, s, email))
                 {
                   'id': s.id,
                   'name': _name(s.email, await _open(s.email)),
@@ -369,7 +421,7 @@ class KartommyServer {
             stream.ended ||
             stream.event == null ||
             !(await _events).isMember(stream.event!, email) ||
-            !_mayWatch(await _events, stream, email)) {
+            !_mayWatch(await _events, friends, stream, email)) {
           throw const _Refusal(404, 'Not live');
         }
         final said = LiveMessage.parse(
@@ -382,19 +434,22 @@ class KartommyServer {
         _json(response, {'ok': true});
       case ('GET', ['api', 'live', final id]) when Archive.validId(id):
         final stream = _live[id];
-        if (stream == null || !_mayWatch(await _events, stream, email)) {
+        if (stream == null ||
+            !_mayWatch(await _events, friends, stream, email)) {
           throw const _Refusal(404, 'Not live');
         }
         final ask = request.uri.queryParameters;
         final wait = (int.tryParse(ask['wait'] ?? '') ?? 0).clamp(0, 60);
-        _json(
-          response,
-          await stream.read(
-            int.tryParse(ask['after'] ?? '') ?? 0,
-            Duration(seconds: wait),
-            '$email ${ask['by'] ?? ''}',
-          ),
+        final news = await stream.read(
+          int.tryParse(ask['after'] ?? '') ?? 0,
+          Duration(seconds: wait),
+          '$email ${ask['by'] ?? ''}',
         );
+        // They may have stopped being friends meanwhile.
+        if (!_mayWatch(await _events, friends, stream, email)) {
+          throw const _Refusal(404, 'Not live');
+        }
+        _json(response, news);
       case ('GET', ['api', 'events']):
         final events = await _events;
         _json(response, {
@@ -517,13 +572,33 @@ class KartommyServer {
     _personId,
   );
 
-  static bool _mayWatch(Events events, LiveStream s, String email) =>
+  late final Future<Friends> _friends = _emails().then(
+    (emails) => Friends.open(folder, emails, _personId),
+  );
+
+  Future<void> _ask(
+    Friends friends,
+    String email,
+    String who,
+    HttpResponse response,
+  ) async {
+    final problem = await friends.ask(email, who);
+    if (problem != null) throw _Refusal(409, problem);
+    _json(response, {'tie': friends.tie(email, who).name});
+  }
+
+  static bool _mayWatch(
+    Events events,
+    Friends friends,
+    LiveStream s,
+    String email,
+  ) =>
       s.email == email ||
       switch (s.event) {
         // Nobody from outside can show a team something either.
         final event? =>
           events.isMember(event, email) && events.isMember(event, s.email),
-        null => true,
+        null => friends.are(email, s.email),
       };
 
   Future<Map<String, Object?>> _eventFor(TeamEvent e, String email) async {
@@ -817,10 +892,14 @@ class KartommyServer {
             name,
   ];
 
-  Future<List<Object>> _people({required String except}) async {
+  Future<List<Object>> _named(List<String> emails) async => [
+    for (final email in emails)
+      {'id': _personId(email), 'name': _name(email, await _open(email))},
+  ];
+
+  Future<List<Object>> _people(List<String> emails) async {
     final people = <Object>[];
-    for (final email in await _emails()) {
-      if (email == except) continue;
+    for (final email in emails) {
       try {
         final archive = await _open(email);
         people.add({
@@ -853,13 +932,15 @@ class KartommyServer {
   }
 
   Future<void> _sharedData(
+    Friends friends,
+    String email,
     String person,
     String id,
     HttpRequest request,
   ) async {
-    for (final email in await _emails()) {
-      if (_personId(email) != person) continue;
-      final recording = (await _open(email)).sharedData(id);
+    final owner = friends.byId(person);
+    if (owner != null && friends.are(email, owner)) {
+      final recording = (await _open(owner)).sharedData(id);
       if (recording != null) return _sendRecording(recording, request);
     }
     throw const _Refusal(404, 'Not shared');
@@ -958,6 +1039,12 @@ class KartommyServer {
     };
   }
 
+  /// Those who share a kart in an event need not be friends.
+  Future<bool> _mayOffer(String email, String to) async =>
+      to != email &&
+      ((await _friends).are(email, to) ||
+          (await _events).of(email).any((e) => e.members.containsKey(to)));
+
   Future<void> _transfer(
     String method,
     String id,
@@ -971,10 +1058,11 @@ class KartommyServer {
     switch ((method, what)) {
       case ('PUT', null):
         final json = await _object(request);
-        final to = (await _emails())
-            .where((e) => e != email && _personId(e) == json['to'])
-            .firstOrNull;
-        if (to == null) throw const _Refusal(404, 'No such person');
+        final person = json['to'];
+        final to = person is String ? (await _friends).byId(person) : null;
+        if (to == null || !await _mayOffer(email, to)) {
+          throw const _Refusal(404, 'No such person');
+        }
         final transfer = Transfer.parse(id, email, to, json);
         if (transfer == null) throw const _Refusal(400, 'Not a transfer');
         if (!await all.add(transfer)) throw const _Refusal(409, 'In use');

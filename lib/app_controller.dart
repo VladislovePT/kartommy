@@ -178,7 +178,7 @@ class AppController extends ChangeNotifier implements SyncLocal {
       _ghostLeadMs = lead.clamp(0, maxGhostLeadMs).round();
     }
     _liveUpright = settings['liveUpright'] == true;
-    _watchable = settings['watchable'] == true;
+    _watchable = settings['watchable'] != false;
     _detectPits = settings['detectPits'] == true;
     _assistance = settings['assistance'] == true;
     _brakeCues = settings['brakeCues'] != false;
@@ -441,9 +441,9 @@ class AppController extends ChangeNotifier implements SyncLocal {
     await _saveSettings();
   }
 
-  bool _watchable = false;
+  bool _watchable = true;
 
-  /// Everyone on the same server may watch while this phone records.
+  /// Friends may watch while this phone records.
   bool get watchable => _watchable;
 
   Future<void> setWatchable(bool on) async {
@@ -680,12 +680,8 @@ class AppController extends ChangeNotifier implements SyncLocal {
     return plan == null || !plan.ready && !plan.clock.started;
   }
 
-  Person? _personOf(PitDriver driver) {
-    final friend = sync!.friends.people
-        .where((f) => f.id == driver.member)
-        .firstOrNull;
-    return friend == null ? null : (id: friend.id, name: friend.name);
-  }
+  Person? _personOf(PitDriver driver) =>
+      takers(live?.info.event).where((p) => p.id == driver.member).firstOrNull;
 
   /// The laps from here on are for whoever got in. Someone without the app
   /// cannot have them, so they stay with the user.
@@ -1058,10 +1054,17 @@ class AppController extends ChangeNotifier implements SyncLocal {
       ),
     );
     _watchPits(live?.info.track, event);
-    if ((_watchable || event != null) && (sync?.signedIn ?? false)) {
+    if ((sync?.signedIn ?? false) && (event != null || _watchable && _seen)) {
       sender.start(_liveInfo, event: event?.id);
     }
   }
+
+  /// Whether a friend could watch. A server from before there were requests
+  /// would show the drive to everyone, and nobody agreed to that.
+  bool get _seen => switch (sync?.friends) {
+    final friends? => friends.code != null && friends.current.isNotEmpty,
+    null => false,
+  };
 
   /// The event that is being driven.
   TeamEvent? get liveEvent => sync?.events[live?.info.event];
@@ -1092,14 +1095,23 @@ class AppController extends ChangeNotifier implements SyncLocal {
     null => null,
   };
 
-  /// Whether there is anyone to hand a session to.
-  bool get canTransfer => switch (sync) {
-    final sync? =>
-      sync.signedIn &&
-          !sync.transfers.serverTooOld &&
-          sync.friends.people.isNotEmpty,
-    null => false,
-  };
+  /// Who can get a session of [event]: friends, and the rest of its team.
+  List<Person> takers(String? event) {
+    final sync = this.sync;
+    if (sync == null || !sync.signedIn || sync.transfers.serverTooOld) {
+      return const [];
+    }
+    return [
+      ...{
+        for (final f in sync.friends.current) f.id: f.name,
+        for (final m in sync.events[event]?.members ?? const <TeamMember>[])
+          if (!m.me) m.id: m.name,
+      }.entries.map((e) => (id: e.key, name: e.value)),
+    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+
+  /// Whether there is anyone to hand the session to that goes on.
+  bool get canTransfer => takers(live?.info.event).isNotEmpty;
 
   Future<void>? _changing;
 

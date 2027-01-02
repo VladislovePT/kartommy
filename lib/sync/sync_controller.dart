@@ -704,6 +704,62 @@ class SyncController extends ChangeNotifier {
     }
   }
 
+  /// For the page about friends, which cannot wait for the next sync. Without a
+  /// word when it does not work.
+  Future<void> refreshFriends() async {
+    final login = _login;
+    if (login == null || isRecording()) return;
+    try {
+      await _updateFriends(login);
+    } catch (e) {
+      debugPrint('No friends: $e');
+    }
+  }
+
+  /// Looks up the code of a person. The other half of the result is what went
+  /// wrong.
+  Future<(FoundPerson?, String?)> findPerson(String code) async {
+    FoundPerson? found;
+    final problem = await _ask(
+      (server) async =>
+          found = FoundPerson.fromJson(await server.personByCode(code)),
+      refused: 'Nobody has this code. Check it with your friend.',
+    );
+    return (found, problem);
+  }
+
+  Future<String?> _changeFriends(
+    String method,
+    String path, {
+    required String refused,
+  }) async {
+    final problem = await _ask(
+      (server) => server.changeFriends(method, path),
+      refused: refused,
+      explain: true,
+    );
+    await refreshFriends();
+    return problem;
+  }
+
+  /// Sends the person with this [code] a friend request, or accepts theirs.
+  Future<String?> askFriend(String code) => _changeFriends(
+    'POST',
+    'code/$code',
+    refused: 'Nobody has this code any more.',
+  );
+
+  Future<String?> answerFriend(Person person, {required bool accept}) =>
+      _changeFriends(
+        'POST',
+        '${person.id}/${accept ? 'accept' : 'decline'}',
+        refused: '${person.name} took this request back.',
+      );
+
+  /// Ends a friendship, or takes back a request.
+  Future<String?> removeFriend(String id) =>
+      _changeFriends('DELETE', id, refused: 'The server could not do this.');
+
   /// Sends offers to friends and finds out what became of earlier ones.
   /// Returns whether something has to be tried again.
   Future<bool> _transfer(AccessLogin login) async {

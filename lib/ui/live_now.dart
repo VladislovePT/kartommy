@@ -38,7 +38,8 @@ class LiveNow extends StatelessWidget {
                 title: const Text('Friends can watch me live'),
                 subtitle: Text(
                   [
-                    'While this phone records and has internet.',
+                    'While this phone records and has internet. Only the '
+                        'friends in this list, nobody else.',
                     ?_report(app.sender),
                   ].join('\n'),
                 ),

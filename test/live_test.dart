@@ -19,6 +19,7 @@ import 'package:kartommy/ui/track_map.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/bad_line.dart';
+import 'support/befriend.dart';
 import 'support/fake_device.dart';
 import 'support/fonts.dart';
 import 'support/kart_simulator.dart';
@@ -185,8 +186,11 @@ void main() {
     setUp(phones.begin);
     tearDown(phones.finish);
 
-    test('nobody can watch unless the driver allows it', () async {
+    test('nobody can watch when the driver turns it off', () async {
+      final b = await phones.phone('b', as: 'ana@example.com');
       final a = await phones.phone('a');
+      await befriend(a.sync!, b.sync!);
+      await a.setWatchable(false);
       final kart = FakeDevice();
       await a.connect(kart);
       await a.selectTrack(KartSimulator.track);
@@ -200,11 +204,16 @@ void main() {
 
     test('a friend sees the same laps, and the end', () async {
       final b = await phones.phone('b', as: 'ana@example.com');
+      final c = await phones.phone('c', as: 'eve@example.com');
       final a = await phones.phone('a');
-      await a.setWatchable(true);
       final kart = FakeDevice();
       await a.connect(kart);
       await a.selectTrack(KartSimulator.track);
+      // Without friends there is nobody to send it to.
+      await a.startSession();
+      expect(a.sender.state, SenderState.off);
+      await a.stopSession();
+      await befriend(a.sync!, b.sync!);
       await a.startSession();
       kart.drive(0, 110);
       await until(() => a.sender.state == SenderState.live, 'the sender');
@@ -212,6 +221,13 @@ void main() {
       final drive = LiveDrive.fromServer((list['streams'] as List).single)!;
       expect(drive.driver, 'vlad');
       expect(drive.mine, isFalse);
+      // Someone else on the same server sees nothing.
+      final others = c.sync!.serverVia(HttpClient())!;
+      expect((await others.liveStreams())['streams'], isEmpty);
+      await expectLater(
+        others.watchLive(drive.id, after: 0, wait: Duration.zero, by: 'x'),
+        throwsA(isA<ItemRefused>()),
+      );
 
       final watcher = LiveWatcher((c) => b.sync!.serverVia(c), drive.id);
       phones.cleanUp.add(() async => watcher.dispose());
@@ -261,7 +277,7 @@ void main() {
       await tester.runAsync(() async {
         b = await phones.phone('b', as: 'ana@example.com');
         a = await phones.phone('a');
-        await a.setWatchable(true);
+        await befriend(a.sync!, b.sync!);
         await a.connect(kart);
         await a.selectTrack(batalha.layouts.first);
         await a.startSession();
@@ -295,11 +311,12 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('kartommy_live');
     final app = AppController(Store(dir));
     await app.load();
-    expect(app.watchable, isFalse);
-    await app.setWatchable(true);
+    // On until the user says otherwise, which then lasts.
+    expect(app.watchable, isTrue);
+    await app.setWatchable(false);
     final again = AppController(Store(dir));
     await again.load();
-    expect(again.watchable, isTrue);
+    expect(again.watchable, isFalse);
     expect(jsonEncode(await app.store.loadSettings()), contains('watchable'));
     await dir.delete(recursive: true);
   });

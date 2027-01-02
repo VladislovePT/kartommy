@@ -60,10 +60,8 @@ class _TransferScreenState extends State<TransferScreen> {
   @override
   void initState() {
     super.initState();
-    final people = widget.app.sync!.friends.people;
-    if (people.length == 1) {
-      _friend = (id: people.single.id, name: people.single.name);
-    }
+    final people = widget.app.takers(widget.session.event);
+    if (people.length == 1) _friend = people.single;
     // Drivers change while the kart stands still, so the first guess is the
     // time between two stops that nobody else was offered yet.
     final stops = [
@@ -160,12 +158,11 @@ class _TransferScreenState extends State<TransferScreen> {
         spacing: 8,
         runSpacing: 4,
         children: [
-          for (final f in widget.app.sync!.friends.people)
+          for (final p in widget.app.takers(widget.session.event))
             ChoiceChip(
-              label: Text(f.name),
-              selected: f.id == friend?.id,
-              onSelected: (_) =>
-                  setState(() => _friend = (id: f.id, name: f.name)),
+              label: Text(p.name),
+              selected: p.id == friend?.id,
+              onSelected: (_) => setState(() => _friend = p),
             ),
         ],
       ),

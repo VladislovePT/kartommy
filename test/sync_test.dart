@@ -9,12 +9,14 @@ import 'package:kartommy/core/lap_timer.dart';
 import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/sync/access_login.dart';
+import 'package:kartommy/sync/friends.dart';
 import 'package:kartommy/sync/sync_controller.dart';
 import 'package:kartommy/sync/transfers.dart';
 import 'package:kartommy_server/access.dart';
 import 'package:kartommy_server/server.dart';
 
 import '../server/test/fake_access.dart';
+import 'support/befriend.dart';
 import 'support/fake_device.dart';
 import 'support/kart_simulator.dart';
 
@@ -518,6 +520,7 @@ void main() {
 
     access.email = 'friend@example.com';
     final vlad = await signedIn('vlad');
+    await befriend(ana.sync, vlad.sync);
     final mine = await vlad.drive(110);
     var friend = vlad.sync.friends.people.single;
     expect(vlad.sync.friends.myName, 'friend');
@@ -591,7 +594,7 @@ void main() {
     expect(laps.first.mine, isFalse);
     expect([for (final l in laps) l.us], [for (final l in laps) l.us]..sort());
     // Neither session is shared, and still the lap can be fetched, alone.
-    expect(vlad.sync.friends.people.single.sessions, isEmpty);
+    expect(vlad.sync.friends.people, isEmpty);
     expect(await vlad.sync.downloadLap(track, laps.last), isNull);
     final (timer, samples) = (await vlad.sync.boards.read(
       laps.last,
@@ -671,14 +674,17 @@ void main() {
     );
   });
 
-  /// Ana and Rui have signed in once, so that Vlad can choose them.
+  /// Ana and Rui are friends of Vlad, who can choose them.
   Future<(Phone, Phone, Phone)> team() async {
     access.email = 'ana@example.com';
     final ana = await signedIn('ana');
     access.email = 'rui@example.com';
     final rui = await signedIn('rui');
     access.email = 'vlad@example.com';
-    return (await signedIn('vlad'), ana, rui);
+    final vlad = await signedIn('vlad');
+    await befriend(vlad.sync, ana.sync);
+    await befriend(vlad.sync, rui.sync);
+    return (vlad, ana, rui);
   }
 
   Person person(Phone on, String name) {
@@ -985,6 +991,7 @@ void main() {
 
     access.email = 'friend@example.com';
     final vlad = await signedIn('vlad');
+    await befriend(ana.sync, vlad.sync);
     List<String> seen() => [
       for (final s in vlad.sync.friends.people.single.sessions)
         if (s.info.simulated) s.info.id,
@@ -1016,6 +1023,73 @@ void main() {
       await vlad.sync.download(vlad.sync.friends.people.single, examples[0]),
       isNull,
     );
+  });
+
+  test('friend requests', () async {
+    access.email = 'ana@example.com';
+    final ana = await signedIn('ana');
+    access.email = 'rui@example.com';
+    final rui = await signedIn('rui');
+    access.email = 'vlad@example.com';
+    final vlad = await signedIn('vlad');
+    final to = vlad.sync.friends.code!;
+    expect(vlad.sync.friends.people, isEmpty);
+
+    expect((await ana.sync.findPerson('AAAAAAAA')).$2, contains('Nobody'));
+    final (found, problem) = await ana.sync.findPerson(to);
+    expect(problem, isNull);
+    expect((found!.name, found.tie), ('vlad', Tie.none));
+    expect(await ana.sync.askFriend(to), isNull);
+    expect(await rui.sync.askFriend(to), isNull);
+    expect(ana.sync.friends.sent.single.name, 'vlad');
+    expect(ana.sync.friends.people, isEmpty);
+
+    // They wait, also after the app was closed.
+    await vlad.sync.syncNow();
+    final again = await phone('vlad', vault: vlad.vault);
+    final (a, r) = switch (again.sync.friends.received) {
+      [final a, final r] => (a, r),
+      final other => fail('$other'),
+    };
+    expect((a.name, r.name), ('ana', 'rui'));
+    expect(again.sync.friends.code, to);
+    expect(await vlad.sync.answerFriend(a, accept: true), isNull);
+    expect(await vlad.sync.answerFriend(r, accept: false), isNull);
+    expect(vlad.sync.friends.received, isEmpty);
+    expect(vlad.sync.friends.current.single.name, 'ana');
+
+    // Rui is not told, and can still take it back.
+    await rui.sync.syncNow();
+    expect(rui.sync.friends.sent, hasLength(1));
+    expect(
+      await rui.sync.removeFriend(rui.sync.friends.sent.single.id),
+      isNull,
+    );
+    expect(rui.sync.friends.sent, isEmpty);
+    expect(
+      await vlad.sync.answerFriend(r, accept: true),
+      contains('took this request back'),
+    );
+
+    // What was downloaded outlives a friendship, but not as someone to choose.
+    final info = await ana.drive(110);
+    await ana.app.share(info, true);
+    await ana.sync.syncNow();
+    await vlad.sync.syncNow();
+    final friend = vlad.sync.friends.people.single;
+    expect(vlad.app.takers(null), [a]);
+    expect(await vlad.sync.download(friend, info), isNull);
+    expect(
+      await ana.sync.removeFriend(ana.sync.friends.people.single.id),
+      null,
+    );
+    expect(ana.sync.friends.people, isEmpty);
+    await vlad.sync.syncNow();
+    expect(vlad.sync.friends.current, isEmpty);
+    expect(vlad.sync.friends.people.single.gone, isTrue);
+    expect(vlad.app.takers(null), isEmpty);
+    final later = await phone('vlad', vault: vlad.vault);
+    expect(later.sync.friends.people.single.gone, isTrue);
   });
 
   test('says what is wrong when signing in fails', () async {
