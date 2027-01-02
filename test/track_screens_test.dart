@@ -27,6 +27,7 @@ import 'package:kartommy/ui/glass.dart';
 import 'package:kartommy/ui/leaderboard_screen.dart';
 import 'package:kartommy/ui/lights_view.dart';
 import 'package:kartommy/ui/session_screen.dart';
+import 'package:kartommy/ui/sync_button.dart';
 import 'package:kartommy/ui/theme.dart';
 import 'package:kartommy/ui/track_glow.dart';
 import 'package:kartommy/ui/track_icon.dart';
@@ -846,6 +847,32 @@ void main() {
     expect(find.text('Sign in again'), findsOneWidget);
     expect(find.text('kart.driver@example.com'), findsOneWidget);
     await shot(tester, 'sync_again');
+    app.sync = null;
+    sync.dispose();
+  });
+
+  testWidgets('signed in, the sync button is only a round cloud', (
+    tester,
+  ) async {
+    phone(tester, const Size(393, 852));
+    final vault = _Vault()
+      ..value =
+          '{"server":"https://127.0.0.1:9","clientId":"c",'
+          '"tokenEndpoint":"https://127.0.0.1:9/token","access":"a",'
+          '"refresh":null,"expires":"2099-01-01T00:00:00Z",'
+          '"email":"kart.driver@example.com"}';
+    final sync = SyncController(app, app.store, vault: vault);
+    app.sync = sync;
+    await tester.runAsync(sync.load);
+    await tester.pumpWidget(KarTommyApp(app));
+    await tester.pump();
+    final button = find.byType(SyncButton);
+    Finder inside(Finder what) => find.descendant(of: button, matching: what);
+    expect(find.byTooltip('Sync now'), findsOneWidget);
+    expect(inside(find.byType(Text)), findsNothing);
+    expect(inside(find.byIcon(Icons.cloud_done_outlined)), findsOneWidget);
+    expect(tester.getSize(button), const Size.square(48));
+    await shot(tester, 'home_signed_in');
     app.sync = null;
     sync.dispose();
   });
