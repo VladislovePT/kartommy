@@ -175,8 +175,16 @@ void main() {
       sender.add(point(1));
       await phones.startServer(port);
       await until(() => watcher.points.length == 2, 'the second point');
-      final list = await SyncServer(login, HttpClient()).liveStreams();
-      final drive = LiveDrive.fromServer((list['streams'] as List).single)!;
+      // The server has to ask what is driven again. The answer comes with the
+      // next part, and only then is the drive in the list.
+      final server = SyncServer(login, HttpClient());
+      var streams = const <dynamic>[];
+      for (var i = 0; streams.isEmpty; i++) {
+        if (i > 100) fail('The drive did not come back to the list');
+        streams = (await server.liveStreams())['streams'] as List;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      final drive = LiveDrive.fromServer(streams.single)!;
       expect(drive.info.kart, '390 cc');
       expect(drive.mine, isTrue);
     });
