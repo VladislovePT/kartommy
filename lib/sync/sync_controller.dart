@@ -332,13 +332,27 @@ class SyncController extends ChangeNotifier {
     }
   }
 
-  Future<void>? _updatingEvents;
+  Future<void>? _updatingEvents, _nextEvents;
+
+  /// How many changes to events the user made since the app was opened.
+  int _eventChanges = 0;
 
   /// Brings the events up to date, and what each side lacks: the user's best
   /// lap and drives there, the lap to beat here.
-  Future<void> _updateEvents(AccessLogin login) =>
-      _updatingEvents ??= _eventsNow(login)
+  Future<void> _updateEvents(AccessLogin login) {
+    final running = _updatingEvents;
+    if (running == null) {
+      return _updatingEvents = _eventsNow(login)
           .whenComplete(() => _updatingEvents = null);
+    }
+    // That one may have asked the server before the latest change, so there is
+    // one more after it, for everybody who asks until then.
+    return _nextEvents ??= running.catchError((_) {}).then((_) {
+      _nextEvents = null;
+      if (_disposed || _login != login) return null;
+      return _updateEvents(login);
+    });
+  }
 
   /// For the pages about events, which cannot wait for the next sync. Returns
   /// what went wrong, for the user.
@@ -356,8 +370,15 @@ class SyncController extends ChangeNotifier {
   Future<void> _eventsNow(AccessLogin login) async {
     final server = SyncServer(login, _client);
     try {
-      final answer = await server.events();
-      if (_login != login) return;
+      Map<String, dynamic> answer;
+      int changes;
+      do {
+        changes = _eventChanges;
+        answer = await server.events();
+        if (_login != login) return;
+        // Else it can be from before what the user changed meanwhile, such as
+        // leaving an event.
+      } while (changes != _eventChanges);
       await events.update(answer);
       await _reportDrives(server);
       for (final event in [...events.all]) {
@@ -468,11 +489,11 @@ class SyncController extends ChangeNotifier {
     Object value = const <String, Object>{},
     String refused = _eventChanged,
   }) async {
-    final problem = await _ask(
-      (server) async =>
-          events.put(await server.changeEvent(method, path, value)),
-      refused: refused,
-    );
+    final problem = await _ask((server) async {
+      final answer = await server.changeEvent(method, path, value);
+      _eventChanges++;
+      await events.put(answer);
+    }, refused: refused);
     if (problem == null || problem == refused) unawaited(refreshEvents());
     return problem;
   }
@@ -593,6 +614,7 @@ class SyncController extends ChangeNotifier {
           // Somebody else was first.
           if (e.status != 404) rethrow;
         }
+        _eventChanges++;
         await events.remove(event.id);
       }, refused: _eventChanged);
 
