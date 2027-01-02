@@ -216,7 +216,7 @@ void main() {
       MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: karTommyTheme(),
-        home: SettingsScreen(app),
+        home: Scaffold(body: SingleChildScrollView(child: SettingsList(app))),
       ),
     );
     await tester.tap(find.text('Dashboards'));

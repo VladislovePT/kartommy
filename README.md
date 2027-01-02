@@ -466,8 +466,8 @@ server, unless you choose another one on that page. To run your own, see
   <tr>
     <td width="50%" align="center" valign="top">
       <b>A friend request</b><br>
-      <img src="docs/screenshots/friend_request.png" width="230" alt="Friends tab: Vlad wants to be your friend, with buttons to accept or decline, and the switch for being watched live"><br>
-      In the Friends tab. The number on it says that something waits for you.
+      <img src="docs/screenshots/friend_request.png" width="230" alt="Friends page: Vlad wants to be your friend, with buttons to accept or decline, and the switch for being watched live"><br>
+      On the Friends page, which the button at the top right opens. The number on that button says that something waits for you.
     </td>
     <td width="50%" align="center" valign="top">
       <b>Add a friend</b><br>
@@ -481,7 +481,7 @@ server, unless you choose another one on that page. To run your own, see
   request, and nothing is shared until you accept it. If you decline, the other person is not
   told and cannot ask again. Type their code if you change your mind.
 - **Friends watch you live** while your phone records, as long as it has internet. The switch
-  "Friends can watch me live" in the Friends tab turns that off. It is on at first, but a phone
+  "Friends can watch me live" on the Friends page turns that off. It is on at first, but a phone
   that had the app before version 1.49 keeps the choice it had.
 - **Remove a friend** with the button at the top of their page. Both of you stop seeing each
   other's sessions and drives at once. What was downloaded stays.
@@ -507,15 +507,20 @@ server, unless you choose another one on that page. To run your own, see
 
 <table>
   <tr>
-    <td width="50%" align="center" valign="top">
+    <td width="33%" align="center" valign="top">
       <b>Your own</b><br>
       <img src="docs/screenshots/profile_edit.png" width="230" alt="The page with Ana's picture, name, a link to SWS and a name on Instagram"><br>
-      The button with the badge, at the top of the Friends tab.
+      The button with the badge, at the top of the Friends page.
     </td>
-    <td width="50%" align="center" valign="top">
+    <td width="33%" align="center" valign="top">
+      <b>Crop your picture</b><br>
+      <img src="docs/screenshots/crop.png" width="230" alt="The chosen picture with a circle on it, a slider to zoom, and the button Use picture"><br>
+      Drag and zoom until the circle shows what you want.
+    </td>
+    <td width="33%" align="center" valign="top">
       <b>What friends see</b><br>
       <img src="docs/screenshots/profile_friend.png" width="230" alt="Ana's page with picture, name, and buttons for SWS and Instagram"><br>
-      Press a friend in the Friends tab. The buttons open their pages.
+      Press a friend on the Friends page. The buttons open their pages.
     </td>
   </tr>
 </table>
@@ -791,7 +796,7 @@ screen in the kart, whichever dashboard is on.
   Give the phone in the kart a hotspot and the team sees you again about a second later.
   Without one you still get your delta, and the drive is recorded as always.
 - **Outside an event** your friends can watch, unless you turn off "Friends can watch me
-  live" in the Friends tab.
+  live" on the Friends page.
 
 ## Settings and updates
 

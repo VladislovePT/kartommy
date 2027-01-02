@@ -88,7 +88,7 @@ void main() {
 
     // Vlad asks Ana.
     await tester.pumpWidget(KarTommyApp(vlad));
-    await tap(find.text('Friends'));
+    await tap(find.byTooltip('Friends'));
     expect(find.textContaining('Nobody here yet'), findsOneWidget);
     await tap(find.text('Add a friend'));
     final send = find.widgetWithText(FilledButton, 'Send friend request');
@@ -112,7 +112,7 @@ void main() {
     // Ana sees it as soon as she looks.
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(KarTommyApp(ana));
-    await tap(find.text('Friends'));
+    await tap(find.byTooltip('Friends'));
     await waitFor(tester, find.text('Vlad wants to be your friend'));
     await tester.pump(const Duration(seconds: 1));
     final live = find.widgetWithText(
