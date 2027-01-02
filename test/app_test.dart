@@ -18,6 +18,7 @@ import 'package:kartommy/core/racebox_protocol.dart';
 import 'support/kart_simulator.dart';
 
 import 'package:kartommy/core/track.dart';
+import 'package:kartommy/core/session_type.dart';
 import 'package:kartommy/core/weather.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/device/kart_device.dart';
@@ -138,6 +139,64 @@ void main() {
     expect(SessionInfo.fromJson(old).weather, isNull);
     expect(SessionInfo.fromJson(old).toJson(), old);
     expect(SessionInfo.fromJson({...old, 'weather': 'fog'}).weather, isNull);
+  });
+
+  test('a session outside an event is practice until corrected', () async {
+    await app.connect(kart);
+    await app.saveTrack(KartSimulator.track);
+    await app.startSession();
+    kart.drive(0, 110);
+    final info = (await app.stopSession())!;
+    expect(info.type, SessionType.practice);
+    // The same file as before there were types, so it is not sent again.
+    expect(info.toJson().keys, isNot(contains('type')));
+
+    await app.setType(info, SessionType.sprint);
+    final again = AppController(Store(dir));
+    await again.load();
+    final saved = again.sessions.single;
+    expect(saved.type, SessionType.sprint);
+    expect(saved.withWeather(Weather.wet).type, SessionType.sprint);
+    expect(
+      saved.part('x', startedAt: DateTime(2027), timer: null).type,
+      SessionType.sprint,
+    );
+  });
+
+  test('every type survives being saved, in an event and without one', () {
+    for (final event in [null, 'e1']) {
+      for (final type in SessionType.values) {
+        final json = SessionInfo(
+          id: 'a',
+          startedAt: DateTime(2027),
+          deviceName: '',
+          event: event,
+          type: type,
+        ).toJson();
+        expect(SessionInfo.fromJson(json).type, type);
+        // Which older apps and the event go by.
+        expect(json['qualifying'] == true, type == SessionType.qualifying);
+      }
+    }
+  });
+
+  test('sessions of an event from before there were types', () {
+    final json = SessionInfo(
+      id: 'a',
+      startedAt: DateTime(2027),
+      deviceName: '',
+      event: 'e1',
+      type: null,
+    ).toJson();
+    expect(json.keys, isNot(contains('type')));
+    final race = SessionInfo.fromJson(json);
+    expect((race.type, race.raced), (null, true));
+    expect(race.toJson(), json);
+    final before = {...json, 'qualifying': true};
+    expect(SessionInfo.fromJson(before).type, SessionType.qualifying);
+    expect(SessionInfo.fromJson(before).toJson(), before);
+    // From a newer app.
+    expect(SessionInfo.fromJson({...json, 'type': 'drift'}).type, isNull);
   });
 
   test('the map look is saved, and nonsense in the file is ignored', () async {

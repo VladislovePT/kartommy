@@ -178,6 +178,19 @@ void main() {
         );
     await settle(tester);
     await shot(tester, 'transfer_session');
+    // The list only builds what is near the screen.
+    await tester.scrollUntilVisible(
+      find.text('Another driver?'),
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(SessionScreen),
+            matching: find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axis == Axis.vertical,
+            ),
+          )
+          .first,
+    );
     await tester.ensureVisible(find.text('Another driver?'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Another driver?'));

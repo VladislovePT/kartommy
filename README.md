@@ -321,6 +321,19 @@ These tracks are included, with details, layout, numbered corners and satellite 
   session. The best lap ever, the ghost and the list of sessions are for that kart only.
 - **Clear or wet:** say so before you start, or later on the page of the session. "Wet" goes
   back to clear by itself the next day. The list of sessions shows which were wet.
+- **What kind of session:** a drive is practice, and in an [event](#sport) the app knows by
+  itself whether it was the qualifying, a sprint race or an endurance stint. Each has its own
+  icon in the list. Raced without an event? Change it on the page of the session.
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <b>Your sessions at a track</b><br>
+      <img src="docs/screenshots/session_types.png" width="230" alt="Four sessions of Batalha, each with the icon of its kind: an endurance stint, a sprint race, a qualifying and practice"><br>
+      Hourglass: endurance stint. Flag: sprint race. Stopwatch: qualifying. Graduation cap: practice.
+    </td>
+  </tr>
+</table>
 
 ### See where the fastest laps brake
 

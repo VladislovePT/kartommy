@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../core/kart.dart';
 import '../core/lap_timer.dart';
+import '../core/session_type.dart';
 import '../core/weather.dart';
 import '../data/store.dart';
 import '../sync/driver_profile.dart';
@@ -16,6 +17,7 @@ import 'home_screen.dart';
 import 'kart_picker.dart';
 import 'pages.dart';
 import 'session_screen.dart';
+import 'session_type_picker.dart';
 import 'storage.dart';
 import 'theme.dart';
 
@@ -379,12 +381,15 @@ class _PersonSessionsState extends State<PersonSessions> {
     final downloaded = friend == null
         ? !_onlyInCloud(s)
         : _sync!.friends.isDownloaded(friend, s);
+    final type = app.typeOf(s);
     return ListTile(
+      leading: SessionTypeIcon(type),
       title: Text(formatDate(s.startedAt)),
       subtitle: _details(
         s,
         friend,
         [
+          if (type != SessionType.practice) ?type?.label,
           count(s.lapCount, 'lap', 'laps'),
           if (s.weather == Weather.wet) 'wet',
           if (s.simulated) 'simulated',
