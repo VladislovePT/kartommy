@@ -476,6 +476,23 @@ server, unless you choose another one on that page. To run your own, see
 - **Remove a friend** with the button at the top of their page. Both of you stop seeing each
   other's sessions and drives at once. What was downloaded stays.
 
+### Delete your account
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <b>What goes and what stays</b><br>
+      <img src="docs/screenshots/delete_account.png" width="230" alt="Delete account page: what is deleted from the server, what stays, and a button to download a session that is only in the cloud"><br>
+      Under Settings > Account and sync > Delete account.
+    </td>
+  </tr>
+</table>
+
+- **At once and for good:** your sessions, profile, friends, leaderboard laps and place in
+  team events go from the server. What is on your phones stays there.
+- **Your events** go to whoever joined the team after you. In a pit plan you become "Former
+  driver", so that the team can race on.
+
 ### Driver profile
 
 <table>
@@ -496,7 +513,7 @@ server, unless you choose another one on that page. To run your own, see
 - **Name, picture, favourite track and links:** SWS, Racefacer, Instagram, Facebook, YouTube and TikTok, all
   optional. For SWS and Racefacer paste the link of your page; for the others your name there
   is enough. A link can only lead to the site it is for.
-- **Public at first:** everyone who uses the same server can open your profile, for example
+- **Public or private:** you choose when you make your account. With a public one, everyone who uses the same server can open your profile, for example
   by pressing your picture on a leaderboard or your name in an event. Turn "Public profile"
   off and only your friends can. Your name stays in events and on leaderboards, and only
   friends see the sessions you share and watch you live.

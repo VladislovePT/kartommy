@@ -38,6 +38,14 @@ label{display:block;margin:0 0 14px;color:#bfc8d3;font-size:15px}
 input{display:block;width:100%;min-height:50px;margin-top:6px;padding:10px 14px;
 border-radius:12px;border:1px solid #4a5563;background:#171b21;color:#f4f6f8;
 font:17px system-ui,-apple-system,Roboto,sans-serif}
+fieldset{margin:0 0 16px;padding:0;border:0}
+legend{padding:0;margin:0 0 8px;color:#bfc8d3;font-size:15px}
+fieldset p{margin:0;font-size:14px}
+.c{display:flex;gap:12px;margin:0 0 8px;padding:12px 14px;border-radius:12px;
+border:1px solid #4a5563;background:#171b21;cursor:pointer}
+.c:has(:checked){border-color:#f4f6f8}
+.c input{flex:none;width:22px;min-height:22px;height:22px;margin:0;accent-color:#4da3ff;color-scheme:dark}
+.c b{display:block;color:#f4f6f8;font-size:17px}
 .or{display:flex;align-items:center;gap:12px;margin:12px 0 20px;color:#bfc8d3}
 .or:before,.or:after{content:"";flex:1;height:1px;background:#2b323c}
 .bad{color:#ff8a8a}
@@ -87,6 +95,18 @@ String _codeField(String value) =>
     '<label>Code of a friend<input name="code" value="${_e(value)}" required '
     'maxlength="20" autocomplete="off" autocapitalize="characters" '
     'autocorrect="off" spellcheck="false"></label>';
+
+/// Nothing is chosen at first, so that nobody is public without knowing.
+String _profileChoice(bool? public) {
+  String choice(String value, String title, String text, bool chosen) =>
+      '<label class="c"><input type="radio" name="profile" value="$value" '
+      'required${chosen ? ' checked' : ''}><span><b>$title</b>$text</span>'
+      '</label>';
+  return '<fieldset><legend>Who can open your driver profile?</legend>'
+      '${choice('public', 'Everyone', 'Anybody with an account here, for example from a leaderboard.', public == true)}'
+      '${choice('private', 'Only friends', 'Others still see your name in events and on leaderboards.', public == false)}'
+      '<p>You can change this in the app at any time.</p></fieldset>';
+}
 
 const _google =
     '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">'
@@ -155,6 +175,7 @@ String newAccountPage(
   String? problem,
   String username = '',
   String code = '',
+  bool? public,
 }) => _page('Create an account', '''
 <p>There is no email address in this account, so keep the password safe. Only the
 owner of this server can give you a new one.</p>
@@ -163,6 +184,7 @@ ${_problem(problem)}
 ${_token(token)}
 ${_usernameField(username)}
 ${_passwordField('Password, at least 10 characters', 'password', 'new')}
+${_profileChoice(public)}
 ${asksCode ? _codeField(code) : ''}
 <button>Create account</button>
 </form>
@@ -188,16 +210,24 @@ ${_back(token)}
 ''');
 
 /// For somebody new who came with Google or Microsoft.
-String codePage(String token, {String? problem}) => _page('Welcome', '''
-<p>You are new here. Type the code of a friend who already uses KarTommy. They
-find it in the app under Friends &gt; Add a friend.</p>
+String welcomePage(
+  String token, {
+  required String server,
+  required bool asksCode,
+  String? problem,
+  String code = '',
+  bool? public,
+}) => _page('Welcome', '''
+<p>You are new here, so this makes an account for you.${asksCode ? ' Type the code of a friend who already uses KarTommy. They find it in the app under Friends &gt; Add a friend.' : ''}</p>
 ${_problem(problem)}
-<form method="post" action="/oauth/code">
+<form method="post" action="/oauth/join">
 ${_token(token)}
-${_codeField('')}
-<button>Continue</button>
+${asksCode ? _codeField(code) : ''}
+${_profileChoice(public)}
+<button>Create account</button>
 </form>
 ${_back(token)}
+${_whose(server)}
 ''');
 
 String donePage(String back) => _page(

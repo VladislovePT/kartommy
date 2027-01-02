@@ -164,10 +164,27 @@ void main() {
     return finish(await via(google, browser, page, google.note));
   }
 
+  /// Fills in the page for somebody new.
+  Future<Page> join(
+    Browser browser,
+    Page page, {
+    String code = '',
+    String? profile = 'public',
+  }) => browser.post('/oauth/join', {
+    't': page.token,
+    'code': code,
+    'profile': ?profile,
+  });
+
   Future<String> codeOf(String key) async =>
       (await call('GET', '/api/people', key: key)).$2['code'] as String;
 
-  Future<Page> create(String username, String code, {String? pass}) async {
+  Future<Page> create(
+    String username,
+    String code, {
+    String? pass,
+    String? profile = 'public',
+  }) async {
     final (browser, page) = await begin();
     final form = await browser.get('/oauth/new?t=${page.token}');
     return browser.post('/oauth/new', {
@@ -175,6 +192,7 @@ void main() {
       'username': username,
       'password': pass ?? password,
       'code': code,
+      'profile': ?profile,
     });
   }
 
@@ -350,17 +368,15 @@ void main() {
     );
     expect(asked.text, contains('code of a friend'));
     expect(Directory('${dir.path}/ana@example.com').existsSync(), isFalse);
-    final wrong = await browser.post('/oauth/code', {
-      't': page.token,
-      'code': 'AAAAAAAA',
-    });
+    final wrong = await join(browser, page, code: 'AAAAAAAA');
     expect(wrong.text, contains('Nobody here has this code'));
     final code = await codeOf(key);
     final ana = await finish(
-      await browser.post('/oauth/code', {
-        't': page.token,
-        'code': ' ${code.substring(0, 4).toLowerCase()} ${code.substring(4)}',
-      }),
+      await join(
+        browser,
+        page,
+        code: ' ${code.substring(0, 4).toLowerCase()} ${code.substring(4)}',
+      ),
     );
     // Vlad sees who came.
     final people = (await call('GET', '/api/people', key: key)).$2;
@@ -395,26 +411,25 @@ void main() {
 
   test('admins need no code, and nobody does when it is open', () async {
     final (browser, page) = await begin();
-    await finish(
-      await via(
-        google,
-        browser,
-        page,
-        (n) => google.note(n, subject: '4', email: 'boss@example.com'),
-      ),
+    final boss = await via(
+      google,
+      browser,
+      page,
+      (n) => google.note(n, subject: '4', email: 'boss@example.com'),
     );
+    expect(boss.text, isNot(contains('code of a friend')));
+    await finish(await join(browser, boss));
     await http.close(force: true);
     open = true;
     await start();
     final (other, begun) = await begin();
-    await finish(
-      await via(
-        google,
-        other,
-        begun,
-        (n) => google.note(n, subject: '5', email: 'bea@example.com'),
-      ),
+    final bea = await via(
+      google,
+      other,
+      begun,
+      (n) => google.note(n, subject: '5', email: 'bea@example.com'),
     );
+    await finish(await join(other, bea));
     await finish(await create('carl', ''));
   });
 
@@ -428,9 +443,7 @@ void main() {
       page,
       (n) => microsoft.note(n, verified: null),
     );
-    final key = await finish(
-      await browser.post('/oauth/code', {'t': asked.token, 'code': code}),
-    );
+    final key = await finish(await join(browser, asked, code: code));
     final me = (await call('GET', '/api/me', key: key)).$2;
     expect(me['email'], 'vlad@example.com (Microsoft)');
     expect((await call('GET', '/api/people', key: key)).$2['name'], 'Vlad');
@@ -495,6 +508,212 @@ void main() {
     await finish(await enter('dora', 'fresh start 9'));
   });
 
+  test('somebody new chooses who can open the profile', () async {
+    final key = await vlad();
+    final code = await codeOf(key);
+    final none = await create('dora', code, profile: null);
+    expect(none.text, contains('Choose who can open'));
+    expect(none.text, isNot(contains(' checked')));
+    expect(Directory('${dir.path}/dora@password').existsSync(), isFalse);
+
+    Future<bool> public(String key) async =>
+        (await call('GET', '/api/people', key: key)).$2['profile']['public']
+            as bool;
+    final dora = await finish(await create('dora', code, profile: 'private'));
+    expect(await public(dora), isFalse);
+    expect(await public(await finish(await create('carl', code))), isTrue);
+    final id = (await call('GET', '/api/people', key: dora)).$2['id'];
+    expect((await call('GET', '/api/people/$id', key: key)).$1, 404);
+
+    final (browser, page) = await begin();
+    final asked = await via(
+      google,
+      browser,
+      page,
+      (n) => google.note(n, subject: '3', email: 'ana@example.com'),
+    );
+    final again = await join(browser, asked, code: code, profile: null);
+    expect(again.text, allOf(contains('Choose who can open'), contains(code)));
+    expect(Directory('${dir.path}/ana@example.com').existsSync(), isFalse);
+    final ana = await finish(
+      await join(browser, again, code: code, profile: 'private'),
+    );
+    expect(await public(ana), isFalse);
+    // The choice and the name both stay.
+    await restart();
+    expect(await public(ana), isFalse);
+    expect((await call('GET', '/api/people', key: ana)).$2['name'], 'Vlad');
+    await call('PUT', '/api/name', key: ana, json: {'name': 'Ana'});
+    expect(await public(ana), isFalse);
+  });
+
+  test('deleting an account leaves nothing of it', () async {
+    final key = await vlad();
+    final code = await codeOf(key);
+    final ana = await finish(await create('ana', code));
+    final bob = await finish(await create('bob', code));
+    final phone2 = await finish(await enter('ana', password));
+    for (final k in [ana, bob]) {
+      final id = (await call('GET', '/api/people', key: k)).$2['id'];
+      await call('POST', '/api/friends/$id/accept', key: key);
+    }
+    final anaId = (await call('GET', '/api/people', key: ana)).$2['id'];
+    final vladId = (await call('GET', '/api/people', key: key)).$2['id'];
+    await call('POST', '/api/friends/code/${await codeOf(ana)}', key: bob);
+    await call(
+      'PUT',
+      '/api/items/session/s1',
+      key: ana,
+      json: {'id': 's1', 'shared': true},
+    );
+
+    final info = {
+      'name': 'Race',
+      'kind': 'endurance',
+      'track': {'id': 'x'},
+      'at': '2027-01-02T10:00:00Z',
+    };
+    // One of hers alone, one that she began, and one where she drives.
+    await call('PUT', '/api/events/alone', key: ana, json: info);
+    final hers = (await call(
+      'PUT',
+      '/api/events/hers',
+      key: ana,
+      json: info,
+    )).$2;
+    await call('PUT', '/api/events/his', key: key, json: info);
+    final join = {'code': hers['code'], 'shares': true};
+    await call('POST', '/api/events/hers/join', key: key, json: join);
+    await call(
+      'PUT',
+      '/api/events/hers/lap',
+      key: ana,
+      json: {
+        'us': 50000000,
+        'at': '2027-01-02T10:00:00Z',
+        'data': base64Encode([1, 2, 3]),
+      },
+    );
+    for (final (k, id) in [(ana, 'r1'), (key, 'r2')]) {
+      final result = {'laps': 3, 'bestUs': 5, 'at': '2027-01-02T10:00:00Z'};
+      await call('PUT', '/api/events/hers/results/$id', key: k, json: result);
+    }
+    final photo = await call(
+      'PUT',
+      '/api/events/hers/photos/$anaId',
+      key: key,
+      json: {
+        'data': base64Encode([1, 2, 3]),
+      },
+    );
+    final planned = await call(
+      'PUT',
+      '/api/events/hers/plan',
+      key: key,
+      json: {
+        'after': photo.$2['rev'],
+        'plan': {
+          'drivers': [
+            {'id': anaId, 'name': 'Ana', 'member': anaId},
+            {'id': 'd2', 'name': 'Vlad', 'member': vladId},
+          ],
+          'stints': [
+            {'driver': anaId, 'ms': 1000},
+            {'driver': 'd2', 'ms': 1000},
+          ],
+        },
+      },
+    );
+    expect(planned.$1, 200);
+
+    Future<void> offer(String id, String from, Object? to) async {
+      final json = {
+        'to': to,
+        'session': 's1',
+        'info': {'id': id},
+      };
+      final put = await call(
+        'PUT',
+        '/api/transfers/$id',
+        key: from,
+        json: json,
+      );
+      expect(put.$1, 200);
+      await call('PUT', '/api/transfers/$id/data', key: from, json: 'abc');
+    }
+
+    await offer('t1', ana, vladId);
+    await offer('t2', key, anaId);
+    await call('POST', '/api/live/drive', key: ana, json: {'info': {}});
+    expect(
+      (await call('GET', '/api/live', key: key)).$2['streams'],
+      hasLength(1),
+    );
+
+    expect((await call('DELETE', '/api/me')).$1, 401);
+    expect((await call('DELETE', '/api/me', key: ana)).$1, 200);
+
+    Future<void> check() async {
+      for (final k in [ana, phone2]) {
+        expect((await call('GET', '/api/items', key: k)).$1, 401);
+      }
+      final people = (await call('GET', '/api/people', key: key)).$2;
+      expect([for (final p in people['people']) p['name']], ['bob']);
+      expect((await call('GET', '/api/people', key: bob)).$2['sent'], isEmpty);
+      expect((await call('GET', '/api/people/$anaId', key: key)).$1, 404);
+      expect((await call('GET', '/api/live', key: key)).$2['streams'], isEmpty);
+      final transfers = (await call('GET', '/api/transfers', key: key)).$2;
+      expect(transfers, {'sent': [], 'received': []});
+      final events = (await call('GET', '/api/events', key: key)).$2['events'];
+      expect({for (final e in events) e['id']}, {'hers', 'his'});
+      final left = events.firstWhere((e) => e['id'] == 'hers');
+      expect(left['captain'], vladId);
+      expect(left['members'], hasLength(1));
+      expect([for (final r in left['results']) r['id']], ['r2']);
+      expect(left['pit']['photos'], isEmpty);
+      expect(left['pit']['rev'], greaterThan(planned.$2['rev'] as int));
+      final plan = left['pit']['plan'];
+      expect(plan['drivers'][0]['name'], 'Former driver');
+      expect(plan['stints'][0]['driver'], plan['drivers'][0]['id']);
+      expect(plan['drivers'][1]['name'], 'Vlad');
+      // Nothing on the disk names her, or has the mark made from her account.
+      for (final f in dir.listSync(recursive: true)) {
+        expect(f.path, isNot(anyOf(contains('ana@'), contains(anaId))));
+        if (f is! File) continue;
+        final text = latin1.decode(f.readAsBytesSync());
+        expect(text, isNot(contains('ana@password')), reason: f.path);
+        expect(text, isNot(contains(anaId as String)), reason: f.path);
+      }
+    }
+
+    await check();
+    await restart();
+    await check();
+
+    // The name is free again, and whoever takes it starts with nothing.
+    final next = await finish(await create('ana', code));
+    expect((await call('GET', '/api/items', key: next)).$2, isEmpty);
+    expect((await call('GET', '/api/people', key: next)).$2['people'], isEmpty);
+    expect((await call('GET', '/api/events', key: next)).$2['events'], isEmpty);
+  });
+
+  test('finishes a deletion that was cut off', () async {
+    await http.close(force: true);
+    final rest = File('${dir.path}/deleted-abc/session/s1.json');
+    await rest.create(recursive: true);
+    await start();
+    expect(rest.parent.parent.existsSync(), isFalse);
+  });
+
+  test('a login that was under way does not bring an account back', () async {
+    final code = await codeOf(await vlad());
+    final key = await finish(await create('dora', code));
+    final late = await enter('dora', password);
+    expect((await call('DELETE', '/api/me', key: key)).$1, 200);
+    expect((await call('POST', '/oauth/token', form: exchange(late))).$1, 400);
+    expect(Directory('${dir.path}/dora@password').existsSync(), isFalse);
+  });
+
   test('nobody can keep guessing', () async {
     final code = await codeOf(await vlad());
     await create('dora', code);
@@ -526,6 +745,10 @@ void main() {
     expect((await call('GET', '/api/items/track/home', note: note)).$2, {
       'name': 'H',
     });
+    // His other phones could send everything again.
+    final (status, answer) = await call('DELETE', '/api/me', note: note);
+    expect(status, 409);
+    expect(answer['error'], contains('Cloudflare Access'));
     final bad = access.note(email: 'vlad@example.com', audience: 'x');
     expect((await call('GET', '/api/items', note: bad, key: key)).$1, 403);
   });

@@ -158,8 +158,15 @@ class SignIn {
   /// Whose friend code it is.
   final Future<String?> Function(String code) personByCode;
 
-  /// Called for somebody new, with the name to begin with and who let them in.
-  final Future<void> Function(String who, String? name, String? friend) welcome;
+  /// Called for somebody new, with the name to begin with, who let them in, and
+  /// whether everyone may open their profile.
+  final Future<void> Function(
+    String who,
+    String? name,
+    String? friend, {
+    required bool public,
+  })
+  welcome;
 
   static const clientId = 'kartommy-app';
 
@@ -238,8 +245,8 @@ class SignIn {
         await _return(q, settings.google!);
       case ('POST', '/oauth/microsoft') when settings.microsoft != null:
         await _return(q, settings.microsoft!);
-      case ('POST', '/oauth/code'):
-        await _code(q);
+      case ('POST', '/oauth/join'):
+        await _newcomer(q);
       case ('POST', '/oauth/password') when settings.passwords:
         await _password(q);
       case ('GET', '/oauth/new') when settings.passwords:
@@ -341,8 +348,10 @@ class SignIn {
         !sameText(ticket.challenge, proof)) {
       return _json(q, 400, {'error': 'invalid_grant'});
     }
+    final key = await accounts.addPhone(ticket.who);
+    if (key == null) return _json(q, 400, {'error': 'invalid_grant'});
     _json(q, 200, {
-      'access_token': await accounts.addPhone(ticket.who),
+      'access_token': key,
       'token_type': 'bearer',
       // It works until the phone signs out, or is not used for over a year.
       'expires_in': const Duration(days: 3650).inSeconds,
@@ -420,36 +429,54 @@ class SignIn {
       await person.create();
       return _done(q, visit, person.who);
     }
-    if (settings.open || admins.contains(person.who)) {
-      return _join(q, visit, person, null);
-    }
     visit.newcomer = person;
-    _page(q, 200, codePage(visit.token));
+    _page(
+      q,
+      200,
+      welcomePage(visit.token, server: _server, asksCode: _asksCode(person)),
+    );
   }
 
-  Future<void> _code(HttpRequest q) async {
+  bool _asksCode(_Newcomer person) =>
+      !settings.open && !admins.contains(person.who);
+
+  Future<void> _newcomer(HttpRequest q) async {
     final form = await _form(q);
     final visit = _visit(q, form['t']);
     final person = visit.newcomer;
     if (person == null) return _page(q, 200, _choose(visit));
-    final friend = await _friend(q, form['code']);
-    if (friend == null) {
-      return _page(q, 200, codePage(visit.token, problem: _noCode));
-    }
-    await _join(q, visit, person, friend);
-  }
+    final asksCode = _asksCode(person), public = _public(form);
+    void again(String problem) => _page(
+      q,
+      200,
+      welcomePage(
+        visit.token,
+        server: _server,
+        asksCode: asksCode,
+        problem: problem,
+        code: form['code'] ?? '',
+        public: public,
+      ),
+    );
 
-  Future<void> _join(
-    HttpRequest q,
-    _Visit visit,
-    _Newcomer person,
-    String? friend,
-  ) async {
-    _mayJoin(q);
-    await person.create();
-    await welcome(person.who, person.name, friend);
+    if (public == null) return again(_noChoice);
+    final friend = asksCode ? await _friend(q, form['code']) : null;
+    if (asksCode && friend == null) return again(_noCode);
+    // Perhaps in another window, a moment ago.
+    if (!await accounts.exists(person.who)) {
+      _mayJoin(q);
+      await person.create();
+      await welcome(person.who, person.name, friend, public: public);
+    }
     _done(q, visit, person.who);
   }
+
+  /// Who may open the profile. Null when nothing was chosen.
+  static bool? _public(Map<String, String> form) => switch (form['profile']) {
+    'public' => true,
+    'private' => false,
+    _ => null,
+  };
 
   // Username and password.
 
@@ -471,6 +498,7 @@ class SignIn {
     final form = await _form(q);
     final visit = _visit(q, form['t']);
     final username = _username(form), password = form['password'] ?? '';
+    final public = _public(form);
     void again(String problem) => _page(
       q,
       200,
@@ -481,6 +509,7 @@ class SignIn {
         problem: problem,
         username: username,
         code: form['code'] ?? '',
+        public: public,
       ),
     );
 
@@ -491,6 +520,7 @@ class SignIn {
       );
     }
     if (_weak(password, username) case final problem?) return again(problem);
+    if (public == null) return again(_noChoice);
     final friend = settings.open ? null : await _friend(q, form['code']);
     if (!settings.open && friend == null) return again(_noCode);
     _mayJoin(q);
@@ -498,7 +528,7 @@ class SignIn {
       return again('Somebody already has this username. Choose another one.');
     }
     final who = Accounts.passwordFolder(username);
-    await welcome(who, null, friend);
+    await welcome(who, null, friend, public: public);
     _done(q, visit, who);
   }
 
@@ -521,6 +551,7 @@ class SignIn {
   }
 
   static const _wrongPassword = 'The username or the password is wrong.';
+  static const _noChoice = 'Choose who can open your driver profile.';
   static const _noCode =
       'Nobody here has this code. Your friend finds theirs in the app under '
       'Friends > Add a friend.';

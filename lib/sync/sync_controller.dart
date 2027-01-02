@@ -205,6 +205,47 @@ class SyncController extends ChangeNotifier {
     _others.clear();
   }
 
+  bool _deleting = false;
+  bool get deleting => _deleting;
+
+  /// Deletes the account on the server and signs out. What is on this phone
+  /// stays. Returns what went wrong, for the user.
+  Future<String?> deleteAccount() async {
+    if (_deleting) return null;
+    if (isRecording()) return 'Finish your drive first.';
+    _deleting = true;
+    _timer?.cancel();
+    notifyListeners();
+    try {
+      // What is under way would otherwise arrive in between.
+      await _running;
+      final problem = await _ask(
+        (server) => server.deleteAccount(),
+        refused:
+            'Your server needs an update before the app can delete your '
+            'account.',
+        explain: true,
+      );
+      if (problem != null && needsSignIn) {
+        return 'The server does not know this phone any more. If you deleted '
+            'the account just now, it is gone and you can sign out. Otherwise '
+            'sign in again first.';
+      }
+      if (problem != null) return problem;
+      await signOut();
+      for (final t in transfers.queued.toList()) {
+        await transfers.remove(t.id);
+      }
+      _state = SyncState();
+      await _save();
+      await local.accountDeleted();
+      return null;
+    } finally {
+      _deleting = false;
+      notifyListeners();
+    }
+  }
+
   /// Something on this phone changed. Waits a moment for more to come.
   void changed() => _soon(const Duration(seconds: 3));
 
@@ -222,7 +263,7 @@ class SyncController extends ChangeNotifier {
   Future<void> _save() => store.saveSync(_state.toJson());
 
   Future<void> syncNow() {
-    if (_login == null || isRecording()) return Future.value();
+    if (_login == null || _deleting || isRecording()) return Future.value();
     if (_running case final running?) {
       _again = true;
       return running;

@@ -174,8 +174,21 @@ class Archive {
     if (rev == null && await photo.exists()) await photo.delete();
   });
 
-  Future<void> _saveProfile(String name, Profile profile) async {
-    await _write(_profileFile(root), {'name': name, ...profile.toJson()});
+  /// Whether everyone here can open the profile, and not only friends.
+  Future<void> setPublic(bool public) => _inOrder(
+    () => _saveProfile(
+      _name,
+      Profile(
+        links: _profile.links,
+        photo: _profile.photo,
+        track: _profile.track,
+        public: public,
+      ),
+    ),
+  );
+
+  Future<void> _saveProfile(String? name, Profile profile) async {
+    await _write(_profileFile(root), {'name': ?name, ...profile.toJson()});
     _name = name;
     _profile = profile;
   }

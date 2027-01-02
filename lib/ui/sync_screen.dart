@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../sync/access_login.dart';
 import '../sync/sync_controller.dart';
+import 'delete_account_screen.dart';
 import 'home_screen.dart';
 import 'pages.dart';
 import 'storage.dart';
@@ -209,6 +210,20 @@ class _SyncScreenState extends State<SyncScreen> {
         'everywhere also goes from your other phones. Signing out '
         'deletes nothing.',
         style: Kt.label,
+      ),
+      const SizedBox(height: 8),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          style: TextButton.styleFrom(foregroundColor: Kt.danger),
+          onPressed: sync.signingIn
+              ? null
+              : () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(builder: (_) => DeleteAccountScreen(sync)),
+                ),
+          child: const Text('Delete account'),
+        ),
       ),
     ];
   }
