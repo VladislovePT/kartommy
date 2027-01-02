@@ -62,6 +62,9 @@ class _Refusal implements Exception {
 
 /// The web service:
 ///   GET    /healthz                 no login, for update.sh: {ok, version, busy}
+///   GET    /                        no login: what this is, for people
+///   GET    /.well-known/microsoft-identity-association.json
+///                                   no login: whose application it is there
 ///   GET    /signin                  no login: sends the browser on to the app
 ///   *      /oauth/..., /.well-known/oauth-authorization-server
 ///                                   no login: signing in, see sign_in.dart

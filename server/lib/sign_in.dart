@@ -186,7 +186,9 @@ class SignIn {
   /// Answers what has to do with signing in. Returns false for the rest.
   Future<bool> handle(HttpRequest q) async {
     final path = q.uri.path;
-    if (path != '/.well-known/oauth-authorization-server' &&
+    if (path != '/' &&
+        path != '/.well-known/oauth-authorization-server' &&
+        path != '/.well-known/microsoft-identity-association.json' &&
         !path.startsWith('/oauth/')) {
       return false;
     }
@@ -214,6 +216,17 @@ class SignIn {
           'grant_types_supported': ['authorization_code'],
           'token_endpoint_auth_methods_supported': ['none'],
           'code_challenge_methods_supported': ['S256'],
+        });
+      case ('GET', '/'):
+        _page(q, 200, homePage(_server));
+      case ('GET', '/.well-known/microsoft-identity-association.json')
+          when settings.microsoft != null:
+        // Shows Microsoft that this address belongs to the same owner as the
+        // application there.
+        _json(q, 200, {
+          'associatedApplications': [
+            {'applicationId': settings.microsoft!.clientId},
+          ],
         });
       case ('POST', '/oauth/register'):
         await _register(q);
