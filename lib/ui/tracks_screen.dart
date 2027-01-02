@@ -7,6 +7,7 @@ import 'pages.dart';
 import 'supported_tracks_screen.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
+import 'track_icon.dart';
 import 'track_builder_screen.dart';
 
 class TracksScreen extends StatelessWidget {
@@ -61,6 +62,7 @@ class TracksScreen extends StatelessWidget {
   Widget _venue(BuildContext context, Venue v) => _tile(
     selected: allLayouts(v)
         .any((l) => l.layouts.any((t) => t.id == app.selectedTrack?.id)),
+    icon: (color) => TrackIcon(v, color: color),
     title: v.name,
     subtitle: [
       v.place.isEmpty ? 'Your own track' : v.place,
@@ -72,6 +74,7 @@ class TracksScreen extends StatelessWidget {
 
   Widget _tile({
     required bool selected,
+    required Widget Function(Color color) icon,
     required String title,
     required String subtitle,
     required Widget trailing,
@@ -80,14 +83,34 @@ class TracksScreen extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 8),
     child: Card(
       clipBehavior: Clip.antiAlias,
+      shape: selected
+          ? const RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(22)),
+              side: BorderSide(color: Kt.slow, width: 1.5),
+            )
+          : null,
       child: ListTile(
-        leading: Icon(
-          selected ? Icons.check_circle : Icons.circle_outlined,
-          color: Kt.slow,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        leading: SizedBox(
+          width: TrackIcon.size,
+          child: Center(child: icon(selected ? Kt.slow : Kt.good)),
         ),
         title: Text(title),
         subtitle: Text(subtitle),
-        trailing: trailing,
+        trailing: selected
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    color: Kt.slow,
+                    semanticLabel: 'Chosen',
+                  ),
+                  const SizedBox(width: 4),
+                  trailing,
+                ],
+              )
+            : trailing,
         onTap: onTap,
       ),
     ),
@@ -134,6 +157,7 @@ class TracksScreen extends StatelessWidget {
           for (final t in app.ownTracks)
             _tile(
               selected: app.selectedTrack?.id == t.id,
+              icon: (color) => Icon(Icons.flag_outlined, color: color),
               title: t.name,
               subtitle: t.sectors.isEmpty
                   ? 'No sectors'

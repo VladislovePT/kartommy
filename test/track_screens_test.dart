@@ -421,6 +421,20 @@ void main() {
     await tester.ensureVisible(find.text('Only a line'));
     await settle(tester);
     await shot(tester, 'track_icons_end');
+
+    // The same when choosing one.
+    await tester.runAsync(() => app.selectTrack(leiria.layouts.first));
+    await tester.tap(find.text('Drive'));
+    await settle(tester);
+    await tester.tap(find.text(leiria.name));
+    await settle(tester);
+    expect(find.byType(TrackIcon), findsAtLeast(5));
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    await shot(tester, 'choose_track');
+    await tester.scrollUntilVisible(find.text('Only a line'), 200);
+    await settle(tester);
+    await tester.tap(find.text('Only a line'));
+    await waitUntil(tester, () => app.selectedTrack?.id == 'mine');
   });
 
   testWidgets('every included track has its page', (tester) async {
