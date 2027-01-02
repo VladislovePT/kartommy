@@ -115,8 +115,8 @@ class TeamEvent {
 
   final String id, code;
 
-  /// Email address of who made it.
-  final String captain;
+  /// Email address of who made it, or who took over from them.
+  String captain;
 
   /// Name, kind, track, kart, time and qualifying.
   Map<String, Object?> details;
@@ -397,14 +397,87 @@ class Events {
 
   Future<bool> removeMember(String id, String email) => change(id, (e) async {
     if (email == e.captain) return false;
+    return _takeOut(e, email);
+  });
+
+  Future<bool> _takeOut(TeamEvent e, String email) async {
     if (e.members.remove(email) == null) return false;
     if (e.beat == email) e.beat = null;
     for (final m in e.members.values) {
       if (m.asked == email) m.asked = null;
     }
-    await _deleteLap(id, email);
+    await _deleteLap(e.id, email);
     return true;
-  });
+  }
+
+  /// Somebody leaves the server. Their drives go too, and whoever joined next
+  /// becomes the captain in their place. An event without anyone else goes.
+  Future<void> forget(String email) async {
+    for (final id in _all.keys.toList()) {
+      final e = _all[id];
+      if (e == null) continue;
+      if (e.captain == email && e.members.keys.every((m) => m == email)) {
+        await delete(id, email);
+        continue;
+      }
+      if (!e.members.containsKey(email) &&
+          !e.results.values.any((r) => r['by'] == email) &&
+          !_inPlan(e, email)) {
+        continue;
+      }
+      Future<bool> out(TeamEvent e) async {
+        await _takeOut(e, email);
+        e.results.removeWhere((_, r) => r['by'] == email);
+        if (e.captain == email) e.captain = e.members.keys.first;
+        return true;
+      }
+
+      _inPlan(e, email)
+          ? await _changePlan(id, (e) async {
+              await _hideInPlan(e, email);
+              return out(e);
+            })
+          : await change(id, out);
+    }
+  }
+
+  static List<Map<dynamic, dynamic>> _maps(Object? list) => [
+    if (list is List)
+      for (final x in list)
+        if (x is Map) x,
+  ];
+
+  bool _inPlan(TeamEvent e, String email) {
+    final id = _personId(email);
+    return _maps(
+      e.plan?['drivers'],
+    ).any((d) => d['member'] == id || d['id'] == id);
+  }
+
+  /// The team may be racing by this plan, so the stints stay, without saying
+  /// whose they were.
+  Future<void> _hideInPlan(TeamEvent e, String email) async {
+    final person = _personId(email);
+    final plan = jsonDecode(jsonEncode(e.plan)) as Map;
+    for (final d in _maps(plan['drivers'])) {
+      if (d['member'] != person && d['id'] != person) continue;
+      final old = d['id'], id = 'former-${_newCode()}';
+      d
+        ..['id'] = id
+        ..['name'] = 'Former driver'
+        ..remove('member');
+      for (final s in _maps(plan['stints'])) {
+        if (s['driver'] == old) s['driver'] = id;
+      }
+      if (e.photos.remove(old) != null) {
+        final file = photoFile(e.id, old as String);
+        if (await file.exists()) await file.delete();
+      }
+    }
+    e
+      ..plan = plan
+      ..planChange = null;
+  }
 
   Future<void> _deleteLap(String id, String email) async {
     final file = lapFile(id, email);

@@ -166,6 +166,7 @@ class Friends {
 
   /// Asks [other], or accepts when they asked first. Returns what is wrong.
   Future<String?> ask(String email, String other) => _inOrder(() async {
+    if (!_all.containsKey(other)) return 'This person is not here any more.';
     switch (tie(email, other)) {
       case Tie.me:
         return 'This is your own code.';
@@ -204,6 +205,27 @@ class Friends {
       await _save(_all[other]!.copy()..wants.remove(email));
     }
     await _save(_all[email]!.copy()..wants.remove(other));
+  });
+
+  /// Somebody leaves, whose folder is gone already. Should the server stop in
+  /// between, then [open] leaves them out.
+  Future<void> forget(String email) => _inOrder(() async {
+    final old = _all.remove(email);
+    if (old == null) return;
+    _byId.remove(_personId(email));
+    _byCode.remove(old.code);
+    for (final other in old.wants) {
+      _wantedBy[other]?.remove(email);
+    }
+    for (final p in _all.values.toList()) {
+      if (!p.wants.contains(email) && !p.declined.contains(email)) continue;
+      await _save(
+        p.copy()
+          ..wants.remove(email)
+          ..declined.remove(email),
+      );
+    }
+    _wantedBy.remove(email);
   });
 
   /// One change at a time.

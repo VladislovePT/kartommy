@@ -137,15 +137,50 @@ class Accounts {
   static String _fingerprint(String key) =>
       sha256.convert(utf8.encode(key)).toString();
 
-  /// Signs a phone in and returns its key.
-  Future<String> addPhone(String who) async {
-    final key = randomText(), now = DateTime.now().toUtc();
+  /// Deletes the folder of [who] with everything in it, and signs all their
+  /// phones out. It first gets a name that is nobody's, so that it is gone at
+  /// once, also when the server stops in between.
+  Future<void> delete(String who) async {
+    final gone = Directory('${root.path}/$_deleted${randomText(9)}');
     await _inOrder(() async {
+      await Directory('${root.path}/$who').rename(gone.path);
+      _google.removeWhere((_, person) => person == who);
+      _phones.removeWhere((_, phone) => phone.who == who);
+      await _savePhones();
+    });
+    try {
+      await gone.delete(recursive: true);
+    } on FileSystemException catch (e) {
+      // For example when an upload was still writing there.
+      stderr.writeln('Could not delete all of ${gone.path} yet: $e');
+    }
+  }
+
+  static const _deleted = 'deleted-';
+
+  /// Finishes what [delete] could not. For when the server starts.
+  static Future<void> cleanUp(Directory root) async {
+    if (!await root.exists()) return;
+    await for (final dir in root.list()) {
+      if (dir is! Directory) continue;
+      final name = dir.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
+      if (name.startsWith(_deleted) && !name.contains('@')) {
+        await dir.delete(recursive: true);
+      }
+    }
+  }
+
+  /// Signs a phone in and returns its key. Null when the account was deleted in
+  /// the meantime.
+  Future<String?> addPhone(String who) async {
+    final key = randomText(), now = DateTime.now().toUtc();
+    return _inOrder(() async {
+      if (!await exists(who)) return null;
       _phones.removeWhere((_, p) => now.difference(p.used) > maxUnused);
       _phones[_fingerprint(key)] = _Phone(who, now, now);
       await _savePhones();
+      return key;
     });
-    return key;
   }
 
   /// Whose phone has this key, or null.

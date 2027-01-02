@@ -137,6 +137,11 @@ class LiveStream {
       if (!m.shown && m.age < messageLife) m.toJson(),
   ];
 
+  void end() {
+    ended = true;
+    _tell();
+  }
+
   void _tell() {
     final told = _news;
     _news = Completer();
@@ -210,6 +215,15 @@ class LiveStreams {
 
   /// Whether someone is driving live, so that a restart would be noticed.
   bool get busy => all.any((s) => !s.ended && s.age < _keepBusy);
+
+  /// Ends and forgets the drives of somebody who leaves.
+  void forget(String email) {
+    _streams.removeWhere((_, s) {
+      if (s.email != email) return false;
+      s.end();
+      return true;
+    });
+  }
 
   LiveStream? operator [](String id) =>
       all.where((s) => s.id == id).firstOrNull;

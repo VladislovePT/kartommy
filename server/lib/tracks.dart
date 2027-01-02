@@ -517,10 +517,20 @@ class Submissions {
     return null;
   });
 
-  Future<void> remove(String key) => _inOrder(() async {
+  Future<void> remove(String key) => _inOrder(() => _delete(key));
+
+  Future<void> _delete(String key) async {
     if (_all.remove(key) == null) return;
     final file = _file(key);
     if (await file.exists()) await file.delete();
+  }
+
+  /// Somebody leaves. Tracks that were approved stay on the list, which does not
+  /// say who sent them.
+  Future<void> forget(String email) => _inOrder(() async {
+    for (final MapEntry(:key, :value) in _all.entries.toList()) {
+      if (value.by == email) await _delete(key);
+    }
   });
 
   /// Puts it on the list, with the changes of the admin in [corrected]. Returns

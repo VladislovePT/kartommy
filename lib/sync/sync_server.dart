@@ -116,6 +116,10 @@ class SyncServer {
     );
   }
 
+  /// Deletes the account with everything in it.
+  Future<void> deleteAccount() async =>
+      (await _open('DELETE', '/api/me', item: 'account')).drain<void>();
+
   Future<Map<String, RemoteItem>> items() async => {
     for (final MapEntry(:key, :value) in (await _json(
       await _open('GET', '/api/items'),

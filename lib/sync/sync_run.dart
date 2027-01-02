@@ -61,6 +61,13 @@ abstract interface class SyncLocal {
   /// The IDs of the tracks that the sessions here were driven on.
   Set<String> get drivenTracks;
 
+  /// The sessions whose recording is in the cloud and not on this phone.
+  List<SessionInfo> get onlyInCloud;
+
+  /// The account is gone: nothing here is shared or published any more, and
+  /// what was only in the cloud leaves the list.
+  Future<void> accountDeleted();
+
   File dataFile(String sessionId);
   Future<void> saveData(String sessionId, Stream<List<int>> bytes);
 }

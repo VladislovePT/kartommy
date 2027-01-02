@@ -252,6 +252,43 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('says what goes and what stays before an account is deleted', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.runAsync(() async {
+      await app.store.deleteData('s0');
+      await app.load();
+    });
+    await show(tester, SyncScreen(app.sync!));
+    await tester.scrollUntilVisible(find.text('Delete account'), 200);
+    await shot('account_page');
+    await tester.tap(find.text('Delete account'));
+    await tester.pumpAndSettle();
+    expect(find.text('One session is only in the cloud'), findsOneWidget);
+    await shot('delete_account');
+    await tester.scrollUntilVisible(
+      find.text('Delete my account'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Delete my account'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('This cannot be undone.'), findsOneWidget);
+    await shot('delete_account_sure');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(app.sync!.signedIn, isTrue);
+
+    // It fits a small phone with large text too.
+    tester.view.physicalSize = const Size(320, 568) * 2;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await close(tester);
+  });
+
   testWidgets('without a limit there is no bar', (tester) async {
     await open(tester, limit: null);
     await show(tester, SyncScreen(app.sync!));

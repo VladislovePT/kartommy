@@ -66,6 +66,9 @@ class _Refusal implements Exception {
 ///   *      /oauth/..., /.well-known/oauth-authorization-server
 ///                                   no login: signing in, see sign_in.dart
 ///   GET    /api/me                  {email, version}
+///   DELETE /api/me                  deletes the account with everything that
+///                                   belongs to it, for good. Not when the person
+///                                   came through Cloudflare Access
 ///   GET    /api/items               {KIND/ID: {rev, deleted, data}}
 ///   GET    /api/items/KIND/ID       the item
 ///   PUT    /api/items/KIND/ID       {rev}
@@ -236,8 +239,15 @@ class KartommyServer {
   );
 
   /// Gives somebody new a name, and asks the friend who let them in.
-  Future<void> _welcome(String who, String? name, String? friend) async {
+  Future<void> _welcome(
+    String who,
+    String? name,
+    String? friend, {
+    required bool public,
+  }) async {
     final archive = await _open(who);
+    // Before anybody can look.
+    await archive.setPublic(public);
     if (name != null && archive.name == null) {
       final clean = name.replaceAll(RegExp(r'[\x00-\x1f\x7f\s]+'), ' ').trim();
       if (clean.isNotEmpty) {
@@ -250,6 +260,7 @@ class KartommyServer {
   }
 
   Future<HttpServer> start(Object address, int port) async {
+    await Accounts.cleanUp(folder);
     // Before the first new person comes in.
     await _friends;
     if (signIn != null) await _signIn;
@@ -297,8 +308,30 @@ class KartommyServer {
   Future<Map<String, dynamic>> _track(String id) async =>
       (await _tracks)[id] ?? (throw const _Refusal(404, 'Not supported'));
 
-  /// Whose request it is.
-  Future<String> _who(HttpRequest request) async {
+  /// Those whose account is being deleted right now.
+  final _leaving = <String>{};
+
+  /// Deletes an account. First what is elsewhere, so that the person can try
+  /// again when something goes wrong.
+  Future<void> _delete(String who) async {
+    if (!_leaving.add(who)) throw const _Refusal(409, 'Already under way');
+    try {
+      await (await _events).forget(who);
+      await (await _transfers).forget(who);
+      await (await _submissions).forget(who);
+      _live.forget(who);
+      await (await _accounts).delete(who);
+    } finally {
+      if (!await Directory('${folder.path}/$who').exists()) {
+        _archives.remove(who);
+        await (await _friends).forget(who);
+      }
+      _leaving.remove(who);
+    }
+  }
+
+  /// Whose request it is, and whether Cloudflare Access said so.
+  Future<(String, bool)> _who(HttpRequest request) async {
     final note = request.headers.value(AccessGuard.header);
     if (signIn != null && (guard == null || note == null)) {
       final key = request.headers.value('authorization') ?? '';
@@ -306,10 +339,13 @@ class KartommyServer {
           ? (await _accounts).byKey(key.substring(7))
           : null;
       if (who == null) throw const _Refusal(401, 'Sign in first');
-      return who;
+      if (_leaving.contains(who)) {
+        throw const _Refusal(409, 'This account is being deleted.');
+      }
+      return (who, false);
     }
     try {
-      return await guard!.email(note);
+      return (await guard!.email(note), true);
     } on NotAllowed catch (e) {
       stderr.writeln('Refused: ${e.reason}');
       throw _Refusal(403, e.reason);
@@ -356,8 +392,9 @@ class KartommyServer {
           return _json(response, await _track(id));
       }
     }
-    final email = await _who(request);
-    final archive = await _open(email);
+    final (email, throughAccess) = await _who(request);
+    // Cloudflare Access lets in people who have nothing here yet.
+    final archive = await _open(email, create: throughAccess);
     final friends = await _friends;
     await friends.meet(email);
     switch ((request.method, path)) {
@@ -368,6 +405,18 @@ class KartommyServer {
               : await (await _accounts).label(email),
           'version': version,
         });
+      case ('DELETE', ['api', 'me']):
+        // Their other phones would stay signed in there, and send everything
+        // again.
+        if (throughAccess) {
+          throw const _Refusal(
+            409,
+            'This server leaves the login to Cloudflare Access, so the app '
+            'cannot delete your account. Ask the owner of the server to do it.',
+          );
+        }
+        await _delete(email);
+        _json(response, {'ok': true});
       case ('GET', ['api', 'items']):
         _json(response, archive.index());
       case (final method, ['api', 'items', final kind, final id])
@@ -418,7 +467,7 @@ class KartommyServer {
           case 'GET':
             _json(response, {
               'id': _personId(who),
-              'name': _name(who, await _open(who)),
+              'name': await _nameOf(who),
               'tie': friends.tie(email, who).name,
             });
           case 'POST':
@@ -469,7 +518,7 @@ class KartommyServer {
         if (profile == null) throw const _Refusal(404, 'Not public');
         _json(response, {
           'id': person,
-          'name': _name(who!, await _open(who)),
+          'name': await _nameOf(who!),
           'tie': friends.tie(email, who).name,
           ...profile.toJson(),
         });
@@ -499,7 +548,7 @@ class KartommyServer {
                   _mayWatch(events, friends, s, email))
                 {
                   'id': s.id,
-                  'name': _name(s.email, await _open(s.email)),
+                  'name': await _nameOf(s.email),
                   'mine': s.email == email,
                   'person': _personId(s.email),
                   'event': s.event,
@@ -572,7 +621,7 @@ class KartommyServer {
         _json(response, {
           'id': event.id,
           ...event.details,
-          'captain': _name(event.captain, await _open(event.captain)),
+          'captain': await _nameOf(event.captain),
           'people': event.members.length,
           'joined': event.members.containsKey(email),
         });
@@ -605,7 +654,7 @@ class KartommyServer {
             {
               'id': key,
               'rev': s.rev,
-              'by': _name(s.by, await _open(s.by)),
+              'by': await _nameOf(s.by),
               'track': s.track,
               'note': s.note,
               'at': s.at,
@@ -710,7 +759,6 @@ class KartommyServer {
       };
 
   Future<Map<String, Object?>> _eventFor(TeamEvent e, String email) async {
-    Future<String> name(String who) async => _name(who, await _open(who));
     return {
       'id': e.id,
       'code': e.code,
@@ -721,7 +769,7 @@ class KartommyServer {
         for (final MapEntry(key: who, value: m) in e.members.entries.toList())
           {
             'id': _personId(who),
-            'name': await name(who),
+            'name': await _nameOf(who),
             'photo': ?(await _visible(await _friends, email, who))?.photo,
             'me': who == email,
             'role': m.role.name,
@@ -730,7 +778,7 @@ class KartommyServer {
             'board': m.board,
             // Nobody else's business.
             'asked': who == email && m.asked != null
-                ? await name(m.asked!)
+                ? await _nameOf(m.asked!)
                 : null,
           },
       ],
@@ -738,7 +786,7 @@ class KartommyServer {
         for (final MapEntry(:key, :value) in e.results.entries.toList())
           {
             'id': key,
-            'driver': value['driver'] ?? await name(value['by'] as String),
+            'driver': value['driver'] ?? await _nameOf(value['by'] as String),
             'laps': value['laps'],
             'bestUs': value['bestUs'],
             'qualifying': ?value['qualifying'],
@@ -991,7 +1039,16 @@ class KartommyServer {
   static String _name(String email, Archive archive) =>
       archive.name ?? email.split('@').first;
 
-  /// Everyone who has ever signed in.
+  /// The same for anybody. The owner may have deleted the folder of somebody who
+  /// is still in an event.
+  Future<String> _nameOf(String email) async => await _isHere(email)
+      ? _name(email, await _open(email))
+      : 'Deleted account';
+
+  Future<bool> _isHere(String email) =>
+      Directory('${folder.path}/$email').exists();
+
+  /// Everyone who has an account.
   Future<List<String>> _emails() async => [
     if (await folder.exists())
       await for (final dir in folder.list())
@@ -1003,7 +1060,7 @@ class KartommyServer {
 
   Future<List<Object>> _named(List<String> emails) async => [
     for (final email in emails)
-      {'id': _personId(email), 'name': _name(email, await _open(email))},
+      {'id': _personId(email), 'name': await _nameOf(email)},
   ];
 
   Future<List<Object>> _people(List<String> emails) async {
@@ -1031,6 +1088,7 @@ class KartommyServer {
 
   /// What [email] may see of [who]. Null when that is only the name.
   Future<Profile?> _visible(Friends friends, String email, String who) async {
+    if (!await _isHere(who)) return null;
     final profile = (await _open(who)).profile;
     return profile.public || who == email || friends.are(email, who)
         ? profile
@@ -1123,7 +1181,7 @@ class KartommyServer {
             for (final l in b.laps)
               {
                 'person': _personId(l.email),
-                'name': l.driver ?? _name(l.email, await _open(l.email)),
+                'name': l.driver ?? await _nameOf(l.email),
                 'mine': l.email == me && l.driver == null,
                 // Someone else who drove has no profile here.
                 if (l.driver == null)
@@ -1177,7 +1235,7 @@ class KartommyServer {
     final all = await _transfers;
     Future<Map<String, String>> who(String email) async => {
       'id': _personId(email),
-      'name': _name(email, await _open(email)),
+      'name': await _nameOf(email),
     };
     return {
       'sent': [
@@ -1233,7 +1291,7 @@ class KartommyServer {
       case ('POST', 'accept'):
         final from = all[id]?.from;
         if (from == null) throw gone;
-        final sender = _name(from, await _open(from));
+        final sender = await _nameOf(from);
         final bool done;
         try {
           done = await all.accept(
@@ -1331,10 +1389,16 @@ class KartommyServer {
 
   static final _email = RegExp(r'^[a-z0-9._+-]{1,100}@[a-z0-9.-]{1,100}$');
 
-  Future<Archive> _open(String email) {
+  /// Only with [create] for somebody who has no folder yet, so that nobody comes
+  /// back after their account was deleted.
+  Future<Archive> _open(String email, {bool create = false}) async {
     // The address is used as the folder name, so that you can tell whose it is.
     if (!_email.hasMatch(email)) {
       throw const _Refusal(403, 'This email address is not supported');
+    }
+    if (_archives[email] case final known?) return known;
+    if (!create && !await _isHere(email)) {
+      throw const _Refusal(404, 'This account was deleted');
     }
     return _archives[email] ??= Archive.open(Directory('${folder.path}/$email'))
         .onError((Object e, StackTrace s) {

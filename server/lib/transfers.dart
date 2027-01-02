@@ -216,12 +216,25 @@ class Transfers {
         final t = _all[id];
         if (t == null || t.from != email) return true;
         if (t.state == TransferState.accepted && !knows) return false;
-        final file = File('${root.path}/$id.json');
-        if (await file.exists()) await file.delete();
-        _all.remove(id);
-        await _deleteData(id);
+        await _delete(id);
         return true;
       });
+
+  /// Somebody leaves. What they handed over and was accepted stays with the
+  /// receiver. What was offered to them stays with the sender, who is no longer
+  /// asked to take it out.
+  Future<void> forget(String email) => _inOrder(() async {
+    for (final t in _all.values.toList()) {
+      if (t.from == email || t.to == email) await _delete(t.id);
+    }
+  });
+
+  Future<void> _delete(String id) async {
+    final file = File('${root.path}/$id.json');
+    if (await file.exists()) await file.delete();
+    _all.remove(id);
+    await _deleteData(id);
+  }
 
   /// One change at a time.
   Future<T> _inOrder<T>(Future<T> Function() change) {

@@ -189,7 +189,7 @@ list of everyone to search. Friends see each other's driver profile, the
 sessions that the other one chose to share, and their live drives. Everything else stays private.
 
 A driver profile has a name, a picture, a favourite track and links. Everyone with an account here can
-open it, unless its owner turns "Public profile" off. Then only friends can. It is not on the
+open it, unless its owner chose "Only friends" when they made the account, or turned "Public profile" off in the app. It is not on the
 web: the picture needs a sign-in too.
 
 When a server from before version 1.49 is updated, everyone on it becomes friends with
@@ -203,7 +203,13 @@ RaceBox are not shown to others.
 When someone stops sharing or deletes a session, it can no longer be downloaded,
 but copies already on a friend's phone stay there.
 
-To remove somebody and what they shared, stop the server, delete their folder in `/data` and
+People can delete their own account in the app, under Settings > Account and sync. Their folder
+goes, and so does what is about them in events, offers, tracks that wait for a review, and the
+lists of their friends. Your own copies of `/data` still have it. This does not work for who
+comes through Cloudflare Access, because their other phones would stay signed in and send
+everything again.
+
+To remove somebody and what they shared yourself, stop the server, delete their folder in `/data` and
 start it again. They are then gone from the lists of their friends too.
 
 ## Leaderboards of published laps

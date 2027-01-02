@@ -1144,6 +1144,109 @@ void main() {
     expect(a.sync.signedIn, isFalse);
   });
 
+  test('deleting the account keeps what is on the phone', () async {
+    final google = FakeService(access, 'google');
+    final port = http.port;
+    Future<void> own() async => http = await KartommyServer(
+      null,
+      Directory('${dir.path}/server'),
+      signIn: SignInSettings(
+        site: Uri.parse('http://127.0.0.1:$port'),
+        google: google.service,
+      ),
+    ).start(InternetAddress.loopbackIPv4, port);
+    await http.close(force: true);
+    await own();
+    Future<String> browser(Uri url) async {
+      final browser = Browser(port);
+      addTearDown(browser.close);
+      final page = await browser.get('${url.path}?${url.query}');
+      final sent = await browser.get('/oauth/google?t=${page.token}');
+      final p = Uri.parse(sent.location!).queryParameters;
+      var done = await browser.post('/oauth/google', {
+        'id_token': google.note(p['nonce']!),
+        'state': p['state']!,
+      });
+      if (!done.text.contains('You are signed in')) {
+        done = await browser.post('/oauth/join', {
+          't': done.token,
+          'profile': 'private',
+        });
+      }
+      return '${done.app}';
+    }
+
+    Future<(AppController, SyncController)> on(String name) async {
+      final app = (await phone(name)).app;
+      final sync = app.sync = SyncController(
+        app,
+        app.store,
+        vault: MemoryVault(),
+        browser: browser,
+        isRecording: () => app.live != null,
+      );
+      addTearDown(sync.dispose);
+      await sync.load();
+      await sync.signIn('http://127.0.0.1:$port');
+      expect(sync.problem, isNull);
+      return (app, sync);
+    }
+
+    final (app, sync) = await on('a');
+    expect(sync.friends.mine!.public, isFalse);
+    final phoneA = phones.first;
+    final kept = await phoneA.drive(110);
+    final lost = await phoneA.drive(110);
+    await app.share(kept, true);
+    await sync.syncNow();
+    final (other, otherSync) = await on('b');
+    expect(other.sessions, hasLength(2));
+
+    expect(await app.leaveInCloud(lost), isNull);
+    expect([for (final s in app.onlyInCloud) s.id], [lost.id]);
+
+    // Without a connection nothing changes.
+    await http.close(force: true);
+    expect(await sync.deleteAccount(), contains('No connection'));
+    expect(sync.signedIn, isTrue);
+    expect(app.sessions, hasLength(2));
+    expect(app.sessions.any((s) => s.shared), isTrue);
+    await own();
+
+    expect(await sync.deleteAccount(), isNull);
+    expect(sync.signedIn, isFalse);
+    expect(sync.deleting, isFalse);
+    expect([for (final s in app.sessions) s.id], [kept.id]);
+    expect(app.sessions.single.shared, isFalse);
+    expect(await app.store.dataFile(kept.id).exists(), isTrue);
+    expect(
+      Directory('${dir.path}/server/vlad@example.com').existsSync(),
+      isFalse,
+    );
+
+    // The other phone keeps its own copies, and cannot delete it again.
+    await otherSync.syncNow();
+    expect(otherSync.needsSignIn, isTrue);
+    expect(await otherSync.deleteAccount(), contains('it is gone'));
+    expect(other.sessions, hasLength(2));
+
+    // A new account starts with what is on the phone, shown to nobody.
+    await sync.signIn('http://127.0.0.1:$port');
+    expect(sync.problem, isNull);
+    expect(sync.cloud!.sizes.keys, [kept.id]);
+    expect([for (final s in app.sessions) s.id], [kept.id]);
+  });
+
+  test('says who can delete the account behind Cloudflare Access', () async {
+    final a = await signedIn('a');
+    final info = await a.drive(110);
+    await a.sync.syncNow();
+    expect(await a.sync.deleteAccount(), contains('Ask the owner'));
+    expect(a.sync.signedIn, isTrue);
+    await a.sync.syncNow();
+    expect(a.sync.cloud!.sizes.keys, [info.id]);
+  });
+
   test('the login moves from Cloudflare to the server itself', () async {
     final a = await signedIn('a');
     final info = await a.drive(110);

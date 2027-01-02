@@ -96,6 +96,9 @@ Press it before publishing an app that needs something new from the server. See 
   (`lib/sync/access_login.dart`) does not know which of the two it talks to. A person is
   their folder name everywhere: an email address only when Google or Cloudflare vouched for
   it, otherwise `NUMBER@microsoft`, which can never be an address.
+- Deleting an account (`KartommyServer._delete`) goes through everything that holds somebody's
+  folder name. Whatever new keeps one outside that folder needs a `forget` there too; the test
+  "deleting an account leaves nothing of it" searches the whole data folder.
 - Friends are kept on the server as who wants whom (`server/lib/friends.dart`). Two people are
   friends when each wants the other, and a request is half of that, so accepting one is a
   single write. The lists are in memory by person, and no request looks through all people.

@@ -1991,6 +1991,27 @@ class AppController extends ChangeNotifier implements SyncLocal {
   }
 
   @override
+  List<SessionInfo> get onlyInCloud => [
+    for (final s in sessions)
+      if (_synced(s) && !isHere(s)) s,
+  ];
+
+  @override
+  Future<void> accountDeleted() async {
+    for (final s in onlyInCloud) {
+      await _removeSession(s);
+    }
+    // Otherwise a new account would show them to others at once.
+    for (final s in sessions) {
+      if (!s.shared && s.published == null) continue;
+      final kept = s.withShared(false).withPublished(null);
+      sessions = [for (final o in sessions) o.id == s.id ? kept : o];
+      await store.saveSession(kept);
+    }
+    notifyListeners();
+  }
+
+  @override
   File dataFile(String sessionId) => store.dataFile(sessionId);
 
   @override
