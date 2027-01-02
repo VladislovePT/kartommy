@@ -78,16 +78,12 @@ class SignInSettings {
     required this.site,
     this.google,
     this.microsoft,
-    this.passwords = false,
     this.open = true,
   });
 
   /// The address of this server, such as https://kart.example.com
   final Uri site;
   final LoginService? google, microsoft;
-
-  /// Whether people can also have a username and password here.
-  final bool passwords;
 
   /// Whether anyone can make an account. Otherwise it takes a friend's code.
   final bool open;
@@ -174,7 +170,6 @@ class SignIn {
   final _tickets = <String, _Ticket>{};
   final _begun = Attempts(100);
   final _failed = Attempts(30);
-  final _failedFor = Attempts(10);
   final _made = Attempts(10, within: const Duration(hours: 1));
 
   String get _site => '${settings.site}'.replaceFirst(RegExp(r'/+$'), '');
@@ -195,8 +190,6 @@ class SignIn {
     } on NotAllowed catch (e) {
       stderr.writeln('Refused: ${e.reason}');
       _page(q, 403, messagePage(e.reason));
-    } on TooBusy {
-      _page(q, 503, messagePage('The server is busy. Try again in a minute.'));
     }
     return true;
   }
@@ -240,26 +233,6 @@ class SignIn {
         await _return(q, settings.microsoft!);
       case ('POST', '/oauth/code'):
         await _code(q);
-      case ('POST', '/oauth/password') when settings.passwords:
-        await _password(q);
-      case ('GET', '/oauth/new') when settings.passwords:
-        final visit = _visit(q, q.uri.queryParameters['t']);
-        _page(
-          q,
-          200,
-          newAccountPage(
-            visit.token,
-            server: _server,
-            asksCode: !settings.open,
-          ),
-        );
-      case ('POST', '/oauth/new') when settings.passwords:
-        await _newAccount(q);
-      case ('GET', '/oauth/change') when settings.passwords:
-        final visit = _visit(q, q.uri.queryParameters['t']);
-        _page(q, 200, changePasswordPage(visit.token));
-      case ('POST', '/oauth/change') when settings.passwords:
-        await _changePassword(q);
       default:
         throw const _Wrong(404, 'There is nothing here.');
     }
@@ -316,16 +289,13 @@ class SignIn {
     _page(q, 200, _choose(visit));
   }
 
-  String _choose(_Visit visit, {String? problem, String username = ''}) =>
-      signInPage(
-        visit.token,
-        server: _server,
-        google: settings.google != null,
-        microsoft: settings.microsoft != null,
-        passwords: settings.passwords,
-        problem: problem,
-        username: username,
-      );
+  String _choose(_Visit visit, {String? problem}) => signInPage(
+    visit.token,
+    server: _server,
+    google: settings.google != null,
+    microsoft: settings.microsoft != null,
+    problem: problem,
+  );
 
   Future<void> _token(HttpRequest q) async {
     final form = await _form(q);
@@ -451,76 +421,6 @@ class SignIn {
     _done(q, visit, person.who);
   }
 
-  // Username and password.
-
-  Future<void> _password(HttpRequest q) async {
-    final form = await _form(q);
-    final visit = _visit(q, form['t']);
-    final username = _username(form);
-    if (!await _rightPassword(q, username, form['password'])) {
-      return _page(
-        q,
-        200,
-        _choose(visit, problem: _wrongPassword, username: username),
-      );
-    }
-    _done(q, visit, Accounts.passwordFolder(username));
-  }
-
-  Future<void> _newAccount(HttpRequest q) async {
-    final form = await _form(q);
-    final visit = _visit(q, form['t']);
-    final username = _username(form), password = form['password'] ?? '';
-    void again(String problem) => _page(
-      q,
-      200,
-      newAccountPage(
-        visit.token,
-        server: _server,
-        asksCode: !settings.open,
-        problem: problem,
-        username: username,
-        code: form['code'] ?? '',
-      ),
-    );
-
-    if (!Accounts.validUsername(username)) {
-      return again(
-        'A username has 3 to 30 letters or digits. It can also have - and _, '
-        'but not at the start.',
-      );
-    }
-    if (_weak(password, username) case final problem?) return again(problem);
-    final friend = settings.open ? null : await _friend(q, form['code']);
-    if (!settings.open && friend == null) return again(_noCode);
-    _mayJoin(q);
-    if (!await accounts.addPassword(username, password)) {
-      return again('Somebody already has this username. Choose another one.');
-    }
-    final who = Accounts.passwordFolder(username);
-    await welcome(who, null, friend);
-    _done(q, visit, who);
-  }
-
-  Future<void> _changePassword(HttpRequest q) async {
-    final form = await _form(q);
-    final visit = _visit(q, form['t']);
-    final username = _username(form), password = form['new'] ?? '';
-    void again(String problem) => _page(
-      q,
-      200,
-      changePasswordPage(visit.token, problem: problem, username: username),
-    );
-
-    if (_weak(password, username) case final problem?) return again(problem);
-    if (!await _rightPassword(q, username, form['password'])) {
-      return again(_wrongPassword);
-    }
-    await accounts.setPassword(username, password);
-    _done(q, visit, Accounts.passwordFolder(username));
-  }
-
-  static const _wrongPassword = 'The username or the password is wrong.';
   static const _noCode =
       'Nobody here has this code. Your friend finds theirs in the app under '
       'Friends > Add a friend.';
@@ -528,40 +428,6 @@ class SignIn {
     429,
     'Too many attempts. Wait a quarter of an hour and try again.',
   );
-
-  static String _username(Map<String, String> form) =>
-      (form['username'] ?? '').trim().toLowerCase();
-
-  static String? _weak(String password, String username) {
-    if (password.length < Password.minLength) {
-      return 'A password has at least ${Password.minLength} characters.';
-    }
-    if (password.length > Password.maxLength) {
-      return 'This password is too long.';
-    }
-    if (username.isNotEmpty && password.toLowerCase().contains(username) ||
-        password.split('').toSet().length < 4) {
-      return 'This password is too easy to guess.';
-    }
-    return null;
-  }
-
-  Future<bool> _rightPassword(
-    HttpRequest q,
-    String username,
-    String? password,
-  ) async {
-    final from = _address(q);
-    if (_failed.tooMany(from) || _failedFor.tooMany(username)) throw _tooOften;
-    if (password != null &&
-        password.length <= Password.maxLength &&
-        await accounts.checkPassword(username, password)) {
-      return true;
-    }
-    _failed.add(from);
-    _failedFor.add(username);
-    return false;
-  }
 
   /// Whose code a newcomer typed.
   Future<String?> _friend(HttpRequest q, String? code) async {

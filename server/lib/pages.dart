@@ -38,8 +38,6 @@ label{display:block;margin:0 0 14px;color:#bfc8d3;font-size:15px}
 input{display:block;width:100%;min-height:50px;margin-top:6px;padding:10px 14px;
 border-radius:12px;border:1px solid #4a5563;background:#171b21;color:#f4f6f8;
 font:17px system-ui,-apple-system,Roboto,sans-serif}
-.or{display:flex;align-items:center;gap:12px;margin:12px 0 20px;color:#bfc8d3}
-.or:before,.or:after{content:"";flex:1;height:1px;background:#2b323c}
 .bad{color:#ff8a8a}
 .links{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:8px}
 .links a{padding:8px 0}
@@ -73,15 +71,6 @@ String _problem(String? text) =>
 
 String _token(String token) =>
     '<input type="hidden" name="t" value="${_e(token)}">';
-
-String _usernameField(String value) =>
-    '<label>Username<input name="username" value="${_e(value)}" required '
-    'maxlength="30" autocomplete="username" autocapitalize="none" '
-    'autocorrect="off" spellcheck="false"></label>';
-
-String _passwordField(String label, String name, String kind) =>
-    '<label>$label<input type="password" name="$name" required '
-    'maxlength="200" autocomplete="$kind-password"></label>';
 
 String _codeField(String value) =>
     '<label>Code of a friend<input name="code" value="${_e(value)}" required '
@@ -121,25 +110,14 @@ String signInPage(
   required String server,
   required bool google,
   required bool microsoft,
-  required bool passwords,
   String? problem,
-  String username = '',
 }) {
   final t = Uri.encodeQueryComponent(token);
   return _page('Sign in to KarTommy', '''
+<p>This makes an account when you have none yet.</p>
 ${_problem(problem)}
 ${google ? '<a class="b w" href="/oauth/google?t=$t">$_google Continue with Google</a>' : ''}
 ${microsoft ? '<a class="b w" href="/oauth/microsoft?t=$t">$_microsoft Continue with Microsoft</a>' : ''}
-${passwords ? '''
-${google || microsoft ? '<div class="or">or</div>' : ''}
-<form method="post" action="/oauth/password">
-${_token(token)}
-${_usernameField(username)}
-${_passwordField('Password', 'password', 'current')}
-<button>Sign in</button>
-</form>
-<div class="links"><a href="/oauth/new?t=$t">Create an account</a>
-<a href="/oauth/change?t=$t">Change password</a></div>''' : ''}
 ${_whose(server)}
 ''');
 }
@@ -147,45 +125,6 @@ ${_whose(server)}
 String _back(String token) =>
     '<div class="links"><a href="/oauth/start?t=${Uri.encodeQueryComponent(token)}">'
     'Back to sign in</a></div>';
-
-String newAccountPage(
-  String token, {
-  required String server,
-  required bool asksCode,
-  String? problem,
-  String username = '',
-  String code = '',
-}) => _page('Create an account', '''
-<p>There is no email address in this account, so keep the password safe. Only the
-owner of this server can give you a new one.</p>
-${_problem(problem)}
-<form method="post" action="/oauth/new">
-${_token(token)}
-${_usernameField(username)}
-${_passwordField('Password, at least 10 characters', 'password', 'new')}
-${asksCode ? _codeField(code) : ''}
-<button>Create account</button>
-</form>
-${_back(token)}
-${_whose(server)}
-''');
-
-String changePasswordPage(
-  String token, {
-  String? problem,
-  String username = '',
-}) => _page('Change password', '''
-<p>Your other phones have to sign in again afterwards.</p>
-${_problem(problem)}
-<form method="post" action="/oauth/change">
-${_token(token)}
-${_usernameField(username)}
-${_passwordField('Password now', 'password', 'current')}
-${_passwordField('New password, at least 10 characters', 'new', 'new')}
-<button>Change password</button>
-</form>
-${_back(token)}
-''');
 
 /// For somebody new who came with Google or Microsoft.
 String codePage(String token, {String? problem}) => _page('Welcome', '''

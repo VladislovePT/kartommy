@@ -1,12 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:pointycastle/export.dart'
-    show Argon2BytesGenerator, Argon2Parameters;
 
 /// 32 random bytes as text, which nobody can guess.
 String randomText([int bytes = 32]) {
@@ -14,81 +10,6 @@ String randomText([int bytes = 32]) {
   return base64Url
       .encode([for (var i = 0; i < bytes; i++) random.nextInt(256)])
       .replaceAll('=', '');
-}
-
-/// Passwords are only kept in a form from which they cannot be read back.
-abstract final class Password {
-  static const minLength = 10, maxLength = 200;
-
-  // Argon2id as OWASP advises it: 19 MB of memory and two rounds. They are
-  // saved with each password, so that they can go up later.
-  static const _memory = 19456, _rounds = 2;
-
-  static Future<void> _last = Future.value();
-  static int _waiting = 0;
-
-  static Future<Map<String, Object>> protect(String password) async {
-    final salt = randomText(16);
-    return {
-      'salt': salt,
-      'memory': _memory,
-      'rounds': _rounds,
-      'hash': await _hash(password, salt, _memory, _rounds),
-    };
-  }
-
-  /// Takes as long when there is no such account, so that the time does not
-  /// tell who has one.
-  static Future<bool> matches(String password, Object? saved) async {
-    if (saved case {
-      'salt': final String salt,
-      'memory': final int memory,
-      'rounds': final int rounds,
-      'hash': final String hash,
-    }) {
-      return sameText(await _hash(password, salt, memory, rounds), hash);
-    }
-    await _hash(password, 'nobody', _memory, _rounds);
-    return false;
-  }
-
-  /// One at a time and beside everything else, because it is heavy on purpose.
-  static Future<String> _hash(
-    String password,
-    String salt,
-    int memory,
-    int rounds,
-  ) {
-    if (_waiting >= 20) throw const TooBusy();
-    _waiting++;
-    final result = _last
-        .then(
-          (_) => Isolate.run(() {
-            final out = Uint8List(32);
-            final text = utf8.encode(password);
-            (Argon2BytesGenerator()..init(
-                  Argon2Parameters(
-                    Argon2Parameters.ARGON2_id,
-                    utf8.encode(salt),
-                    desiredKeyLength: out.length,
-                    iterations: rounds,
-                    memory: memory,
-                    lanes: 1,
-                  ),
-                ))
-                .deriveKey(text, 0, out, 0);
-            return base64Url.encode(out);
-          }),
-        )
-        .whenComplete(() => _waiting--);
-    _last = result.then<void>((_) {}, onError: (_) {});
-    return result;
-  }
-}
-
-/// Too many passwords are being checked.
-class TooBusy implements Exception {
-  const TooBusy();
 }
 
 /// Compares in the same time, wherever the difference is.
@@ -113,8 +34,8 @@ class _Phone {
 /// each person, and the phones that are signed in, in phones.json.
 ///
 /// A person's folder is called after the email address when it is known to be
-/// theirs. Others get a name that can never be an email address: NAME@password,
-/// or a number at "microsoft".
+/// theirs. Those from Microsoft get a name that can never be an email address: a
+/// number at "microsoft".
 class Accounts {
   Accounts._(this.root);
 
@@ -131,8 +52,6 @@ class Accounts {
   /// A phone that was not used for so long has to sign in again.
   static const maxUnused = Duration(days: 400);
 
-  static final _username = RegExp(r'^[a-z0-9][a-z0-9_-]{2,29}$');
-
   static final _email = RegExp(
     r'^[a-z0-9._+-]{1,100}@[a-z0-9-]+(\.[a-z0-9-]+)+$',
   );
@@ -142,8 +61,6 @@ class Accounts {
   static bool validEmail(String email) =>
       email.length <= 200 && _email.hasMatch(email);
 
-  static bool validUsername(String name) => _username.hasMatch(name);
-  static String passwordFolder(String username) => '$username@password';
   static String microsoftFolder(String subject) =>
       '${sha256.convert(utf8.encode(subject)).toString().substring(0, 32)}'
       '@microsoft';
@@ -216,57 +133,6 @@ class Accounts {
     if (await exists(who)) return;
     await _write(_file(who), {'label': '$email (Microsoft)'});
   });
-
-  /// Returns false when the name is taken.
-  Future<bool> addPassword(String username, String password) async {
-    final who = passwordFolder(username);
-    if (await exists(who)) return false;
-    final saved = await Password.protect(password);
-    return _inOrder(() async {
-      if (await exists(who)) return false;
-      await _write(_file(who), {'label': username, 'password': saved});
-      return true;
-    });
-  }
-
-  Future<bool> checkPassword(String username, String password) async {
-    final saved = validUsername(username)
-        ? (await _read(passwordFolder(username)))['password']
-        : null;
-    return Password.matches(password, saved);
-  }
-
-  /// The same from outside the server while it runs, which reads a password each
-  /// time. The phones stay signed in.
-  static Future<bool> replacePassword(
-    Directory root,
-    String username,
-    String password,
-  ) async {
-    final all = Accounts._(root), who = passwordFolder(username);
-    if (!validUsername(username) || !await all._file(who).exists()) {
-      return false;
-    }
-    await _write(all._file(who), {
-      ...await all._read(who),
-      'password': await Password.protect(password),
-    });
-    return true;
-  }
-
-  /// Returns false when there is no such account. All its phones have to sign
-  /// in again.
-  Future<bool> setPassword(String username, String password) async {
-    final who = passwordFolder(username);
-    if (!validUsername(username) || !await exists(who)) return false;
-    final saved = await Password.protect(password);
-    await _inOrder(() async {
-      await _write(_file(who), {...await _read(who), 'password': saved});
-      _phones.removeWhere((_, phone) => phone.who == who);
-      await _savePhones();
-    });
-    return true;
-  }
 
   static String _fingerprint(String key) =>
       sha256.convert(utf8.encode(key)).toString();

@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:kartommy_server/access.dart';
-import 'package:kartommy_server/accounts.dart';
 import 'package:kartommy_server/server.dart';
 import 'package:kartommy_server/sign_in.dart';
 import 'package:test/test.dart';
@@ -14,7 +13,6 @@ import 'fake_access.dart';
 import 'fake_service.dart';
 
 const verifier = 'a-secret-that-only-the-phone-has-0123456789';
-const password = 'green kart 42';
 final challenge = base64Url
     .encode(sha256.convert(utf8.encode(verifier)).bytes)
     .replaceAll('=', '');
@@ -47,7 +45,6 @@ void main() {
       site: Uri.parse('https://kart.example.com'),
       google: google.service,
       microsoft: microsoft.service,
-      passwords: true,
       open: open,
     ),
   ).start(InternetAddress.loopbackIPv4, 0);
@@ -167,26 +164,6 @@ void main() {
   Future<String> codeOf(String key) async =>
       (await call('GET', '/api/people', key: key)).$2['code'] as String;
 
-  Future<Page> create(String username, String code, {String? pass}) async {
-    final (browser, page) = await begin();
-    final form = await browser.get('/oauth/new?t=${page.token}');
-    return browser.post('/oauth/new', {
-      't': form.token,
-      'username': username,
-      'password': pass ?? password,
-      'code': code,
-    });
-  }
-
-  Future<Page> enter(String username, String pass) async {
-    final (browser, page) = await begin();
-    return browser.post('/oauth/password', {
-      't': page.token,
-      'username': username,
-      'password': pass,
-    });
-  }
-
   test('tells the app where to sign in, and refuses other apps', () async {
     final (_, about) = await call(
       'GET',
@@ -287,7 +264,7 @@ void main() {
       'not checked': (n) => google.note(n, verified: false),
       'never checked': (n) => google.note(n, verified: null),
       'a path': (n) => google.note(n, email: '../vlad@example.com'),
-      'a folder of ours': (n) => google.note(n, email: 'vlad@password'),
+      'a folder of ours': (n) => google.note(n, email: 'vlad@microsoft'),
       'nonsense': (n) => 'a.b.c',
       'own signature': (n) => JWT(
         {
@@ -386,8 +363,8 @@ void main() {
 
   test('every page to sign in says whose server it is', () async {
     final (browser, page) = await begin();
-    final form = await browser.get('/oauth/new?t=${page.token}');
-    for (final text in [page.text, form.text]) {
+    final again = await browser.get('/oauth/start?t=${page.token}');
+    for (final text in [page.text, again.text]) {
       expect(text, contains('KarTommy server kart.example.com'));
       expect(text, contains('host your own'));
     }
@@ -415,7 +392,6 @@ void main() {
         (n) => google.note(n, subject: '5', email: 'bea@example.com'),
       ),
     );
-    await finish(await create('carl', ''));
   });
 
   test('Microsoft never opens the account of somebody else', () async {
@@ -446,62 +422,30 @@ void main() {
     );
   });
 
-  test('username and password', () async {
+  test('nobody can keep guessing codes', () async {
     final code = await codeOf(await vlad());
-    expect((await create('ab', code)).text, contains('3 to 30'));
-    expect((await create('../dora', code)).text, contains('3 to 30'));
-    expect(
-      (await create('dora', code, pass: 'short')).text,
-      contains('at least'),
-    );
-    expect(
-      (await create('dora', code, pass: 'dora123456')).text,
-      contains('easy to guess'),
-    );
-    expect((await create('dora', 'nope')).text, contains('Nobody here'));
-    final first = await finish(await create('Dora', code));
-    expect((await create('dora', code)).text, contains('already has'));
-    final me = (await call('GET', '/api/me', key: first)).$2;
-    expect(me['email'], 'dora');
-    final saved = File('${dir.path}/dora@password/account.json');
-    expect(saved.readAsStringSync(), isNot(contains(password)));
-
-    expect((await enter('dora', 'green kart 43')).text, contains('is wrong'));
-    expect((await enter('nobody', password)).text, contains('is wrong'));
-    // What was typed comes back as text, never as part of the page.
-    final odd = await enter('"><b>x', password);
-    expect(odd.text, isNot(contains('<b>x')));
-    await finish(await enter(' DORA ', password));
-
-    // A new password signs the other phones out.
     final (browser, page) = await begin();
-    final changed = await browser.post('/oauth/change', {
-      't': page.token,
-      'username': 'dora',
-      'password': password,
-      'new': 'another kart 7',
-    });
-    final second = await finish(changed);
-    expect((await call('GET', '/api/items', key: first)).$1, 401);
-    expect((await call('GET', '/api/items', key: second)).$1, 200);
-    expect((await enter('dora', password)).text, contains('is wrong'));
-
-    // Forgotten: the owner gives a new one while the server runs.
-    expect(
-      await Accounts.replacePassword(dir, 'dora', 'fresh start 9'),
-      isTrue,
+    await via(
+      google,
+      browser,
+      page,
+      (n) => google.note(n, subject: '6', email: 'eve@example.com'),
     );
-    expect(await Accounts.replacePassword(dir, 'nobody', 'x'), isFalse);
-    await finish(await enter('dora', 'fresh start 9'));
+    Future<Page> enter(String code) =>
+        browser.post('/oauth/code', {'t': page.token, 'code': code});
+    for (var i = 0; i < 30; i++) {
+      expect((await enter('WRONG$i')).status, 200);
+    }
+    expect((await enter(code)).status, 429);
   });
 
-  test('nobody can keep guessing', () async {
-    final code = await codeOf(await vlad());
-    await create('dora', code);
-    for (var i = 0; i < 10; i++) {
-      expect((await enter('dora', 'wrong guess $i')).status, 200);
+  test('there is no way in with a password', () async {
+    final (browser, page) = await begin();
+    expect(page.text, isNot(contains('assword')));
+    for (final path in ['password', 'new', 'change']) {
+      final answer = await browser.post('/oauth/$path', {'t': page.token});
+      expect(answer.status, 404, reason: path);
     }
-    expect((await enter('dora', password)).status, 429);
   });
 
   test('the pages are closed to scripts and other sites', () async {

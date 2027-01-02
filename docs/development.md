@@ -95,7 +95,7 @@ Press it before publishing an app that needs something new from the server. See 
   accounts in `accounts.dart`). It speaks the same OAuth as Cloudflare Access, so the app
   (`lib/sync/access_login.dart`) does not know which of the two it talks to. A person is
   their folder name everywhere: an email address only when Google or Cloudflare vouched for
-  it, otherwise `NAME@password` or `NUMBER@microsoft`, which can never be an address.
+  it, otherwise `NUMBER@microsoft`, which can never be an address.
 - Friends are kept on the server as who wants whom (`server/lib/friends.dart`). Two people are
   friends when each wants the other, and a request is half of that, so accepting one is a
   single write. The lists are in memory by person, and no request looks through all people.

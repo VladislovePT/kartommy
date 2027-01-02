@@ -242,7 +242,7 @@ void main() {
         tracks: folder,
         signIn: SignInSettings(
           site: Uri.parse('https://kart.example.com'),
-          passwords: true,
+          google: LoginService.google('x'),
         ),
       ).start(InternetAddress.loopbackIPv4, 0);
       Future<SyncController> guest(AppController app, String server) async {
