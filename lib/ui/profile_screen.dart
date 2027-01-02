@@ -7,6 +7,9 @@ import '../core/weather.dart';
 import '../data/store.dart';
 import '../sync/friends.dart';
 import '../sync/sync_controller.dart';
+import 'event_parts.dart';
+import 'friend_requests.dart';
+import 'glass.dart';
 import 'home_screen.dart';
 import 'kart_picker.dart';
 import 'pages.dart';
@@ -89,14 +92,12 @@ class FriendTile extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: Kt.line,
-          foregroundColor: Kt.text,
-          child: Text(friend.name.characters.first.toUpperCase()),
-        ),
+        leading: Avatar(friend.name, id: friend.id),
         title: Text(friend.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
-          sessions.isEmpty
+          friend.gone && (app.sync?.signedIn ?? false)
+              ? 'Not a friend any more. What you downloaded is still here.'
+              : sessions.isEmpty
               ? 'Nothing shared yet'
               : [
                   count(sessions.length, 'session', 'sessions'),
@@ -127,6 +128,15 @@ class FriendScreen extends StatelessWidget {
     builder: (context, _) => ListPage(
       app: app,
       title: app.sync?.friends.byId(friendId)?.name ?? 'Friend',
+      actions: [
+        if (app.sync?.friends case final list?
+            when list.code != null && list.byId(friendId)?.gone == false)
+          GlassIconButton(
+            tooltip: 'Remove friend',
+            onPressed: () => removeFriend(context, app, list.byId(friendId)!),
+            icon: Icons.person_remove_outlined,
+          ),
+      ],
       body: (context, padding) => PullToSync(
         app.sync,
         child: ListView(

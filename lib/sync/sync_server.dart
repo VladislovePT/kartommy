@@ -191,9 +191,21 @@ class SyncServer {
   static Future<Uint8List> _unpack(Uint8List packed) =>
       Isolate.run(() => unpack(packed));
 
-  /// Everyone on the server with what they share, and the user's own name.
+  /// The friends with what they share, open requests, and the user's own name
+  /// and code.
   Future<Map<String, dynamic>> people() async =>
       _json(await _open('GET', '/api/people', item: 'people'));
+
+  /// Whose code it is, and how they stand to the user.
+  Future<Map<String, dynamic>> personByCode(String code) async =>
+      _json(await _open('GET', '/api/friends/code/$code', item: 'code'));
+
+  /// Changes something about friends, see server/lib/server.dart.
+  Future<void> changeFriends(String method, String path) async => (await _open(
+    method,
+    '/api/friends/$path',
+    item: 'friends',
+  )).drain<void>();
 
   Future<Stream<List<int>>> sharedData(String person, String id) async =>
       _unpacked(

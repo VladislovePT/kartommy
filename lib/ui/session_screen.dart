@@ -517,7 +517,8 @@ class _SessionScreenState extends State<SessionScreen> {
       listenable: Listenable.merge([sync, sync.friends, sync.transfers]),
       builder: (context, _) {
         final sent = sync.transfers.of(_session.id).toList();
-        final more = app.canTransfer && !sent.any((t) => t.whole);
+        final more =
+            app.takers(_session.event).isNotEmpty && !sent.any((t) => t.whole);
         if (sent.isEmpty && !more) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.only(bottom: 16),

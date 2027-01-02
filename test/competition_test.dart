@@ -16,7 +16,7 @@ import 'package:kartommy/live/live_watcher.dart';
 import 'package:kartommy/live/team_message.dart';
 import 'package:kartommy/live_session.dart';
 import 'package:kartommy/main.dart';
-import 'package:kartommy/ui/join_screen.dart';
+import 'package:kartommy/ui/code_boxes.dart';
 import 'package:kartommy/ui/live_screen.dart';
 import 'package:kartommy/ui/message_view.dart';
 import 'package:kartommy/ui/theme.dart';
@@ -38,11 +38,12 @@ void main() {
   setUpAll(loadFonts);
 
   test('a code is found in a whole message', () {
-    expect(CodeFormatter.clean('k7r t4m'), 'K7RT4M');
-    expect(CodeFormatter.clean('K7RT4M99'), 'K7RT4M');
+    expect(CodeFormatter.clean('k7r t4m', 6), 'K7RT4M');
+    expect(CodeFormatter.clean('K7RT4M99', 6), 'K7RT4M');
     expect(
       CodeFormatter.clean(
         'Join my team for BATALHA 3 hours in KarTommy.\nTeam code: K7RT4M',
+        6,
       ),
       'K7RT4M',
     );

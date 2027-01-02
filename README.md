@@ -425,9 +425,37 @@ server unless you type another address in the settings. To run your own, see
   </tr>
 </table>
 
-- **Sharing:** everyone has a profile with their tracks and the sessions they share.
+### Friends
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>A friend request</b><br>
+      <img src="docs/screenshots/friend_request.png" width="230" alt="Friends tab: Vlad wants to be your friend, with buttons to accept or decline, and the switch for being watched live"><br>
+      In the Friends tab. The number on it says that something waits for you.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>Add a friend</b><br>
+      <img src="docs/screenshots/friend_add.png" width="230" alt="The code of Ana typed in, the button to send a request, and your own code below"><br>
+      Type their code, or send them yours.
+    </td>
+  </tr>
+</table>
+
+- **By code:** everyone has a code of eight characters. Whoever gets yours can send you a
+  request, and nothing is shared until you accept it. If you decline, the other person is not
+  told and cannot ask again. Type their code if you change your mind.
+- **Friends watch you live** while your phone records, as long as it has internet. The switch
+  "Friends can watch me live" in the Friends tab turns that off. It is on at first, but a phone
+  that had the app before version 1.49 keeps the choice it had.
+- **Remove a friend** with the button at the top of their page. Both of you stop seeing each
+  other's sessions and drives at once. What was downloaded stays.
+
+### Share and compare
+
+- **Sharing:** every friend has a profile with their tracks and the sessions they share.
   Download one to look at it, or to put your lap against theirs. Sessions stay private
-  until you share them. You can share at most two simulated sessions.
+  until you share them, and then only your friends see them. You can share at most two simulated sessions.
 - **Endurance races:** when you share a RaceBox and phone, "Change driver" in live
   timing starts a new session for the friend who gets in, without a gap. Or cut a stint
   out of a saved session afterwards, from one pit stop to the next. Your friend accepts
@@ -684,8 +712,8 @@ screen in the kart, whichever dashboard is on.
 - **Internet comes and goes?** The event and the lap to beat are kept on the phone.
   Give the phone in the kart a hotspot and the team sees you again about a second later.
   Without one you still get your delta, and the drive is recorded as always.
-- **Outside an event** friends can also watch: turn on "Friends can watch me live" in the
-  Friends tab.
+- **Outside an event** your friends can watch, unless you turn off "Friends can watch me
+  live" in the Friends tab.
 
 ## Settings and updates
 

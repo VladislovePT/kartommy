@@ -12,6 +12,7 @@ import '../sync/transfers.dart';
 import 'about_screen.dart';
 import 'sport_tab.dart';
 import 'device_screen.dart';
+import 'friend_requests.dart';
 import 'glass.dart';
 import 'kart_picker.dart';
 import 'live_now.dart';
@@ -104,6 +105,12 @@ class _HomeScreenState extends State<HomeScreen> {
     // Shows the download, and what to do when it fails.
     _push(AboutScreen(app));
     unawaited(updater.update());
+  }
+
+  void _open(_Tab tab) {
+    setState(() => _tab = tab);
+    // Requests and answers may have come since the last sync.
+    if (tab == _Tab.friends) unawaited(app.sync?.refreshFriends());
   }
 
   void _push(Widget screen) =>
@@ -288,7 +295,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 selected: t == _tab,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(_barHeight / 2),
-                  onTap: () => setState(() => _tab = t),
+                  onTap: () => _open(t),
                   child: Padding(
                     padding: const EdgeInsets.all(5),
                     child: AnimatedContainer(
@@ -487,25 +494,27 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// What waits for the user on a tab.
   int _waiting(_Tab tab) => switch (tab) {
-    _Tab.friends => _offers.length,
+    _Tab.friends => _offers.length + (app.sync?.friends.received.length ?? 0),
     _Tab.sport => app.sync?.events.asking.length ?? 0,
     _ => 0,
   };
 
   List<Widget> _friends() {
     final sync = app.sync;
-    final friends = sync?.friends.people ?? const [];
+    final list = sync?.friends;
+    final friends = list?.people ?? const [];
     final hint = sync == null || !sync.signedIn
         ? 'Press Sync on the Drive tab and sign in to share sessions with '
               'friends.'
-        : sync.friends.serverTooOld
-        ? 'Your server needs an update before you can share sessions with '
-              'friends. Run its installer again.'
+        : sync.friends.serverTooOld ||
+              sync.friends.code == null && sync.lastSync != null
+        ? 'Your server needs an update before you can choose your '
+              'friends. Until then nobody can watch you live.'
         : sync.transfers.serverTooOld
         ? 'Your server needs an update before you can hand sessions to the '
               'friend who drove. Run its installer again.'
         : friends.isEmpty && sync.lastSync != null
-        ? 'Friends appear here once they have signed in to the same server.'
+        ? 'Nobody here yet. Add a friend with their code, or send them yours.'
         : null;
     return [
       for (final o in _offers)
@@ -513,11 +522,35 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.only(bottom: 10),
           child: OfferTile(app, o, key: ValueKey(o.id)),
         ),
+      for (final p in list?.received ?? const <Person>[])
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: RequestTile(app, p, key: ValueKey(p.id)),
+        ),
       if (sync != null && sync.signedIn) LiveNow(app),
+      if (list?.code != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.person_add_alt_1, color: Kt.slow),
+              title: const Text('Add a friend'),
+              subtitle: const Text('With their code, or send them yours.'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _push(AddFriendScreen(app)),
+            ),
+          ),
+        ),
       for (final f in friends)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: FriendTile(app, f),
+        ),
+      for (final p in list?.sent ?? const <Person>[])
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: AskedTile(app, p, key: ValueKey(p.id)),
         ),
       if (hint != null) Text(hint, style: Kt.label),
     ];

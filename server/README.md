@@ -148,17 +148,25 @@ from people, only from the files in `tracks`.
 
 ## Sharing with friends
 
-Everyone you let in through Cloudflare Access sees each other in the app: a name,
-and the sessions that person chose to share. Everything else stays private. The
-name is the part of the email address before the @ until it is changed in the app,
+People become friends with a request that the other one accepts. To send one you need
+the other person's code, which is in the app under Friends > Add a friend. There is no
+list of everyone to search. Friends see each other's name, the sessions that the other
+one chose to share, and their live drives. Everything else stays private.
+
+When a server from before version 1.49 is updated, everyone on it becomes friends with
+everyone else, because they could see each other until then. Whoever comes later starts
+without friends.
+
+Who is friends with whom is in `friends.json` in the folder of each person. The name is the part of the email address before the @ until it is changed in the app,
 under your own profile. The full email address and the serial number of the
 RaceBox are not shown to others.
 
 When someone stops sharing or deletes a session, it can no longer be downloaded,
 but copies already on a friend's phone stay there.
 
-Someone you no longer let in keeps their folder, so what they shared stays visible.
-Delete that folder in `/data` and restart the container to remove it.
+Someone you no longer let in keeps their folder, so friends still see what they shared.
+Delete that folder in `/data` and restart the container to remove it, also from the lists
+of their friends.
 
 ## Leaderboards of published laps
 
@@ -169,15 +177,15 @@ so a lap is gone as soon as its session is deleted or no longer published.
 
 ## Handing a session to the friend who drove
 
-A session, or a part of one, can be offered to someone else on the server. Only that
+A session, or a part of one, can be offered to a friend or a teammate in an event. Only that
 person sees the offer, with your name. The recording waits in `/data/transfers`. Once it
 is accepted it belongs to them, and your phones take it out of your sessions. When it is
 declined or taken back, the copy is deleted.
 
 ## Watching live
 
-Someone who turns on "Friends can watch me live" sends each drive to the server while
-it goes on, and everyone you let in can watch it. This is only kept in memory: it is
+Someone who has friends sends each drive to the server while it goes on, unless they
+turned off "Friends can watch me live". Only their friends can watch it. This is only kept in memory: it is
 gone ten minutes after the drive, or when the container restarts. The phone in the
 kart sends once a second and viewers ask for news, both as ordinary requests, so
 Cloudflare needs no other settings.

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/sample.dart';
 import '../data/store.dart';
+import 'transfers.dart';
 
 /// A session of a friend.
 class SharedSession {
@@ -25,18 +26,22 @@ class SharedSession {
   );
 }
 
-/// Someone else on the same server.
+/// Someone whose request the user accepted, or the other way round.
 class Friend {
-  const Friend(this.id, this.name, this.sessions);
+  const Friend(this.id, this.name, this.sessions, {this.gone = false});
 
   final String id, name;
 
   /// Newest first.
   final List<SharedSession> sessions;
 
+  /// No longer a friend. Only what was downloaded from them is left.
+  final bool gone;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
+    if (gone) 'gone': true,
     'sessions': [for (final s in sessions) s.toJson()],
   };
 
@@ -44,7 +49,7 @@ class Friend {
       Friend(j['id'] as String, j['name'] as String, [
         for (final s in j['sessions'] as List)
           SharedSession.fromJson(s as Map<String, dynamic>),
-      ]);
+      ], gone: j['gone'] == true);
 
   /// As the server lists it.
   static Friend? fromServer(Map<String, dynamic> j) {
@@ -69,6 +74,23 @@ class Friend {
   }
 }
 
+/// How someone stands to the user.
+enum Tie { none, me, sent, received, friends }
+
+/// Whom a code belongs to.
+class FoundPerson {
+  const FoundPerson(this.id, this.name, this.tie);
+
+  final String id, name;
+  final Tie tie;
+
+  factory FoundPerson.fromJson(Map<String, dynamic> j) => FoundPerson(
+    j['id'] as String,
+    j['name'] as String,
+    Tie.values.asNameMap()[j['tie']] ?? Tie.none,
+  );
+}
+
 /// The friends on the server and what was downloaded from them, also without a
 /// connection.
 class FriendList extends ChangeNotifier {
@@ -77,7 +99,19 @@ class FriendList extends ChangeNotifier {
   final Store store;
 
   List<Friend> _people = [];
+
+  /// Friends, and those who were and left a download.
   List<Friend> get people => _people;
+
+  Iterable<Friend> get current => _people.where((f) => !f.gone);
+
+  /// What others type to send the user a request. Null while the server has not
+  /// said, or when it is from before there were requests. Such a server shows
+  /// everyone to everyone.
+  String? code;
+
+  /// Requests that wait for the user's answer, and those of the user.
+  List<Person> received = const [], sent = const [];
 
   /// The name that friends see. Null while the server has not said.
   String? myName;
@@ -100,6 +134,7 @@ class FriendList extends ChangeNotifier {
           Friend.fromJson(f as Map<String, dynamic>),
       ];
       myName = json['name'] as String?;
+      _readRequests(json);
     } catch (e) {
       // Comes back with the next sync.
       debugPrint('Could not read the friends: $e');
@@ -118,16 +153,30 @@ class FriendList extends ChangeNotifier {
   Future<void> update(Map<String, dynamic> json) async {
     serverTooOld = false;
     myName = json['name'] as String;
+    _readRequests(json);
     await _replace([
       for (final p in json['people'] as List)
         ?Friend.fromServer(p as Map<String, dynamic>),
     ]);
   }
 
+  void _readRequests(Map<String, dynamic> json) {
+    List<Person> read(String key) => [
+      for (final p in json[key] as List? ?? const [])
+        if (p case {'id': final String id, 'name': final String name}
+            when name.isNotEmpty && Store.safeId.hasMatch(id))
+          (id: id, name: name),
+    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    code = json['code'] as String?;
+    received = read('received');
+    sent = read('sent');
+  }
+
   /// Signed out: only what is on this phone is left.
   Future<void> forget() {
     serverTooOld = false;
-    myName = null;
+    myName = code = null;
+    received = sent = const [];
     return _replace(const []);
   }
 
@@ -138,8 +187,8 @@ class FriendList extends ChangeNotifier {
       for (final f in next) _merge(f, before[f.id]),
       for (final f in before.values)
         if (!ids.contains(f.id))
-          if (_merge(Friend(f.id, f.name, const []), f) case final kept
-              when kept.sessions.isNotEmpty)
+          if (_merge(Friend(f.id, f.name, const [], gone: true), f)
+              case final kept when kept.sessions.isNotEmpty)
             kept,
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return _save();
@@ -156,13 +205,20 @@ class FriendList extends ChangeNotifier {
           if (!ids.contains(s.info.id) && isDownloaded(now, s.info))
             SharedSession(s.info, available: false),
       ]..sort((a, b) => b.info.startedAt.compareTo(a.info.startedAt)),
+      gone: now.gone,
     );
   }
 
   Future<void> _save() {
     notifyListeners();
+    List<Object> people(List<Person> all) => [
+      for (final p in all) {'id': p.id, 'name': p.name},
+    ];
     return store.saveFriends({
       'name': myName,
+      'code': code,
+      'received': people(received),
+      'sent': people(sent),
       'people': [for (final f in _people) f.toJson()],
     });
   }
@@ -196,7 +252,7 @@ class FriendList extends ChangeNotifier {
       ];
       _people = [
         for (final f in _people)
-          f.id == now.id ? Friend(f.id, f.name, left) : f,
+          f.id == now.id ? Friend(f.id, f.name, left, gone: f.gone) : f,
       ];
     }
     await _save();

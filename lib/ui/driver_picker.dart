@@ -41,8 +41,7 @@ Future<void> chooseDriver(BuildContext context, AppController app) async {
               ),
             ),
             option('You', null),
-            for (final f in app.sync!.friends.people)
-              option(f.name, (id: f.id, name: f.name)),
+            for (final p in app.takers(app.live?.info.event)) option(p.name, p),
           ],
         ),
       );

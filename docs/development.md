@@ -91,6 +91,12 @@ Press it before publishing an app that needs something new from the server. See 
 - Lap comparison (`lib/core/analysis.dart`) matches two laps by position, so the
   delta is between the same places on the track. Differences below 1.5 m sideways
   or 5 m in slowing down are left out, because GPS cannot show them reliably.
+- Friends are kept on the server as who wants whom (`server/lib/friends.dart`). Two people are
+  friends when each wants the other, and a request is half of that, so accepting one is a
+  single write. The lists are in memory by person, and no request looks through all people.
+  Only `/api/people` and live drives go by friends; an event goes by its team.
+- A new phone lets friends watch live. The app sends nothing when there are no friends, or
+  when the server is from before there were requests, as that one shows a drive to everyone.
 - Leaderboards of published laps are not stored anywhere. A published session says where
   its fastest laps are in its recording (`lib/core/published.dart`), and the server builds
   the boards from all sessions and gives out only those bytes (`server/lib/laps.dart`).

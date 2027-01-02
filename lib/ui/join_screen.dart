@@ -1,8 +1,8 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../competition/team_event.dart';
+import 'code_boxes.dart';
 import 'event_edit_screen.dart';
 import 'event_parts.dart';
 import 'event_screen.dart';
@@ -106,7 +106,7 @@ class _JoinScreenState extends State<JoinScreen> {
             style: Kt.label,
           ),
           const SizedBox(height: 12),
-          _boxes(),
+          CodeBoxes(_code, focus: _focus, length: _length, label: 'Team code'),
           const SizedBox(height: 16),
           if (_problem case final problem?)
             Text(problem, style: Kt.label.copyWith(color: Kt.danger))
@@ -157,87 +157,6 @@ class _JoinScreenState extends State<JoinScreen> {
           ],
         ],
       ),
-    );
-  }
-
-  /// A box for each character. The field itself is there but cannot be seen.
-  Widget _boxes() => SizedBox(
-    height: 64,
-    child: Stack(
-      children: [
-        ExcludeSemantics(
-          child: Row(
-            children: [
-              for (var i = 0; i < _length; i++)
-                Expanded(
-                  child: Container(
-                    margin: EdgeInsets.only(right: i == _length - 1 ? 0 : 8),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: Colors.black54,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: i == _code.text.length ? Kt.slow : Kt.cardLine,
-                      ),
-                    ),
-                    child: Text(
-                      i < _code.text.length ? _code.text[i] : '',
-                      textScaler: TextScaler.noScaling,
-                      style: Kt.time(36),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Positioned.fill(
-          child: Opacity(
-            opacity: 0,
-            alwaysIncludeSemantics: true,
-            child: TextField(
-              controller: _code,
-              focusNode: _focus,
-              autofocus: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              showCursor: false,
-              expands: true,
-              maxLines: null,
-              textCapitalization: TextCapitalization.characters,
-              keyboardType: TextInputType.visiblePassword,
-              inputFormatters: [CodeFormatter()],
-              decoration: const InputDecoration(labelText: 'Team code'),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-/// Keeps a team code, also out of a complete message that was pasted.
-class CodeFormatter extends TextInputFormatter {
-  /// Codes have no 0, 1, I, L or O.
-  static final _inText = RegExp(r'\b[A-HJKMNP-Z2-9]{6}\b');
-
-  static String clean(String text) {
-    if (text.trim().length > 8) {
-      final codes = _inText.allMatches(text);
-      if (codes.isNotEmpty) return codes.last[0]!;
-    }
-    final letters = text.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
-    return letters.length > 6 ? letters.substring(0, 6) : letters;
-  }
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final text = clean(newValue.text);
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
     );
   }
 }
