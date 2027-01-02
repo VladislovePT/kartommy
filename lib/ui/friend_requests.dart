@@ -12,7 +12,7 @@ import 'theme.dart';
 
 const _whatFriendsSee =
     'Friends see the sessions that you share, and can watch you live while you '
-    'drive. You can turn that off in the Friends tab.';
+    'drive. You can turn that off under Friends.';
 
 /// Someone who wants to be the user's friend.
 class RequestTile extends StatefulWidget {
@@ -225,7 +225,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
       messenger,
       sync.friends.current.any((f) => f.id == person.id)
           ? 'You and ${person.name} are friends now.'
-          : 'Sent. ${person.name} finds it in the Friends tab.',
+          : 'Sent. ${person.name} finds it under Friends.',
     );
     Navigator.pop(context);
   }

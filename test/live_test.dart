@@ -292,7 +292,7 @@ void main() {
         await until(() => a.sender.state == SenderState.live, 'the sender');
       });
       await tester.pumpWidget(KarTommyApp(b));
-      await tester.tap(find.text('Friends'));
+      await tester.tap(find.byTooltip('Friends'));
       await waitFor(tester, find.text('vlad is driving'));
       await shot('live_now');
       await tester.tap(find.text('vlad is driving'));

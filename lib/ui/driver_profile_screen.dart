@@ -8,6 +8,7 @@ import '../core/venues.dart';
 import '../data/face.dart';
 import '../sync/driver_profile.dart';
 import '../sync/friends.dart';
+import 'crop_screen.dart';
 import 'event_parts.dart';
 import 'pages.dart';
 import 'profile_screen.dart';
@@ -208,8 +209,9 @@ class DriverProfileScreen extends StatefulWidget {
 
   static Future<Uint8List?> _pick() async => (await ImagePicker().pickImage(
     source: ImageSource.gallery,
-    maxWidth: 1600,
-    maxHeight: 1600,
+    // Enough to cut a face out of a photo of a whole kart.
+    maxWidth: 3000,
+    maxHeight: 3000,
     requestFullMetadata: false,
   ))?.readAsBytes();
 
@@ -272,12 +274,23 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     try {
       final picture = await DriverProfileScreen.pick();
       if (picture == null) return;
-      final face = await makeFace(picture);
-      if (!mounted) return;
-      setState(() {
-        _photo = face;
-        _changesPhoto = true;
-      });
+      final image = await readPicture(picture);
+      try {
+        if (!mounted) return;
+        final part = await Navigator.push<Rect>(
+          context,
+          MaterialPageRoute(builder: (_) => CropScreen(image)),
+        );
+        if (part == null) return;
+        final face = await makeFace(image, part);
+        if (!mounted) return;
+        setState(() {
+          _photo = face;
+          _changesPhoto = true;
+        });
+      } finally {
+        image.dispose();
+      }
     } catch (e) {
       debugPrint('No picture: $e');
       say(messenger, 'This picture could not be read. Try another one.');

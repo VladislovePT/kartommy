@@ -467,7 +467,7 @@ void main() {
   ) async {
     phone(tester, const Size(393, 852));
     await tester.pumpWidget(KarTommyApp(app));
-    await tester.tap(find.byTooltip('Settings'));
+    await tester.tap(find.text('Settings'));
     await settle(tester);
     // Only the preview of the lines needs a map.
     expect(find.byType(FlutterMap).hitTestable(), findsNothing);
@@ -783,7 +783,7 @@ void main() {
     await settle(tester);
     expect(find.byTooltip('Account, optional'), findsOneWidget);
     await shot(tester, 'home_sync');
-    await tester.tap(find.byTooltip('Settings'));
+    await tester.tap(find.text('Settings'));
     await settle(tester);
     await tester.scrollUntilVisible(find.text('Account and sync'), 100);
     await settle(tester);
@@ -833,14 +833,18 @@ void main() {
     // Said on the home screen as well, or it might go unnoticed.
     expect(find.text('Sign in'), findsOneWidget);
     await shot(tester, 'home_sign_in');
-    await tester.tap(find.byTooltip('Settings'));
+    await tester.tap(find.text('Settings'));
     await settle(tester);
     await tester.scrollUntilVisible(
       find.text('Account and sync'),
       100,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.ensureVisible(find.text('Account and sync'));
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Account and sync')),
+      // Not below the bar.
+      alignment: 0.5,
+    );
     await settle(tester);
     await tester.tap(find.text('Account and sync'));
     await settle(tester);
@@ -944,7 +948,7 @@ void main() {
     expect(sync.friends.people, hasLength(2));
     await tester.pumpWidget(KarTommyApp(app));
     await settle(tester);
-    await tester.tap(find.text('Friends'));
+    await tester.tap(find.byTooltip('Friends'));
     await settle(tester);
     expect(find.text('2 sessions, 2 tracks'), findsOneWidget);
     expect(find.text('Nothing shared yet'), findsOneWidget);
@@ -969,10 +973,11 @@ void main() {
     expect(find.text('Best lap'), findsOneWidget);
     expect(find.text('Share with friends'), findsNothing);
     expect(find.text('You'), findsOneWidget);
-    await tester.pageBack();
-    await settle(tester);
-    await tester.pageBack();
-    await settle(tester);
+    // From the session to the friend, all friends and the main page.
+    for (var i = 0; i < 3; i++) {
+      await tester.pageBack();
+      await settle(tester);
+    }
 
     await tester.tap(find.text('Tracks'));
     await settle(tester);

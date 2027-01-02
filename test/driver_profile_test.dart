@@ -9,6 +9,7 @@ import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/data/face.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/driver_profile.dart';
+import 'package:kartommy/ui/crop_screen.dart';
 import 'package:kartommy/ui/driver_profile_screen.dart';
 import 'package:kartommy/ui/event_parts.dart';
 import 'package:kartommy/ui/lap_boards_screen.dart';
@@ -135,13 +136,93 @@ void main() {
       wide.exif.imageIfd['Make'] = 'SecretCamera';
       final jpeg = img.encodeJpg(wide);
       expect(String.fromCharCodes(jpeg), contains('SecretCamera'));
-      final face = await makeFace(jpeg);
+      final picture = await readPicture(jpeg);
+      final face = await makeFace(picture, guessFace(picture));
+      picture.dispose();
       expect(String.fromCharCodes(face), isNot(contains('SecretCamera')));
       expect(Profile.isJpeg(face), isTrue);
       expect(face.length, lessThan(Profile.maxPhotoBytes));
       final small = img.decodeJpg(face)!;
       expect((small.width, small.height), (480, 480));
       expect(small.getPixel(240, 240).r, closeTo(200, 8));
+    });
+  });
+
+  testWidgets('moving and zooming a picture chooses the part', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(432, 900);
+    addTearDown(tester.view.reset);
+    final image = (await tester.runAsync(
+      () async => readPicture(await helmet()),
+    ))!;
+    addTearDown(image.dispose);
+    Rect? part;
+    Future<void> open() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => part = await Navigator.push<Rect>(
+                context,
+                MaterialPageRoute(builder: (_) => CropScreen(image)),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<Rect> use() async {
+      await tester.tap(find.text('Use picture'));
+      await tester.pumpAndSettle();
+      return part!;
+    }
+
+    final crop = find.descendant(
+      of: find.byType(CropScreen),
+      matching: find.byWidgetPredicate(
+        (w) => w is GestureDetector && w.onScaleUpdate != null,
+      ),
+    );
+
+    // The picture is 600 x 800, and the circle 400 wide.
+    await open();
+    expect(await use(), const Rect.fromLTWH(0, 50, 600, 600));
+    // It cannot be dragged away from the circle.
+    await open();
+    await tester.drag(crop, const Offset(300, -700));
+    expect(await use(), const Rect.fromLTWH(0, 200, 600, 600));
+    // Two fingers in the middle, twice as far apart.
+    await open();
+    final middle = tester.getCenter(crop);
+    final a = await tester.startGesture(middle - const Offset(50, 0));
+    final b = await tester.startGesture(middle + const Offset(50, 0));
+    for (var i = 0; i < 20; i++) {
+      await a.moveBy(const Offset(-5, 0));
+      await b.moveBy(const Offset(5, 0));
+      await tester.pump();
+    }
+    await a.up();
+    await b.up();
+    final zoomed = await use();
+    expect(zoomed.width, inInclusiveRange(190, 330));
+    expect(zoomed.center.dx, closeTo(300, 12));
+    expect(zoomed.center.dy, closeTo(350, 12));
+    // The slider goes as far as it can.
+    await open();
+    await tester.drag(find.byType(Slider), const Offset(400, 0));
+    await tester.pump();
+    expect((await use()).width, closeTo(120, 0.1));
+    // What comes out is that part and nothing else.
+    await tester.runAsync(() async {
+      final face = await makeFace(image, const Rect.fromLTWH(0, 680, 20, 20));
+      final pixel = img.decodeJpg(face)!.getPixel(240, 240);
+      expect(pixel.r, closeTo(0x5D, 6));
+      expect(pixel.g, closeTo(0x6B, 6));
     });
   });
 
@@ -215,7 +296,7 @@ void main() {
     Finder field(String label) => find.widgetWithText(TextField, label);
 
     await tester.pumpWidget(KarTommyApp(ana));
-    await tap(find.text('Friends'));
+    await tap(find.byTooltip('Friends'));
     await tap(find.byTooltip('Your driver profile'));
     expect(find.text('Remove'), findsNothing);
     await tester.enterText(field('Name'), 'Ana');
@@ -223,7 +304,32 @@ void main() {
     await tester.enterText(field('Instagram'), '@ana.karts');
     await tap(find.text('Choose a track'));
     await tap(find.text('Euroindy Batalha'));
+    // Going back from the crop page keeps things as they were.
     await tap(find.text('Add a picture'));
+    await waitFor(tester, find.text('Use picture'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tap(find.byTooltip('Back'));
+    expect(find.text('Remove'), findsNothing);
+    await tap(find.text('Add a picture'));
+    await waitFor(tester, find.text('Use picture'));
+    await tester.pump(const Duration(milliseconds: 600));
+    final crop = find.descendant(
+      of: find.byType(CropScreen),
+      matching: find.byWidgetPredicate(
+        (w) => w is GestureDetector && w.onScaleUpdate != null,
+      ),
+    );
+    await tester.drag(crop, const Offset(0, -20));
+    await tester.pump();
+    await shot('crop');
+    for (final (i, s) in const [Size(320, 568), Size(852, 393)].indexed) {
+      size(s);
+      await tester.pump();
+      await shot('crop_$i');
+    }
+    size(normal);
+    await tester.pump();
+    await tap(find.text('Use picture'));
     await waitFor(tester, find.text('Remove'));
     await tap(find.text('Save'));
     expect(
@@ -263,7 +369,7 @@ void main() {
     // Vlad sees it.
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(KarTommyApp(vlad));
-    await tap(find.text('Friends'));
+    await tap(find.byTooltip('Friends'));
     await waitUntil(tester, () => vlad.sync!.friends.faceOf(mine.myId) != null);
     await tester.pump();
     await tap(find.text('Ana'));
@@ -317,7 +423,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(KarTommyApp(eve, key: UniqueKey()));
       Navigator.push<void>(
-        tester.element(find.text('Friends')),
+        tester.element(find.byTooltip('Friends')),
         MaterialPageRoute(builder: (_) => LapBoardsScreen(eve, track)),
       );
       await tester.pump();

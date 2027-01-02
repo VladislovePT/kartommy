@@ -8,24 +8,20 @@ import '../core/lap_timer.dart';
 import '../core/sample.dart';
 import '../core/venues.dart';
 import '../device/kart_device.dart';
-import '../sync/transfers.dart';
 import 'about_screen.dart';
 import 'sport_tab.dart';
 import 'device_screen.dart';
-import 'friend_requests.dart';
+import 'friends_screen.dart';
 import 'glass.dart';
 import 'kart_picker.dart';
-import 'live_now.dart';
 import 'live_screen.dart';
 import 'pages.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
-import 'sign_in_invite.dart';
 import 'sync_button.dart';
 import 'theme.dart';
 import 'track_list.dart';
 import 'tracks_screen.dart';
-import 'transfer_tiles.dart';
 import 'weather_picker.dart';
 
 String formatDate(DateTime utc) {
@@ -38,7 +34,7 @@ enum _Tab {
   drive('Drive', Icons.sports_motorsports_outlined),
   tracks('Tracks', Icons.route_outlined),
   sport('Sport', Icons.emoji_events_outlined),
-  friends('Friends', Icons.people_outline_rounded);
+  settings('Settings', Icons.tune_rounded);
 
   const _Tab(this.label, this.icon);
 
@@ -106,12 +102,6 @@ class _HomeScreenState extends State<HomeScreen> {
     // Shows the download, and what to do when it fails.
     _push(AboutScreen(app));
     unawaited(updater.update());
-  }
-
-  void _open(_Tab tab) {
-    setState(() => _tab = tab);
-    // Requests and answers may have come since the last sync.
-    if (tab == _Tab.friends) unawaited(app.sync?.refreshFriends());
   }
 
   void _push(Widget screen) =>
@@ -208,7 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         else if (tab == _Tab.sport)
                           SportTab(app)
                         else
-                          ..._friends(),
+                          SettingsList(app),
                       ],
                     ),
                   ),
@@ -242,16 +232,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     actions: [
                       if (app.sync case final sync? when drive)
                         SyncButton(sync),
-                      if (_tab == _Tab.friends && canRename(app))
-                        GlassIconButton(
-                          tooltip: 'Your driver profile',
-                          onPressed: () => editProfile(context, app),
-                          icon: Icons.badge_outlined,
+                      Badge.count(
+                        count: waitingFriends(app),
+                        isLabelVisible: waitingFriends(app) > 0,
+                        child: GlassIconButton(
+                          tooltip: 'Friends',
+                          onPressed: () => _push(FriendsScreen(app)),
+                          icon: Icons.people_outline_rounded,
                         ),
-                      GlassIconButton(
-                        tooltip: 'Settings',
-                        onPressed: () => _push(SettingsScreen(app)),
-                        icon: Icons.tune_rounded,
                       ),
                     ],
                   ),
@@ -296,7 +284,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 selected: t == _tab,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(_barHeight / 2),
-                  onTap: () => _open(t),
+                  onTap: () => setState(() => _tab = t),
                   child: Padding(
                     padding: const EdgeInsets.all(5),
                     child: AnimatedContainer(
@@ -490,78 +478,9 @@ class _HomeScreenState extends State<HomeScreen> {
     borderRadius: BorderRadius.all(Radius.circular(28)),
   );
 
-  /// Sessions that friends recorded while the user drove.
-  List<OfferedSession> get _offers => app.sync?.transfers.received ?? const [];
-
   /// What waits for the user on a tab.
-  int _waiting(_Tab tab) => switch (tab) {
-    _Tab.friends => _offers.length + (app.sync?.friends.received.length ?? 0),
-    _Tab.sport => app.sync?.events.asking.length ?? 0,
-    _ => 0,
-  };
-
-  List<Widget> _friends() {
-    final sync = app.sync;
-    final list = sync?.friends;
-    final friends = list?.people ?? const [];
-    final hint = sync == null || !sync.signedIn
-        ? null
-        : sync.friends.serverTooOld ||
-              sync.friends.code == null && sync.lastSync != null
-        ? 'Your server needs an update before you can choose your '
-              'friends. Until then nobody can watch you live.'
-        : sync.transfers.serverTooOld
-        ? 'Your server needs an update before you can hand sessions to the '
-              'friend who drove. Run its installer again.'
-        : friends.isEmpty && sync.lastSync != null
-        ? 'Nobody here yet. Add a friend with their code, or send them yours.'
-        : null;
-    return [
-      for (final o in _offers)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: OfferTile(app, o, key: ValueKey(o.id)),
-        ),
-      for (final p in list?.received ?? const <Person>[])
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: RequestTile(app, p, key: ValueKey(p.id)),
-        ),
-      if (sync != null && sync.signedIn)
-        LiveNow(app)
-      else
-        SignInInvite(
-          sync,
-          'Share sessions with friends, compare your laps and watch each other '
-          'live. This needs an account.',
-        ),
-      if (list?.code != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Card(
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              leading: const Icon(Icons.person_add_alt_1, color: Kt.slow),
-              title: const Text('Add a friend'),
-              subtitle: const Text('With their code, or send them yours.'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _push(AddFriendScreen(app)),
-            ),
-          ),
-        ),
-      for (final f in friends)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: FriendTile(app, f),
-        ),
-      for (final p in list?.sent ?? const <Person>[])
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: AskedTile(app, p, key: ValueKey(p.id)),
-        ),
-      if (hint != null) Text(hint, style: Kt.label),
-    ];
-  }
+  int _waiting(_Tab tab) =>
+      tab == _Tab.sport ? app.sync?.events.asking.length ?? 0 : 0;
 
   String _status(Sample? s) {
     if (app.device == null) return 'Or try the simulated kart';

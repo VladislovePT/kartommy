@@ -289,7 +289,7 @@ void main() {
     latest['assets'] = assets;
     // Already on another page when the answer comes.
     await open(updater());
-    await tester.tap(find.byTooltip('Settings'));
+    await tester.tap(find.byTooltip('Friends'));
     await settle();
     expect(question, findsNothing);
 
@@ -348,7 +348,7 @@ void main() {
       app.sync = _Sync(app, app.store, server);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(KarTommyApp(app));
-      await tester.tap(find.byTooltip('Settings'));
+      await tester.tap(find.text('Settings'));
       await settle();
       await shot('settings');
       await tester.scrollUntilVisible(find.text('About'), 100);

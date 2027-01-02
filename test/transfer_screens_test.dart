@@ -355,7 +355,7 @@ void main() {
     await settle(tester);
     expect(find.text('1'), findsOneWidget);
     await shot(tester, 'offer_home');
-    await tester.tap(find.text('Friends'));
+    await tester.tap(find.byTooltip('Friends'));
     await settle(tester);
     expect(find.text('Ana recorded your drive'), findsOneWidget);
     expect(find.textContaining('18 laps, best 46.213'), findsOneWidget);
