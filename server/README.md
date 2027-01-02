@@ -100,6 +100,20 @@ To keep using Cloudflare Access, change nothing. Managed OAuth has to stay on th
 `pt.kartommy.kartommy://signin` and `https://kart.example.com/signin` as the allowed
 redirect URIs.
 
+## Show your own name at Google and Microsoft
+
+Signing in works without this. It is about what people read on the way.
+
+- **Microsoft:** under Branding & properties of the application, press "Configure a domain"
+  next to Publisher domain and verify `kart.example.com`. The server already has the file
+  that Microsoft looks for, with your client ID in it. The blue "verified" mark is
+  something else: it needs a company in Microsoft's partner program.
+- **Google** shows the address of the server until it has checked your branding. Under
+  Branding, fill in the name, the logo and the home page `https://kart.example.com`, which
+  the server has too. Show in [Search Console](https://search.google.com/search-console)
+  that the domain is yours. Google also requires a privacy policy on the same domain with a
+  link on the home page. The server has no such page yet.
+
 ## Update it
 
 On GitHub, open

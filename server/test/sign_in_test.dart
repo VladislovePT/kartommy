@@ -661,6 +661,35 @@ void main() {
     expect(Directory('${dir.path}/dora@example.com').existsSync(), isFalse);
   });
 
+  test('the home page tells what it is, without a login', () async {
+    final browser = Browser(http.port);
+    addTearDown(browser.close);
+    final home = await browser.get('/');
+    expect(home.status, 200);
+    expect(home.text, contains('kart lap timer'));
+    expect(home.text, contains('This is the KarTommy server kart.example.com'));
+    expect(home.text, isNot(contains('noindex')));
+  });
+
+  test('Microsoft can see whose application it is', () async {
+    final browser = Browser(http.port);
+    addTearDown(browser.close);
+    final file = await browser.get(
+      '/.well-known/microsoft-identity-association.json',
+    );
+    expect(file.status, 200);
+    // Microsoft refuses any other kind.
+    expect(
+      file.headers.value('content-type'),
+      'application/json; charset=utf-8',
+    );
+    expect(jsonDecode(file.text), {
+      'associatedApplications': [
+        {'applicationId': microsoft.service.clientId},
+      ],
+    });
+  });
+
   test('there is no way in with a password', () async {
     final (browser, page) = await begin();
     expect(page.text, isNot(contains('assword')));

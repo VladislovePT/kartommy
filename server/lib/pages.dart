@@ -24,6 +24,7 @@ display:flex;justify-content:center;padding:32px 20px}
 main{width:100%;max-width:380px}
 img{display:block;width:200px;height:auto;margin:0 auto 24px}
 h1{font-size:24px;margin:0 0 8px}
+h2{font-size:19px;margin:28px 0 6px}
 p{margin:0 0 20px;color:#bfc8d3}
 a{color:#7fbdff}
 .b,button{display:flex;align-items:center;justify-content:center;gap:12px;
@@ -52,14 +53,19 @@ border:1px solid #4a5563;background:#171b21;cursor:pointer}
 .small{margin:20px 0 0;font-size:14px}
 ''';
 
-String _page(String title, String body, {String head = ''}) =>
+String _page(
+  String title,
+  String body, {
+  String head = '',
+  bool search = false,
+}) =>
     '''
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
+${search ? '' : '<meta name="robots" content="noindex">'}
 <title>$title</title>
 $head
 <style>$_style</style>
@@ -120,8 +126,8 @@ const _microsoft =
 const _standard = 'kartommy.vladislove.win';
 
 /// Says whose server this is, and that there can be others.
-String _whose(String server) =>
-    '<p class="small">${server == _standard ? 'You are signing in to the default KarTommy server, $_standard.' : 'You are signing in to the KarTommy server ${_e(server)}.'} '
+String _whose(String server, {bool signingIn = true}) =>
+    '<p class="small">${server == _standard ? '${signingIn ? 'You are signing in to' : 'This is'} the default KarTommy server, $_standard.' : '${signingIn ? 'You are signing in to' : 'This is'} the KarTommy server ${_e(server)}.'} '
     'You can also <a href="https://github.com/VladislovePT/kartommy/tree/main/server">'
     'host your own</a> and choose it in the app.</p>';
 
@@ -173,5 +179,25 @@ String donePage(String back) => _page(
       '<a class="b main" href="${_e(back)}">Open KarTommy</a>',
   head: '<meta http-equiv="refresh" content="0;url=${_e(back)}">',
 );
+
+/// What somebody sees who opens the address of the server. Google wants such a page
+/// before it shows the name of the app: what it does and why it asks who you are.
+String homePage(String server) => _page('KarTommy', '''
+<p>A kart lap timer for Android and iPhone. It reads a RaceBox Mini or Mini S over
+Bluetooth, shows your lap times and the gap to your best lap while you drive, and
+afterwards where on the track you won or lost time.</p>
+<a class="b main" href="https://github.com/VladislovePT/kartommy/releases/latest">Get
+the app</a>
+<h2>What an account is for</h2>
+<p>The app works without one. With an account, this server keeps your sessions for all
+your phones. You can also share them with friends, watch each other live, put laps on
+the leaderboards and plan races with a team.</p>
+<h2>Why it asks for your Google or Microsoft account</h2>
+<p>Only to know who you are. The server uses your email address to find your account
+again, and your first name as the name to begin with, which you can change. It gets no
+password and cannot read your mail, files or contacts. You can delete your account in
+the app.</p>
+${_whose(server, signingIn: false)}
+''', search: true);
 
 String messagePage(String text) => _page('KarTommy', '<p>${_e(text)}</p>');
