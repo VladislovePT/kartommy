@@ -368,6 +368,22 @@ void main() {
     expect((await call('GET', '/api/people', key: ana)).$2['people'], isEmpty);
   });
 
+  test('tracks need no account, everything else does', () async {
+    final (status, list) = await call('GET', '/api/tracks');
+    expect(status, 200);
+    expect(list['tracks'], isNotEmpty);
+    expect((await call('GET', '/api/tracks/nowhere')).$1, 404);
+    for (final (method, path) in [
+      ('DELETE', '/api/tracks/batalha'),
+      ('POST', '/api/tracks/batalha/back'),
+      ('GET', '/api/submissions'),
+      ('GET', '/api/people'),
+      ('GET', '/api/laps/batalha'),
+    ]) {
+      expect((await call(method, path)).$1, 401, reason: path);
+    }
+  });
+
   test('every page to sign in says whose server it is', () async {
     final (browser, page) = await begin();
     final form = await browser.get('/oauth/new?t=${page.token}');

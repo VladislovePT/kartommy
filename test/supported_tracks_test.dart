@@ -12,7 +12,10 @@ import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/supported_tracks.dart';
+import 'package:kartommy/sync/sync_controller.dart';
 import 'package:kartommy/ui/track_map.dart';
+import 'package:kartommy_server/server.dart';
+import 'package:kartommy_server/sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fonts.dart';
@@ -229,6 +232,52 @@ void main() {
         expect(venues.map((v) => v.id), isNot(contains('evora')));
       },
     );
+
+    test('needs no account, also for a newer version', () async {
+      offer(made(leiria, 'evora'));
+      // One server lets everybody have them, the other is behind Cloudflare.
+      Future<HttpServer> open() => KartommyServer(
+        null,
+        Directory('${phones.dir.path}/open'),
+        tracks: folder,
+        signIn: SignInSettings(
+          site: Uri.parse('https://kart.example.com'),
+          passwords: true,
+        ),
+      ).start(InternetAddress.loopbackIPv4, 0);
+      Future<SyncController> guest(AppController app, String server) async {
+        final sync = SyncController(
+          app,
+          app.store,
+          vault: MemoryVault(),
+          guestServer: Uri.parse(server),
+        );
+        addTearDown(sync.dispose);
+        await sync.load();
+        return sync;
+      }
+
+      final app = AppController(Store(Directory('${phones.dir.path}/guest')));
+      await app.load();
+      final closed = await guest(app, phones.access.url);
+      expect(await closed.refreshTracks(), contains('sign in first'));
+
+      var http = await open();
+      var sync = await guest(app, 'http://127.0.0.1:${http.port}');
+      expect(await sync.refreshTracks(), isNull);
+      expect(venues, includedVenues);
+      expect(await sync.downloadTrack(offered(app, 'evora')), isNull);
+      expect(venues.last.id, 'evora');
+      await http.close(force: true);
+
+      offer(made(leiria, 'evora', version: 2));
+      http = await open();
+      addTearDown(() => http.close(force: true));
+      sync = await guest(app, 'http://127.0.0.1:${http.port}');
+      expect(await sync.refreshTracks(), isNull);
+      expect(venues.last.version, 2);
+      expect(sync.signedIn, isFalse);
+    });
 
     test('an update arrives with a sync, but keeps moved lines', () async {
       offer(batalha.toJson());

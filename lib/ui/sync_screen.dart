@@ -89,7 +89,8 @@ class _SyncScreenState extends State<SyncScreen> {
         Icons.cloud_done_outlined,
         'Your sessions in the cloud',
         'Safe if you lose your phone, and the same on all your phones.'
-            '${standard ? ' 20 MB for free.' : ''}',
+            '${standard ? ' 20 MB for free, roughly 10 to 20 hours of '
+                      'driving.' : ''}',
       ),
       const _Benefit(
         Icons.people_outline,
@@ -110,8 +111,9 @@ class _SyncScreenState extends State<SyncScreen> {
       ),
       const _Benefit(
         Icons.route_outlined,
-        'More tracks',
-        'Download supported tracks, and send in your own.',
+        'Your own tracks',
+        'Send in a track that you built, so that everyone can drive it. '
+            'Downloading tracks needs no account.',
       ),
       const SizedBox(height: 8),
       FilledButton(

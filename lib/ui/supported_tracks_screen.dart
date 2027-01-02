@@ -7,7 +7,6 @@ import '../core/venues.dart';
 import '../sync/supported_tracks.dart';
 import '../sync/sync_controller.dart';
 import 'pages.dart';
-import 'sync_screen.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
 
@@ -29,34 +28,32 @@ class _SupportedTracksScreenState extends State<SupportedTracksScreen> {
   final _busy = <String>{};
   String? _problem;
   bool _loading = false;
-  bool _signedIn = false;
+
+  /// Whose server the list is from.
+  String? _from;
 
   SyncController? get _sync => widget.app.sync;
 
   @override
   void initState() {
     super.initState();
-    _sync?.addListener(_signInChanged);
-    _signInChanged();
+    _sync?.addListener(_accountChanged);
+    _from = _sync?.address;
+    if (_sync != null) unawaited(_refresh());
   }
 
   @override
   void dispose() {
-    _sync?.removeListener(_signInChanged);
+    _sync?.removeListener(_accountChanged);
     _search.dispose();
     super.dispose();
   }
 
-  /// Also when the user comes back from signing in.
-  void _signInChanged() {
-    final now = _sync?.signedIn ?? false;
-    if (now == _signedIn) return;
-    _signedIn = now;
-    if (now) {
-      unawaited(_refresh());
-    } else if (mounted) {
-      setState(() => _problem = null);
-    }
+  /// Another server may have other tracks.
+  void _accountChanged() {
+    if (_sync?.address == _from) return;
+    _from = _sync?.address;
+    unawaited(_refresh());
   }
 
   Future<void> _refresh() async {
@@ -111,15 +108,6 @@ class _SupportedTracksScreenState extends State<SupportedTracksScreen> {
               style: Kt.label,
             ),
             const SizedBox(height: 16),
-            if (!_signedIn) ...[
-              const Text(
-                'They come from the KarTommy server, so sign in first.',
-                style: TextStyle(fontSize: 16, height: 1.45),
-              ),
-              const SizedBox(height: 12),
-              if (_sync case final sync?) SyncTile(sync),
-              const SizedBox(height: 16),
-            ],
             if (_problem case final problem?) ...[
               Text(problem, style: const TextStyle(color: Kt.danger)),
               const SizedBox(height: 16),
@@ -137,7 +125,7 @@ class _SupportedTracksScreenState extends State<SupportedTracksScreen> {
               const SizedBox(height: 16),
             ] else if (_loading)
               const Center(child: CircularProgressIndicator())
-            else if (_signedIn && _problem == null)
+            else if (_problem == null)
               const Text(
                 'The server offers no tracks yet. Pull down to look again.',
                 style: Kt.label,
@@ -151,9 +139,9 @@ class _SupportedTracksScreenState extends State<SupportedTracksScreen> {
               ),
           ],
         );
-        return _signedIn
-            ? RefreshIndicator(onRefresh: _refresh, child: list)
-            : list;
+        return _sync == null
+            ? list
+            : RefreshIndicator(onRefresh: _refresh, child: list);
       },
     ),
   );
@@ -183,7 +171,7 @@ class _SupportedTracksScreenState extends State<SupportedTracksScreen> {
               : !offer.readable
               ? null
               : TextButton(
-                  onPressed: busy || !_signedIn ? null : () => _download(offer),
+                  onPressed: busy ? null : () => _download(offer),
                   child: Text(busy ? 'Downloading…' : 'Download'),
                 ),
           onTap: here ? () => _open(offer) : null,

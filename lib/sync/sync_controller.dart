@@ -56,8 +56,10 @@ class SyncController extends ChangeNotifier {
     LoginVault? vault,
     OpenBrowser? browser,
     this.isRecording = _never,
+    Uri? guestServer,
   }) : _vault = vault ?? PhoneVault(),
-       _browser = browser ?? _openBrowser;
+       _browser = browser ?? _openBrowser,
+       _guestServer = guestServer ?? Uri.https(standardServer);
 
   /// Used unless the user types another one.
   static const standardServer = 'kartommy.vladislove.win';
@@ -71,6 +73,9 @@ class SyncController extends ChangeNotifier {
   final review = TrackReview();
   final LoginVault _vault;
   final OpenBrowser _browser;
+
+  /// Where supported tracks come from without an account.
+  final Uri _guestServer;
 
   /// No syncing while the kart is on track.
   final bool Function() isRecording;
@@ -679,22 +684,36 @@ class SyncController extends ChangeNotifier {
     return problem;
   }
 
-  /// Fetches the list of supported tracks for the page that shows them.
+  /// Fetches the list of supported tracks for the page that shows them. Without
+  /// an account there are no syncs, so newer versions of those on this phone come
+  /// along here.
   /// Returns what went wrong, for the user.
   Future<String?> refreshTracks() => _ask(
-    (server) async => local.supported.update(await server.tracks()),
+    (server) async {
+      final tracks = local.supported;
+      await tracks.update(await server.tracks());
+      if (signedIn) return;
+      for (final offer in tracks.due(const {})) {
+        await tracks.keep(offer.id, await server.track(offer.id));
+      }
+    },
+    guest: true,
     refused: 'Your server needs an update before it can offer tracks.',
   );
 
   /// Puts a supported track on the user's list, with its other layouts. Returns
   /// what went wrong.
-  Future<String?> downloadTrack(TrackOffer offer) => _ask((server) async {
-    final tracks = local.supported;
-    for (final o in [offer, ...tracks.layoutsOf(offer)]) {
-      if (o != offer && !o.readable) continue;
-      await tracks.keep(o.id, await server.track(o.id));
-    }
-  }, refused: '${offer.name} is no longer offered.');
+  Future<String?> downloadTrack(TrackOffer offer) => _ask(
+    (server) async {
+      final tracks = local.supported;
+      for (final o in [offer, ...tracks.layoutsOf(offer)]) {
+        if (o != offer && !o.readable) continue;
+        await tracks.keep(o.id, await server.track(o.id));
+      }
+    },
+    guest: true,
+    refused: '${offer.name} is no longer offered.',
+  );
 
   Future<void> _updateFriends(AccessLogin login) async {
     try {
@@ -1021,16 +1040,22 @@ class SyncController extends ChangeNotifier {
     explain: true,
   );
 
-  /// With [explain] the reason of the server is told instead of [refused].
+  /// With [explain] the reason of the server is told instead of [refused], and
+  /// what a [guest] may ask needs no account.
   Future<String?> _ask(
     Future<void> Function(SyncServer) request, {
     required String refused,
     bool explain = false,
+    bool guest = false,
   }) async {
     final login = _login;
-    if (login == null) return 'Sign in to your server first.';
+    if (login == null && !guest) return 'Sign in to your server first.';
     try {
-      await request(SyncServer(login, _client));
+      await request(
+        login == null
+            ? SyncServer.guest(_guestServer, _client)
+            : SyncServer(login, _client),
+      );
       return null;
     } on ItemRefused catch (e) {
       return explain && e.status != 404 ? e.reason ?? refused : refused;
