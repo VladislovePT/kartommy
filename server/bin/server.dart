@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:kartommy_server/access.dart';
+import 'package:kartommy_server/privacy.dart';
 import 'package:kartommy_server/server.dart';
 import 'package:kartommy_server/sign_in.dart';
 
@@ -104,5 +105,10 @@ SignInSettings? _signIn(Map<String, String> env) {
     google: google.isEmpty ? null : LoginService.google(google),
     microsoft: microsoft.isEmpty ? null : LoginService.microsoft(microsoft),
     open: !on('SIGN_UP', 'code', 'open'),
+    privacy: PrivacySettings.parse(
+      value('PRIVACY_NAME'),
+      value('PRIVACY_EMAIL'),
+      value('PRIVACY_BACKUP_DAYS'),
+    ),
   );
 }

@@ -112,7 +112,24 @@ Signing in works without this. It is about what people read on the way.
   Branding, fill in the name, the logo and the home page `https://kart.example.com`, which
   the server has too. Show in [Search Console](https://search.google.com/search-console)
   that the domain is yours. Google also requires a privacy policy on the same domain with a
-  link on the home page. The server has no such page yet.
+  link on the home page: see below.
+
+## Privacy policy
+
+The text in `lib/privacy.dart` is that of the default server, `kartommy.vladislove.win`.
+It appears at `/privacy`, with links on the home page and the sign-in pages, once these are
+in `.env` there, followed by `docker compose up -d --no-build`:
+
+    PRIVACY_NAME=Your full name
+    PRIVACY_EMAIL=privacy@example.com
+    PRIVACY_BACKUP_DAYS=0
+
+Everybody can read the name and the address on that page. The last one is how many days you
+keep copies of the server, and 0 means that you make none. On any other server these do
+nothing: whoever runs it answers for the data there and needs a policy of their own.
+
+A change in what the app or the server keeps, shows or sends somewhere belongs in that text
+too, with the new date.
 
 ## Update it
 

@@ -17,6 +17,10 @@ services:
       ACCESS_AUD: ${ACCESS_AUD:-}
       # Who approves tracks, by email address.
       ADMINS: ${ADMINS:-}
+      # Who answers for the data, for the privacy policy of the default server.
+      PRIVACY_NAME: ${PRIVACY_NAME:-}
+      PRIVACY_EMAIL: ${PRIVACY_EMAIL:-}
+      PRIVACY_BACKUP_DAYS: ${PRIVACY_BACKUP_DAYS:-}
       # How many MB of sessions each person can keep, 0 for no limit, and other
       # numbers for some people: a@example.com=500,b@example.com=0
       STORAGE_MB: ${STORAGE_MB:-20}
@@ -27,6 +31,12 @@ services:
       - "${BIND:-127.0.0.1}:${PORT:-8080}:8080"
     volumes:
       - kartommy:/data
+    # The privacy policy says that they are limited.
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
 
 volumes:
   kartommy:
