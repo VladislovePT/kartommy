@@ -289,6 +289,14 @@ class SyncServer {
         item: 'transfer/$id',
       )).drain<void>();
 
+  /// The picture of a friend, or the user's own.
+  Future<Stream<List<int>>> face(String person) =>
+      _open('GET', '/api/people/$person/photo', item: 'face');
+
+  /// Changes what friends see, and returns it as the server keeps it.
+  Future<Map<String, dynamic>> setProfile(Map<String, Object?> profile) async =>
+      _json(await _send('PUT', '/api/profile', profile));
+
   /// Returns the name as the server keeps it.
   Future<String> rename(String name) async {
     final body = utf8.encode(jsonEncode({'name': name}));

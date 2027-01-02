@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:kartommy_recording/recording.dart';
 
+import 'profile.dart';
+
 /// One track or session summary, or the mark that it was deleted.
 class Item {
   const Item(this.rev, this.value);
@@ -62,14 +64,22 @@ class StorageFull implements Exception {
 ///   track/ID.json, session/ID.json   the item with its revision
 ///   data/ID.ktr                      the recording of a session, made small
 ///   data/ID.rbx                      one that is still as the phone sent it
-///   profile.json                     the name that friends see
+///   profile.json                     what friends see: name, links, picture
+///   photo.jpg                        that picture
 class Archive {
-  Archive._(this.root, this._items, this._name, this._recordings);
+  Archive._(
+    this.root,
+    this._items,
+    this._name,
+    this._profile,
+    this._recordings,
+  );
 
   final Directory root;
   final Map<String, Item> _items;
   final Map<String, Recording> _recordings;
   String? _name;
+  Profile _profile;
   Future<void> _last = Future.value();
 
   static const kinds = ['track', 'session'];
@@ -112,23 +122,58 @@ class Archive {
         stderr.writeln('Could not read ${file.path}: $e');
       }
     }
-    return Archive._(root, items, await _readName(_profile(root)), recordings);
+    final file = _profileFile(root);
+    final about = await file.exists()
+        ? jsonDecode(await file.readAsString()) as Map
+        : const {};
+    return Archive._(
+      root,
+      items,
+      about['name'] as String?,
+      Profile.fromJson(about),
+      recordings,
+    );
   }
 
-  static File _profile(Directory root) => File('${root.path}/profile.json');
+  static File _profileFile(Directory root) => File('${root.path}/profile.json');
 
-  static Future<String?> _readName(File file) async {
-    if (!await file.exists()) return null;
-    return (jsonDecode(await file.readAsString()) as Map)['name'] as String;
-  }
-
-  /// What friends see. Null until the person chose one.
+  /// The name that friends see. Null until the person chose one.
   String? get name => _name;
 
-  Future<void> rename(String name) => _inOrder(() async {
-    await _write(_profile(root), {'name': name});
-    _name = name;
+  Profile get profile => _profile;
+
+  File get photo => File('${root.path}/photo.jpg');
+
+  /// Phones from before there were profiles change only the name.
+  Future<void> rename(String name) =>
+      _inOrder(() => _saveProfile(name, _profile));
+
+  /// Without [changesPhoto] the picture stays. Otherwise [newPhoto] takes its
+  /// place, or nothing when that is null.
+  Future<void> setProfile(
+    String name,
+    Map<String, String> links, {
+    bool changesPhoto = false,
+    List<int>? newPhoto,
+  }) => _inOrder(() async {
+    var rev = _profile.photo;
+    if (changesPhoto) {
+      rev = newPhoto == null ? null : _profile.nextPhoto;
+      if (newPhoto != null) {
+        final tmp = File('${photo.path}.tmp');
+        await tmp.writeAsBytes(newPhoto, flush: true);
+        await tmp.rename(photo.path);
+      }
+    }
+    await _saveProfile(name, Profile(links: links, photo: rev));
+    if (rev == null && await photo.exists()) await photo.delete();
   });
+
+  Future<void> _saveProfile(String name, Profile profile) async {
+    await _write(_profileFile(root), {'name': name, ...profile.toJson()});
+    _name = name;
+    _profile = profile;
+  }
 
   /// Writes to a second file first, so that a crash leaves no half file.
   static Future<void> _write(File file, Object json) async {

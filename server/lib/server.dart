@@ -11,6 +11,7 @@ import 'events.dart';
 import 'friends.dart';
 import 'laps.dart';
 import 'live.dart';
+import 'profile.dart';
 import 'tracks.dart';
 import 'transfers.dart';
 
@@ -83,14 +84,20 @@ class _Refusal implements Exception {
 ///   POST   /api/submissions/ID/approve    an admin puts it on the list: {rev,
 ///                                   track}, the track only when corrected
 ///   POST   /api/submissions/ID/return     or sends it back: {rev, reason}
-///   GET    /api/people              {name, code, people: [{id, name, sessions}],
+///   GET    /api/people              {id, name, profile: {links, photo}, code,
+///                                   people: [{id, name, links, photo, sessions}],
 ///                                   received, sent}: friends and what they
-///                                   share, and open requests: [{id, name}]
+///                                   share, and open requests: [{id, name}].
+///                                   "photo" goes up with every other picture
+///   PUT    /api/profile             {name, links: {SITE: address}, photo}: the
+///                                   picture in Base64, null to remove it, or
+///                                   left out to keep it
+///   GET    /api/people/ID/photo     the picture of a friend, or one's own
 ///   GET    /api/friends/code/CODE   whose code it is: {id, name, tie}
 ///   POST   /api/friends/code/CODE   sends that person a friend request
 ///   POST   /api/friends/ID/accept, /api/friends/ID/decline
 ///   DELETE /api/friends/ID          ends it, or takes a request back
-///   PUT    /api/name                {name}
+///   PUT    /api/name                {name}, for phones from before 1.50
 ///   GET    /api/people/ID/data/ID   the recording of a friend's shared session
 ///   GET    /api/laps/TRACK          {boards: [{kart, weather, laps}]}: the fastest
 ///                                   published laps of a layout, up to 20 each
@@ -322,7 +329,9 @@ class KartommyServer {
         await _submission(method, id, rest.firstOrNull, email, request);
       case ('GET', ['api', 'people']):
         _json(response, {
+          'id': _personId(email),
           'name': _name(email, archive),
+          'profile': archive.profile.toJson(),
           'code': friends.codeOf(email),
           'people': await _people(friends.of(email).toList()),
           'received': await _named(friends.received(email).toList()),
@@ -364,7 +373,19 @@ class KartommyServer {
         if (friends.byId(id) case final who?) await friends.remove(email, who);
         _json(response, {'ok': true});
       case ('PUT', ['api', 'name']):
-        await _rename(archive, request);
+        await archive.rename(_cleanName((await _object(request))['name']));
+        _json(response, {'name': archive.name!});
+      case ('PUT', ['api', 'profile']):
+        await _setProfile(archive, request);
+      case ('GET', ['api', 'people', final person, 'photo']):
+        final who = friends.byId(person);
+        if (who != null && (who == email || friends.are(email, who))) {
+          final owner = await _open(who);
+          if (owner.profile.photo != null && await owner.photo.exists()) {
+            return _send(owner.photo, response);
+          }
+        }
+        throw const _Refusal(404, 'No picture');
       case ('GET', ['api', 'people', final person, 'data', final id])
           when Archive.validId(id):
         await _sharedData(friends, email, person, id, request);
@@ -905,6 +926,7 @@ class KartommyServer {
         people.add({
           'id': _personId(email),
           'name': _name(email, archive),
+          ...archive.profile.toJson(),
           'sessions': [
             // The device name holds the serial number of the RaceBox.
             for (final s in archive.shared)
@@ -919,16 +941,46 @@ class KartommyServer {
     return people;
   }
 
-  Future<void> _rename(Archive archive, HttpRequest request) async {
-    final name = (await _object(request))['name'];
+  static String _cleanName(Object? name) {
     final clean = name is! String
         ? ''
         : name.replaceAll(RegExp(r'[\x00-\x1f\x7f\s]+'), ' ').trim();
     if (clean.isEmpty || clean.length > maxName) {
       throw const _Refusal(400, 'A name has 1 to $maxName characters');
     }
-    await archive.rename(clean);
-    _json(request.response, {'name': clean});
+    return clean;
+  }
+
+  Future<void> _setProfile(Archive archive, HttpRequest request) async {
+    final json = await _object(request);
+    final name = _cleanName(json['name']);
+    final links = Profile.parseLinks(json['links']);
+    if (links == null) {
+      throw const _Refusal(400, 'One of the links is not right.');
+    }
+    final List<int>? photo;
+    try {
+      final data = json['photo'] as String?;
+      photo = data == null ? null : base64Decode(data);
+    } catch (_) {
+      throw const _Refusal(400, 'Not a picture');
+    }
+    if (photo != null) {
+      if (photo.length > Profile.maxPhotoBytes) {
+        throw const _Refusal(413, 'The picture is too large.');
+      }
+      if (!Profile.isJpeg(photo)) throw const _Refusal(400, 'Not a picture');
+    }
+    await archive.setProfile(
+      name,
+      links,
+      changesPhoto: json.containsKey('photo'),
+      newPhoto: photo,
+    );
+    _json(request.response, {
+      'name': name,
+      'profile': archive.profile.toJson(),
+    });
   }
 
   Future<void> _sharedData(

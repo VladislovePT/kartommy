@@ -7,6 +7,7 @@ import '../core/weather.dart';
 import '../data/store.dart';
 import '../sync/friends.dart';
 import '../sync/sync_controller.dart';
+import 'driver_profile_screen.dart';
 import 'event_parts.dart';
 import 'friend_requests.dart';
 import 'glass.dart';
@@ -92,7 +93,11 @@ class FriendTile extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: ListTile(
-        leading: Avatar(friend.name, id: friend.id),
+        leading: Avatar(
+          friend.name,
+          id: friend.id,
+          photo: app.sync?.friends.faceOf(friend.id),
+        ),
         title: Text(friend.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
           friend.gone && (app.sync?.signedIn ?? false)
@@ -127,7 +132,10 @@ class FriendScreen extends StatelessWidget {
     listenable: Listenable.merge([app, app.sync, app.sync?.friends]),
     builder: (context, _) => ListPage(
       app: app,
-      title: app.sync?.friends.byId(friendId)?.name ?? 'Friend',
+      title: switch (app.sync?.friends.byId(friendId)) {
+        final friend? when friend.gone => friend.name,
+        _ => 'Driver profile',
+      },
       actions: [
         if (app.sync?.friends case final list?
             when list.code != null && list.byId(friendId)?.gone == false)
@@ -142,7 +150,14 @@ class FriendScreen extends StatelessWidget {
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: padding,
-          children: [PersonSessions(app, friendId: friendId)],
+          children: [
+            if (app.sync?.friends.byId(friendId) case final friend?
+                when !friend.gone) ...[
+              DriverCard(friend, photo: app.sync!.friends.faceOf(friendId)),
+              const SizedBox(height: 16),
+            ],
+            PersonSessions(app, friendId: friendId),
+          ],
         ),
       ),
     ),
@@ -159,8 +174,15 @@ bool canRename(AppController app) => switch (app.sync) {
   null => false,
 };
 
-Future<void> rename(BuildContext context, AppController app) async {
+/// Opens the user's own profile. A server from before 1.50 has only the name.
+Future<void> editProfile(BuildContext context, AppController app) async {
   final sync = app.sync!;
+  if (sync.friends.mine != null) {
+    return Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => DriverProfileScreen(app)),
+    );
+  }
   final name = await showDialog<String>(
     context: context,
     builder: (_) => _NameDialog(sync.friends.myName ?? ''),

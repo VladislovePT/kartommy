@@ -721,6 +721,97 @@ void main() {
     expect((await people())['people'].single['sessions'], isEmpty);
   });
 
+  test('a profile is for friends only', () async {
+    const ana = 'ana@example.com', eve = 'eve@example.com';
+    const jpeg = [0xff, 0xd8, 0xff, 1, 2, 3];
+    const links = {
+      'sws': 'https://www.sodiwseries.com/en-gb/drivers/ana-1.html',
+      'instagram': 'https://www.instagram.com/ana',
+    };
+    await befriend(ana, 'vlad@example.com');
+    Future<(int, dynamic)> put(Object? body) =>
+        call('PUT', '/api/profile', as: ana, body: body);
+    Future<(int, List<int>)> photo(String id, String who) =>
+        raw('GET', '/api/people/$id/photo', note: access.note(email: who));
+
+    final before = (await call('GET', '/api/people', as: ana)).$2;
+    expect(before['profile'], {'links': <String, String>{}});
+    final id = before['id'] as String;
+    expect((await photo(id, ana)).$1, 404);
+
+    final (status, saved) = await put({
+      'name': ' Ana  K ',
+      'links': links,
+      'photo': base64Encode(jpeg),
+    });
+    expect((status, saved['name']), (200, 'Ana K'));
+    final rev = saved['profile']['photo'] as int;
+    expect(saved['profile']['links'], links);
+
+    Future<Map> seen() async =>
+        ((await call('GET', '/api/people')).$2['people'] as List).single as Map;
+    expect((await seen())['links'], links);
+    expect((await seen())['photo'], rev);
+    expect((await photo(id, 'vlad@example.com')).$2, jpeg);
+    expect((await photo(id, ana)).$1, 200);
+    // Eve has asked, but is no friend. Nor does the code tell her more.
+    await ask(eve, ana);
+    expect((await photo(id, eve)).$1, 404);
+    final code = await codeOf(ana);
+    final (_, found) = await call('GET', '/api/friends/code/$code', as: eve);
+    expect((found as Map).keys, unorderedEquals(['id', 'name', 'tie']));
+
+    // An app from before there were profiles changes only the name.
+    await call('PUT', '/api/name', as: ana, body: {'name': 'Ana'});
+    await http.close(force: true);
+    await start();
+    expect((await seen())['name'], 'Ana');
+    expect((await seen())['links'], links);
+    expect((await seen())['photo'], rev);
+
+    for (final bad in [
+      {'instagram': 'https://instagram.com.example.com/ana'},
+      {'instagram': 'https://notinstagram.com/ana'},
+      {'instagram': 'http://instagram.com/ana'},
+      {'instagram': 'https://instagram.com@example.com/ana'},
+      {'instagram': 'https://www.facebook.com/ana'},
+      {'instagram': 'https://instagram.com/${'a' * 300}'},
+      {'instagram': 7},
+      {'other': 'https://example.com/ana'},
+      null,
+    ]) {
+      expect(
+        (await put({'name': 'Ana', 'links': bad})).$1,
+        400,
+        reason: '$bad',
+      );
+    }
+    const none = <String, String>{};
+    for (final (bad, status) in [
+      ('?', 400),
+      (7, 400),
+      (base64Encode([1, 2, 3, 4]), 400),
+      (base64Encode([...jpeg, ...List.filled(400 * 1000, 0)]), 413),
+    ]) {
+      expect(
+        (await put({'name': 'Ana', 'links': none, 'photo': bad})).$1,
+        status,
+      );
+    }
+    expect((await seen())['links'], links);
+
+    // Another picture, one that stays, and none.
+    final next = [...jpeg, 4];
+    await put({'name': 'Ana', 'links': none, 'photo': base64Encode(next)});
+    expect((await seen())['photo'], greaterThan(rev));
+    await put({'name': 'Ana', 'links': none});
+    expect((await photo(id, 'vlad@example.com')).$2, next);
+    await put({'name': 'Ana', 'links': none, 'photo': null});
+    expect(await seen(), isNot(contains('photo')));
+    expect((await photo(id, 'vlad@example.com')).$1, 404);
+    expect(File('${dir.path}/$ana/photo.jpg').existsSync(), isFalse);
+  });
+
   group('friends', () {
     const vlad = 'vlad@example.com', ana = 'ana@example.com';
     const eve = 'eve@example.com';

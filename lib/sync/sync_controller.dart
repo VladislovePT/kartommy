@@ -14,6 +14,7 @@ import '../core/track.dart';
 import '../core/venues.dart';
 import '../data/store.dart';
 import 'access_login.dart';
+import 'driver_profile.dart';
 import 'friends.dart';
 import 'lap_boards.dart';
 import 'supported_tracks.dart';
@@ -692,8 +693,11 @@ class SyncController extends ChangeNotifier {
 
   Future<void> _updateFriends(AccessLogin login) async {
     try {
-      final people = await SyncServer(login, _client).people();
-      if (_login == login) await friends.update(people);
+      final server = SyncServer(login, _client);
+      final people = await server.people();
+      if (_login != login) return;
+      await friends.update(people);
+      await _fetchFaces(login, server);
     } on ItemRefused catch (e) {
       debugPrint('No friends: $e');
       friends.serverTooOld = e.status == 404;
@@ -701,6 +705,29 @@ class SyncController extends ChangeNotifier {
       debugPrint('No friends: $e');
     } on TypeError catch (e) {
       debugPrint('No friends: $e');
+    }
+  }
+
+  Future<void>? _fetchingFaces;
+
+  /// One at a time, because a sync and a page may ask at once.
+  Future<void> _fetchFaces(AccessLogin login, SyncServer server) =>
+      _fetchingFaces ??= _facesNow(
+        login,
+        server,
+      ).whenComplete(() => _fetchingFaces = null);
+
+  Future<void> _facesNow(AccessLogin login, SyncServer server) async {
+    for (final (id, rev) in friends.missingFaces) {
+      if (_login != login) return;
+      try {
+        await friends.keepFace(id, rev, await server.face(id));
+      } on ItemRefused catch (e) {
+        // Removed just now.
+        debugPrint('No picture: $e');
+      } on FileSystemException catch (e) {
+        debugPrint('No picture: $e');
+      }
     }
   }
 
@@ -914,6 +941,26 @@ class SyncController extends ChangeNotifier {
   Future<String?> rename(String name) => _ask(
     (server) async => friends.renamed(await server.rename(name)),
     refused: 'The server did not accept this name.',
+  );
+
+  /// Changes what friends see. The picture stays as it is unless
+  /// [changesPhoto]; then [photo] takes its place, or nothing when it is null.
+  Future<String?> saveProfile(
+    String name,
+    Map<LinkSite, Uri> links, {
+    bool changesPhoto = false,
+    List<int>? photo,
+  }) => _ask(
+    (server) async => friends.profileSaved(
+      await server.setProfile({
+        'name': name,
+        'links': DriverProfile(links: links).toJson()['links'],
+        if (changesPhoto) 'photo': photo == null ? null : base64Encode(photo),
+      }),
+      photo: photo,
+    ),
+    refused: 'Your server needs an update before it can keep a profile.',
+    explain: true,
   );
 
   /// With [explain] the reason of the server is told instead of [refused].

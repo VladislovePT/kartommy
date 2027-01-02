@@ -217,7 +217,10 @@ class RaceDrives extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      for (final d in drives) ...[const SizedBox(height: 14), _DriveFacts(d)],
+      for (final d in drives) ...[
+        const SizedBox(height: 14),
+        _DriveFacts(app, d),
+      ],
       const SizedBox(height: 14),
       SizedBox(
         width: double.infinity,
@@ -247,7 +250,7 @@ class DriveRow extends StatelessWidget {
     return Column(
       children: [
         const SizedBox(height: 14),
-        _DriveFacts(drive),
+        _DriveFacts(app, drive),
         const SizedBox(height: 14),
         SizedBox(
           width: double.infinity,
@@ -265,8 +268,9 @@ class DriveRow extends StatelessWidget {
 }
 
 class _DriveFacts extends StatelessWidget {
-  const _DriveFacts(this.drive);
+  const _DriveFacts(this.app, this.drive);
 
+  final AppController app;
   final LiveDrive drive;
 
   @override
@@ -274,7 +278,14 @@ class _DriveFacts extends StatelessWidget {
     final best = LapTimer.bestOf(drive.info.laps)?.durationUs;
     return Row(
       children: [
-        Avatar(drive.driver, id: drive.driver),
+        Avatar(
+          drive.driver,
+          id: drive.driver,
+          // Unless someone else drives with this phone.
+          photo: drive.info.driver == null
+              ? app.sync?.friends.faceOf(drive.person)
+              : null,
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(

@@ -391,7 +391,11 @@ class _EventScreenState extends State<EventScreen> {
             else
               Row(
                 children: [
-                  Avatar(beat.name, id: beat.id),
+                  Avatar(
+                    beat.name,
+                    id: beat.id,
+                    photo: app.sync?.friends.faceOf(beat.id),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -438,7 +442,11 @@ class _EventScreenState extends State<EventScreen> {
         for (final (i, m) in e.members.indexed) ...[
           if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
           ListTile(
-            leading: Avatar(m.name, id: m.id),
+            leading: Avatar(
+              m.name,
+              id: m.id,
+              photo: app.sync?.friends.faceOf(m.id),
+            ),
             title: Text(nameOf(m)),
             subtitle: Text(
               m.id == e.captain

@@ -224,7 +224,7 @@ class _LinkScreenState extends State<LinkScreen> {
     final board = app.boardAt(venue).board, link = m.board;
     final row = link?.find(board?.rows ?? const []);
     return ListTile(
-      leading: Avatar(m.name, id: m.id),
+      leading: Avatar(m.name, id: m.id, photo: app.sync?.friends.faceOf(m.id)),
       title: Text(nameOf(m)),
       subtitle: Text(
         row != null
