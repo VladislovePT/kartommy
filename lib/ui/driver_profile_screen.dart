@@ -1,16 +1,16 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_controller.dart';
+import '../core/venues.dart';
 import '../data/face.dart';
 import '../sync/driver_profile.dart';
 import '../sync/friends.dart';
 import 'event_parts.dart';
 import 'pages.dart';
+import 'profile_screen.dart';
 import 'theme.dart';
 
 IconData iconOf(LinkSite site) => switch (site) {
@@ -22,12 +22,105 @@ IconData iconOf(LinkSite site) => switch (site) {
   LinkSite.tiktok => Icons.tiktok,
 };
 
-/// Who a friend is: picture, name and their pages elsewhere.
-class DriverCard extends StatelessWidget {
-  const DriverCard(this.friend, {super.key, this.photo});
+/// Opens the page of any driver: that of a friend with their sessions, the
+/// user's own to change it.
+Future<void> openDriver(
+  BuildContext context,
+  AppController app,
+  String id,
+  String name,
+) {
+  final friends = app.sync!.friends;
+  return Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => id == friends.myId && friends.mine != null
+          ? DriverProfileScreen(app)
+          : friends.current.any((f) => f.id == id)
+          ? FriendScreen(app, id)
+          : DriverScreen(app, id, name),
+    ),
+  );
+}
 
-  final Friend friend;
-  final File? photo;
+/// The letter of somebody, which opens their page.
+class DriverButton extends StatelessWidget {
+  const DriverButton(this.app, this.id, this.name, {super.key});
+
+  final AppController app;
+  final String id, name;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Profile of $name',
+    padding: const EdgeInsets.all(4),
+    onPressed: () => openDriver(context, app, id, name),
+    icon: Avatar(name, id: id, photo: app.sync?.picture(id)),
+  );
+}
+
+/// The profile of someone who is not a friend, if it is public.
+class DriverScreen extends StatefulWidget {
+  const DriverScreen(this.app, this.id, this.name, {super.key});
+
+  final AppController app;
+  final String id, name;
+
+  @override
+  State<DriverScreen> createState() => _DriverScreenState();
+}
+
+class _DriverScreenState extends State<DriverScreen> {
+  late final _found = widget.app.sync!.driver(widget.id);
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = widget.app.sync!;
+    return ListPage(
+      app: widget.app,
+      title: 'Driver profile',
+      body: (context, padding) => FutureBuilder(
+        future: _found,
+        builder: (context, answer) {
+          final (driver, problem) = answer.data ?? (null, null);
+          return ListenableBuilder(
+            listenable: sync,
+            builder: (context, _) => ListView(
+              padding: padding,
+              children: [
+                DriverCard(
+                  driver ??
+                      Driver(widget.id, widget.name, const DriverProfile()),
+                  photo: sync.picture(widget.id, driver?.profile.photo),
+                ),
+                const SizedBox(height: 16),
+                if (!answer.hasData)
+                  const Center(child: CircularProgressIndicator())
+                else if (driver == null)
+                  Text(
+                    problem ??
+                        (sync.friends.mine == null
+                            ? 'Your server needs an update before it can show '
+                                  'profiles.'
+                            : '${widget.name} shows the profile only to '
+                                  'friends.'),
+                    style: Kt.label,
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Who a driver is: picture, name, favourite track and pages elsewhere.
+class DriverCard extends StatelessWidget {
+  const DriverCard(this.driver, {super.key, this.photo});
+
+  final Driver driver;
+  final ImageProvider? photo;
 
   /// Opens a link in its own app or the browser. Tests replace it.
   @visibleForTesting
@@ -49,7 +142,7 @@ class DriverCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final links = friend.profile.links;
+    final links = driver.profile.links;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(18),
@@ -58,12 +151,25 @@ class DriverCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Avatar(friend.name, id: friend.id, size: 88, photo: photo),
+                Avatar(driver.name, id: driver.id, size: 88, photo: photo),
                 const SizedBox(width: 16),
                 Expanded(
-                  child: Text(
-                    friend.name,
-                    style: Theme.of(context).textTheme.titleLarge,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        driver.name,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      if (driver.profile.track case final track?) ...[
+                        const SizedBox(height: 6),
+                        const Text('Favourite track', style: Kt.label),
+                        Text(
+                          track.name,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],
@@ -90,7 +196,7 @@ class DriverCard extends StatelessWidget {
   }
 }
 
-/// Where the user says what friends see of them.
+/// Where the user says what others see of them.
 class DriverProfileScreen extends StatefulWidget {
   const DriverProfileScreen(this.app, {super.key});
 
@@ -120,6 +226,8 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     for (final site in LinkSite.values)
       site: TextEditingController(text: _shown(site)),
   };
+  late FavouriteTrack? _track = _before.track;
+  late bool _public = _before.public;
   Map<LinkSite, String> _problems = const {};
   String? _nameProblem;
 
@@ -136,6 +244,8 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
 
   bool get _changed =>
       _changesPhoto ||
+      _track != _before.track ||
+      _public != _before.public ||
       _name.text.trim() != _nameBefore ||
       _links.entries.any((e) => e.value.text.trim() != _shown(e.key));
 
@@ -174,6 +284,45 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     }
   }
 
+  Future<void> _chooseTrack() async {
+    final tracks = <FavouriteTrack>{
+      // Perhaps one that is no longer on this phone.
+      ?_track,
+      for (final v in mainVenues) (id: v.id, name: v.name),
+      for (final t in widget.app.ownTracks) (id: t.id, name: t.name),
+    }.toList()..sort((a, b) => a.name.compareTo(b.name));
+    final chosen = await showModalBottomSheet<(FavouriteTrack?,)>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Text(
+                'Which track do you like best?',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            for (final t in [null, ...tracks])
+              ListTile(
+                leading: Icon(
+                  t == _track ? Icons.check_circle : Icons.circle_outlined,
+                  color: Kt.slow,
+                ),
+                title: Text(t?.name ?? 'None'),
+                onTap: () => Navigator.pop(context, (t,)),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chosen != null && mounted) setState(() => _track = chosen.$1);
+  }
+
   void _removePhoto() => setState(() {
     _photo = null;
     // Nothing to tell the server when there was none before.
@@ -195,21 +344,21 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     }
     setState(() {
       _problems = problems;
-      _nameProblem = name.isEmpty ? 'Friends need a name to see.' : null;
+      _nameProblem = name.isEmpty ? 'Others need a name to see.' : null;
     });
     if (problems.isNotEmpty || name.isEmpty) return;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     final problem = await widget.app.sync!.saveProfile(
       name,
-      links,
+      DriverProfile(links: links, track: _track, public: _public),
       changesPhoto: _changesPhoto,
       photo: _photo,
     );
     if (!mounted) return;
     setState(() => _busy = false);
     if (problem != null) return say(messenger, problem);
-    say(messenger, 'Saved. Your friends see it the next time they look.');
+    say(messenger, 'Saved.');
     Navigator.pop(context);
   }
 
@@ -266,6 +415,39 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                 ),
               ),
             ]),
+            const SizedBox(height: 10),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      Icons.flag_rounded,
+                      color: _track == null ? Kt.muted : Kt.good,
+                    ),
+                    title: Text(_track?.name ?? 'Choose a track'),
+                    subtitle: const Text('Favourite track'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _busy ? null : _chooseTrack,
+                  ),
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  SwitchListTile(
+                    value: _public,
+                    onChanged: _busy
+                        ? null
+                        : (on) => setState(() => _public = on),
+                    title: const Text('Public profile'),
+                    subtitle: Text(
+                      _public
+                          ? 'Everyone who uses this server can open it, for '
+                                'example from a leaderboard.'
+                          : 'Only your friends can open it. Others still see '
+                                'your name in events and on leaderboards.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const SectionTitle('Your pages, if you like'),
             _card([
               for (final MapEntry(key: site, value: field) in _links.entries)
@@ -286,14 +468,6 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                   ),
                 ),
             ]),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(4, 14, 4, 0),
-              child: Text(
-                'Only your friends see the picture and the links. Your name '
-                'is also in events and on leaderboards.',
-                style: Kt.label,
-              ),
-            ),
           ],
         ),
       ),
@@ -316,7 +490,10 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
 
   Widget _picture() {
     const size = 128.0;
-    final saved = _changesPhoto ? null : _list.faceOf(_list.myId);
+    final me = _list.myId ?? '';
+    final photo = _changesPhoto
+        ? (_photo == null ? null : MemoryImage(_photo!))
+        : widget.app.sync!.picture(me);
     final has = _photo != null || !_changesPhoto && _before.photo != null;
     return Column(
       children: [
@@ -325,23 +502,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
           label: 'Choose a picture',
           child: GestureDetector(
             onTap: _busy ? null : _choose,
-            child: switch (_photo) {
-              final photo? => ClipOval(
-                child: Image.memory(
-                  photo,
-                  width: size,
-                  height: size,
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                ),
-              ),
-              null => Avatar(
-                _nameBefore,
-                id: _list.myId ?? '',
-                size: size,
-                photo: saved,
-              ),
-            },
+            child: Avatar(_nameBefore, id: me, size: size, photo: photo),
           ),
         ),
         const SizedBox(height: 6),

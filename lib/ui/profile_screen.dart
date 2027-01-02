@@ -5,6 +5,7 @@ import '../core/kart.dart';
 import '../core/lap_timer.dart';
 import '../core/weather.dart';
 import '../data/store.dart';
+import '../sync/driver_profile.dart';
 import '../sync/friends.dart';
 import '../sync/sync_controller.dart';
 import 'driver_profile_screen.dart';
@@ -96,7 +97,7 @@ class FriendTile extends StatelessWidget {
         leading: Avatar(
           friend.name,
           id: friend.id,
-          photo: app.sync?.friends.faceOf(friend.id),
+          photo: app.sync?.picture(friend.id),
         ),
         title: Text(friend.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
@@ -153,7 +154,10 @@ class FriendScreen extends StatelessWidget {
           children: [
             if (app.sync?.friends.byId(friendId) case final friend?
                 when !friend.gone) ...[
-              DriverCard(friend, photo: app.sync!.friends.faceOf(friendId)),
+              DriverCard(
+                Driver(friend.id, friend.name, friend.profile),
+                photo: app.sync!.picture(friendId),
+              ),
               const SizedBox(height: 16),
             ],
             PersonSessions(app, friendId: friendId),

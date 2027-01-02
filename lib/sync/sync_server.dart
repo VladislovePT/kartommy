@@ -289,7 +289,11 @@ class SyncServer {
         item: 'transfer/$id',
       )).drain<void>();
 
-  /// The picture of a friend, or the user's own.
+  /// The profile of a friend, or of anyone who made it public.
+  Future<Map<String, dynamic>> person(String id) async =>
+      _json(await _open('GET', '/api/people/$id', item: 'person'));
+
+  /// The picture in such a profile.
   Future<Stream<List<int>>> face(String person) =>
       _open('GET', '/api/people/$person/photo', item: 'face');
 

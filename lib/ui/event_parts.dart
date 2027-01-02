@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../competition/pit_plan.dart' show formatMinutes, formatSpan;
@@ -69,7 +67,7 @@ class Avatar extends StatelessWidget {
   final double size;
 
   /// Instead of the letter.
-  final File? photo;
+  final ImageProvider? photo;
 
   static const _colors = [
     Color(0xFF3B6CB7),
@@ -91,14 +89,16 @@ class Avatar extends StatelessWidget {
         color: _colors[id.codeUnits.fold(0, (a, b) => a + b) % _colors.length],
       ),
       child: switch (photo) {
-        final file? => ClipOval(
-          child: Image.file(
-            file,
-            key: ValueKey(file.path),
+        final photo? => ClipOval(
+          child: Image(
+            image: ResizeImage(
+              photo,
+              width: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+            ),
+            key: ValueKey(photo),
             width: size,
             height: size,
             fit: BoxFit.cover,
-            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
             errorBuilder: (_, _, _) => _letter,
           ),
         ),

@@ -68,20 +68,38 @@ enum LinkSite {
   }
 }
 
-/// What friends see of a person, besides the name.
+/// A track by name. Whoever sees it may not have it on their phone.
+typedef FavouriteTrack = ({String id, String name});
+
+/// What others see of a person, besides the name.
 class DriverProfile {
-  const DriverProfile({this.links = const {}, this.photo});
+  const DriverProfile({
+    this.links = const {},
+    this.photo,
+    this.track,
+    this.public = true,
+  });
 
   final Map<LinkSite, Uri> links;
 
   /// Goes up with every other picture. Null without one.
   final int? photo;
 
+  final FavouriteTrack? track;
+
+  /// For everyone on the server, and not only for friends.
+  final bool public;
+
   Map<String, dynamic> toJson() => {
     'links': {
       for (final MapEntry(:key, :value) in links.entries) key.name: '$value',
     },
     'photo': photo,
+    'track': switch (track) {
+      final t? => {'id': t.id, 'name': t.name},
+      null => null,
+    },
+    'public': public,
   };
 
   /// Leaves out what this version of the app does not know.
@@ -95,6 +113,25 @@ class DriverProfile {
               site: ?site.parse(link),
       },
       photo: photo is int ? photo : null,
+      track: switch (j['track']) {
+        {'id': final String id, 'name': final String name} => (
+          id: id,
+          name: name,
+        ),
+        _ => null,
+      },
+      public: j['public'] != false,
     );
   }
+}
+
+/// Somebody's page, as the server shows it to the user.
+class Driver {
+  const Driver(this.id, this.name, this.profile);
+
+  final String id, name;
+  final DriverProfile profile;
+
+  factory Driver.fromJson(Map<String, dynamic> j) =>
+      Driver(j['id'] as String, j['name'] as String, DriverProfile.fromJson(j));
 }

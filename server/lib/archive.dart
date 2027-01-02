@@ -151,8 +151,10 @@ class Archive {
   /// Without [changesPhoto] the picture stays. Otherwise [newPhoto] takes its
   /// place, or nothing when that is null.
   Future<void> setProfile(
-    String name,
-    Map<String, String> links, {
+    String name, {
+    required Map<String, String> links,
+    required Map<String, String>? track,
+    required bool public,
     bool changesPhoto = false,
     List<int>? newPhoto,
   }) => _inOrder(() async {
@@ -165,7 +167,10 @@ class Archive {
         await tmp.rename(photo.path);
       }
     }
-    await _saveProfile(name, Profile(links: links, photo: rev));
+    await _saveProfile(
+      name,
+      Profile(links: links, photo: rev, track: track, public: public),
+    );
     if (rev == null && await photo.exists()) await photo.delete();
   });
 

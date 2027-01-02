@@ -283,7 +283,10 @@ class _DriveFacts extends StatelessWidget {
           id: drive.driver,
           // Unless someone else drives with this phone.
           photo: drive.info.driver == null
-              ? app.sync?.friends.faceOf(drive.person)
+              ? switch (drive.person) {
+                  final person? => app.sync?.picture(person),
+                  null => null,
+                }
               : null,
         ),
         const SizedBox(width: 12),

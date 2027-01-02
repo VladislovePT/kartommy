@@ -123,6 +123,7 @@ class TeamMember {
     this.lap,
     this.asked,
     this.board,
+    this.photo,
   });
 
   final String id, name;
@@ -139,6 +140,9 @@ class TeamMember {
   /// Null while nobody linked this member to the leaderboard.
   final BoardLink? board;
 
+  /// Which picture is in their profile, if the user may see that.
+  final int? photo;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
@@ -148,6 +152,7 @@ class TeamMember {
     'lap': lap?.toJson(),
     'asked': asked,
     'board': board?.toJson(),
+    'photo': photo,
   };
 
   factory TeamMember.fromJson(Map<String, dynamic> j) => TeamMember(
@@ -161,6 +166,7 @@ class TeamMember {
         : SharedLap.fromJson(j['lap'] as Map<String, dynamic>),
     asked: j['asked'] as String?,
     board: BoardLink.parse(j['board']),
+    photo: j['photo'] as int?,
   );
 }
 

@@ -721,7 +721,7 @@ void main() {
     expect((await people())['people'].single['sessions'], isEmpty);
   });
 
-  test('a profile is for friends only', () async {
+  test('a profile is for everyone, or only for friends', () async {
     const ana = 'ana@example.com', eve = 'eve@example.com';
     const jpeg = [0xff, 0xd8, 0xff, 1, 2, 3];
     const links = {
@@ -735,13 +735,15 @@ void main() {
         raw('GET', '/api/people/$id/photo', note: access.note(email: who));
 
     final before = (await call('GET', '/api/people', as: ana)).$2;
-    expect(before['profile'], {'links': <String, String>{}});
+    expect(before['profile'], {'links': <String, String>{}, 'public': true});
     final id = before['id'] as String;
     expect((await photo(id, ana)).$1, 404);
 
     final (status, saved) = await put({
       'name': ' Ana  K ',
       'links': links,
+      'track': {'id': 'batalha', 'name': 'Euroindy Batalha'},
+      'public': false,
       'photo': base64Encode(jpeg),
     });
     expect((status, saved['name']), (200, 'Ana K'));
@@ -756,7 +758,54 @@ void main() {
     expect((await photo(id, ana)).$1, 200);
     // Eve has asked, but is no friend. Nor does the code tell her more.
     await ask(eve, ana);
+    Future<(int, dynamic)> page(String who) =>
+        call('GET', '/api/people/$id', as: who);
     expect((await photo(id, eve)).$1, 404);
+    final (gone, answer) = await call('GET', '/api/people/x', as: eve);
+    expect((await page(eve)).$1, gone);
+    expect((await page(eve)).$2, answer);
+    final friends = (await page('vlad@example.com')).$2;
+    expect(friends['tie'], 'friends');
+    expect(friends['links'], links);
+    expect(friends['track'], {'id': 'batalha', 'name': 'Euroindy Batalha'});
+
+    // A lap and an event tell only what this person may see.
+    Future<Map> lap() async {
+      final (_, all) = await call('GET', '/api/laps/t', as: eve);
+      return ((all['boards'] as List).single['laps'] as List).single as Map;
+    }
+
+    await call(
+      'PUT',
+      '/api/items/session/s',
+      as: ana,
+      body: {
+        'id': 's',
+        'track': {'id': 't'},
+        'kart': '390 cc',
+        'simulated': false,
+        'weather': 'clear',
+        'startedAt': '2027-01-01T10:00:00Z',
+        'published': {
+          'laps': [
+            [1, 60000000, 0, 3],
+          ],
+        },
+      },
+    );
+    await raw(
+      'PUT',
+      '/api/data/s',
+      note: access.note(email: ana),
+      body: [1, 2, 3],
+    );
+    expect(await lap(), isNot(contains('profile')));
+    await put({'name': 'Ana', 'links': links, 'public': true});
+    expect((await lap())['photo'], rev);
+    expect((await page(eve)).$2['tie'], 'sent');
+    expect((await photo(id, eve)).$2, jpeg);
+    await put({'name': 'Ana', 'links': links, 'public': false});
+    expect((await page(eve)).$1, 404);
     final code = await codeOf(ana);
     final (_, found) = await call('GET', '/api/friends/code/$code', as: eve);
     expect((found as Map).keys, unorderedEquals(['id', 'name', 'tie']));

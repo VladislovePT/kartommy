@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
@@ -193,6 +195,7 @@ class SyncController extends ChangeNotifier {
     await events.forget();
     await boards.forget();
     review.forget();
+    _others.clear();
   }
 
   /// Something on this phone changed. Waits a moment for more to come.
@@ -909,10 +912,10 @@ class SyncController extends ChangeNotifier {
 
   /// Fetches the published laps of a layout. Returns what went wrong, for the
   /// user.
-  Future<String?> refreshBoards(String track) => _ask(
-    (server) async => boards.update(track, await server.lapBoards(track)),
-    refused: 'Your server needs an update before it can show leaderboards.',
-  );
+  Future<String?> refreshBoards(String track) => _ask((server) async {
+    _retryPictures();
+    await boards.update(track, await server.lapBoards(track));
+  }, refused: 'Your server needs an update before it can show leaderboards.');
 
   /// Puts the recording of a lap on this phone.
   Future<String?> downloadLap(String track, BoardLap lap) async {
@@ -943,18 +946,71 @@ class SyncController extends ChangeNotifier {
     refused: 'The server did not accept this name.',
   );
 
-  /// Changes what friends see. The picture stays as it is unless
+  /// The pictures of others, by person and revision, for as long as the app is
+  /// open. Null while one is on its way, and when it could not be fetched.
+  final _others = <(String, int), Uint8List?>{};
+  Future<void> _lastPicture = Future.value();
+
+  /// The picture of anyone whose profile the user may see. When it is not here
+  /// yet it is fetched, and then this tells its listeners. [rev] is what the
+  /// server said about it last.
+  ImageProvider? picture(String id, [int? rev]) {
+    if (friends.faceOf(id) case final file?) return FileImage(file);
+    if (rev == null || _login == null) return null;
+    final key = (id, rev);
+    if (!_others.containsKey(key)) {
+      _others[key] = null;
+      // One at a time, because a leaderboard asks for many.
+      _lastPicture = _lastPicture.then((_) => _fetchPicture(key));
+    }
+    return switch (_others[key]) {
+      final bytes? => MemoryImage(bytes),
+      null => null,
+    };
+  }
+
+  Future<void> _fetchPicture((String, int) key) async {
+    final login = _login;
+    if (login == null || _disposed) return;
+    try {
+      final bytes = BytesBuilder(copy: false);
+      await (await SyncServer(login, _client).face(key.$1)).forEach(bytes.add);
+      if (_login != login || _disposed) return;
+      _others[key] = bytes.takeBytes();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('No picture: $e');
+    }
+  }
+
+  /// Tries again what could not be fetched.
+  void _retryPictures() => _others.removeWhere((_, bytes) => bytes == null);
+
+  /// Somebody's profile. The other half of the result is what went wrong, which
+  /// is null too when they show it only to friends.
+  Future<(Driver?, String?)> driver(String id) async {
+    const private = '';
+    Driver? found;
+    _retryPictures();
+    final problem = await _ask(
+      (server) async => found = Driver.fromJson(await server.person(id)),
+      refused: private,
+    );
+    return (found, problem == private ? null : problem);
+  }
+
+  /// Changes what others see. The picture stays as it is unless
   /// [changesPhoto]; then [photo] takes its place, or nothing when it is null.
   Future<String?> saveProfile(
     String name,
-    Map<LinkSite, Uri> links, {
+    DriverProfile profile, {
     bool changesPhoto = false,
     List<int>? photo,
   }) => _ask(
     (server) async => friends.profileSaved(
       await server.setProfile({
         'name': name,
-        'links': DriverProfile(links: links).toJson()['links'],
+        ...profile.toJson()..remove('photo'),
         if (changesPhoto) 'photo': photo == null ? null : base64Encode(photo),
       }),
       photo: photo,

@@ -1,8 +1,13 @@
 import 'dart:math';
 
-/// What friends see of a person, besides the name.
+/// What others see of a person, besides the name.
 class Profile {
-  const Profile({this.links = const {}, this.photo});
+  const Profile({
+    this.links = const {},
+    this.photo,
+    this.track,
+    this.public = true,
+  });
 
   /// Addresses of their pages elsewhere, by site.
   final Map<String, String> links;
@@ -10,6 +15,13 @@ class Profile {
   /// Goes up with every other picture. Null without one.
   final int? photo;
 
+  /// Their favourite one: {id, name}.
+  final Map<String, String>? track;
+
+  /// For everyone on this server, and not only for friends.
+  final bool public;
+
+  static const maxTrack = 80;
   static const maxPhotoBytes = 400 * 1000, maxLink = 300;
 
   /// Where a link of each site may lead, so that nobody can send a friend to
@@ -24,15 +36,34 @@ class Profile {
     'tiktok': ['tiktok.com'],
   };
 
-  Map<String, Object> toJson() => {'links': links, 'photo': ?photo};
+  Map<String, Object> toJson() => {
+    'links': links,
+    'photo': ?photo,
+    'track': ?track,
+    'public': public,
+  };
 
   static Profile fromJson(Map<dynamic, dynamic> j) {
     final links = j['links'], photo = j['photo'];
     return Profile(
       links: links is Map ? links.cast() : const {},
       photo: photo is int ? photo : null,
+      track: parseTrack(j['track']),
+      public: j['public'] != false,
     );
   }
+
+  static final _trackId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$');
+
+  static Map<String, String>? parseTrack(Object? json) => switch (json) {
+    {'id': final String id, 'name': final String name}
+        when _trackId.hasMatch(id) && name.trim().isNotEmpty =>
+      {
+        'id': id,
+        'name': String.fromCharCodes(name.trim().runes.take(maxTrack)),
+      },
+    _ => null,
+  };
 
   /// Null when something is not right about them.
   static Map<String, String>? parseLinks(Object? json) {

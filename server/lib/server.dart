@@ -84,15 +84,20 @@ class _Refusal implements Exception {
 ///   POST   /api/submissions/ID/approve    an admin puts it on the list: {rev,
 ///                                   track}, the track only when corrected
 ///   POST   /api/submissions/ID/return     or sends it back: {rev, reason}
-///   GET    /api/people              {id, name, profile: {links, photo}, code,
+///   GET    /api/people              {id, name, profile: {links, photo, track,
+///                                   public}, code,
 ///                                   people: [{id, name, links, photo, sessions}],
 ///                                   received, sent}: friends and what they
 ///                                   share, and open requests: [{id, name}].
 ///                                   "photo" goes up with every other picture
-///   PUT    /api/profile             {name, links: {SITE: address}, photo}: the
-///                                   picture in Base64, null to remove it, or
-///                                   left out to keep it
-///   GET    /api/people/ID/photo     the picture of a friend, or one's own
+///   PUT    /api/profile             {name, links: {SITE: address}, track: {id,
+///                                   name}, public, photo}: the picture in
+///                                   Base64, null to remove it, or left out to
+///                                   keep it
+///   GET    /api/people/ID           the profile of a friend, or of anyone who
+///                                   made it public: {id, name, tie, links,
+///                                   photo, track}
+///   GET    /api/people/ID/photo     its picture
 ///   GET    /api/friends/code/CODE   whose code it is: {id, name, tie}
 ///   POST   /api/friends/code/CODE   sends that person a friend request
 ///   POST   /api/friends/ID/accept, /api/friends/ID/decline
@@ -379,13 +384,26 @@ class KartommyServer {
         await _setProfile(archive, request);
       case ('GET', ['api', 'people', final person, 'photo']):
         final who = friends.byId(person);
-        if (who != null && (who == email || friends.are(email, who))) {
+        if (who != null && await _visible(friends, email, who) != null) {
           final owner = await _open(who);
           if (owner.profile.photo != null && await owner.photo.exists()) {
             return _send(owner.photo, response);
           }
         }
         throw const _Refusal(404, 'No picture');
+      case ('GET', ['api', 'people', final person]):
+        final who = friends.byId(person);
+        final profile = who == null
+            ? null
+            : await _visible(friends, email, who);
+        // The same for somebody who is not there.
+        if (profile == null) throw const _Refusal(404, 'Not public');
+        _json(response, {
+          'id': person,
+          'name': _name(who!, await _open(who)),
+          'tie': friends.tie(email, who).name,
+          ...profile.toJson(),
+        });
       case ('GET', ['api', 'people', final person, 'data', final id])
           when Archive.validId(id):
         await _sharedData(friends, email, person, id, request);
@@ -635,6 +653,7 @@ class KartommyServer {
           {
             'id': _personId(who),
             'name': await name(who),
+            'photo': ?(await _visible(await _friends, email, who))?.photo,
             'me': who == email,
             'role': m.role.name,
             'shares': m.shares,
@@ -941,6 +960,14 @@ class KartommyServer {
     return people;
   }
 
+  /// What [email] may see of [who]. Null when that is only the name.
+  Future<Profile?> _visible(Friends friends, String email, String who) async {
+    final profile = (await _open(who)).profile;
+    return profile.public || who == email || friends.are(email, who)
+        ? profile
+        : null;
+  }
+
   static String _cleanName(Object? name) {
     final clean = name is! String
         ? ''
@@ -958,6 +985,10 @@ class KartommyServer {
     if (links == null) {
       throw const _Refusal(400, 'One of the links is not right.');
     }
+    final track = Profile.parseTrack(json['track']);
+    if (track == null && json['track'] != null) {
+      throw const _Refusal(400, 'Not a track');
+    }
     final List<int>? photo;
     try {
       final data = json['photo'] as String?;
@@ -973,7 +1004,9 @@ class KartommyServer {
     }
     await archive.setProfile(
       name,
-      links,
+      links: links,
+      track: track,
+      public: json['public'] != false,
       changesPhoto: json.containsKey('photo'),
       newPhoto: photo,
     );
@@ -1023,6 +1056,13 @@ class KartommyServer {
                 'person': _personId(l.email),
                 'name': l.driver ?? _name(l.email, await _open(l.email)),
                 'mine': l.email == me && l.driver == null,
+                // Someone else who drove has no profile here.
+                if (l.driver == null)
+                  if (await _visible(await _friends, me, l.email)
+                      case final profile?) ...{
+                    'profile': true,
+                    'photo': ?profile.photo,
+                  },
                 'session': l.session,
                 'from': l.from,
                 'us': l.us,

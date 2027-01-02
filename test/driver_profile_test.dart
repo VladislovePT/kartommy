@@ -11,6 +11,7 @@ import 'package:kartommy/main.dart';
 import 'package:kartommy/sync/driver_profile.dart';
 import 'package:kartommy/ui/driver_profile_screen.dart';
 import 'package:kartommy/ui/event_parts.dart';
+import 'package:kartommy/ui/lap_boards_screen.dart';
 import 'package:kartommy/ui/track_map.dart';
 import 'package:kartommy_server/profile.dart';
 import 'package:material_ui/material_ui.dart';
@@ -113,9 +114,16 @@ void main() {
       for (final s in LinkSite.values)
         s: s.parse(s.handle == null ? '${s.hosts.first}/en/vlad' : 'João_1')!,
     };
-    final json = DriverProfile(links: links).toJson();
+    final json = DriverProfile(
+      links: links,
+      track: (id: 'batalha', name: 'Euroindy Batalha'),
+      public: false,
+    ).toJson();
+    expect(Profile.parseTrack(json['track']), json['track']);
+    expect(Profile.fromJson(json).public, isFalse);
     expect(Profile.parseLinks(json['links']), isNotNull);
-    expect(DriverProfile.fromJson(json).links, links);
+    expect(DriverProfile.fromJson(json).toJson(), json);
+    expect(DriverProfile.fromJson(const {}).public, isTrue);
   });
 
   testWidgets('a picture becomes a small square without its details', (
@@ -184,7 +192,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
     }
 
-    late AppController vlad, ana;
+    late AppController vlad, ana, eve;
     await tester.runAsync(() async {
       await phones.begin();
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -198,6 +206,8 @@ void main() {
         await app.selectTrack(batalha.layouts.first);
       }
       await befriend(ana.sync!, vlad.sync!);
+      eve = await phones.phone('eve', as: 'eve@example.com');
+      await eve.sync!.askFriend(ana.sync!.friends.code!);
       final picture = await helmet();
       DriverProfileScreen.pick = () async => picture;
     });
@@ -211,6 +221,8 @@ void main() {
     await tester.enterText(field('Name'), 'Ana');
     await tester.enterText(field('SWS'), 'Ana');
     await tester.enterText(field('Instagram'), '@ana.karts');
+    await tap(find.text('Choose a track'));
+    await tap(find.text('Euroindy Batalha'));
     await tap(find.text('Add a picture'));
     await waitFor(tester, find.text('Remove'));
     await tap(find.text('Save'));
@@ -269,6 +281,66 @@ void main() {
       sws,
     ]);
 
+    // So does Eve, who is no friend, until Ana turns that off.
+    final laps = {
+      'boards': [
+        {
+          'kart': '390 cc',
+          'weather': 'clear',
+          'laps': [
+            {
+              'person': mine.myId,
+              'name': 'Ana',
+              'mine': false,
+              'session': 's',
+              'from': 0,
+              'us': 61234000,
+              'at': '2027-01-01T10:00:00Z',
+              'profile': true,
+              'photo': mine.mine!.photo,
+            },
+            {
+              'person': mine.myId,
+              'name': 'Rui',
+              'mine': false,
+              'session': 't',
+              'from': 0,
+              'us': 62234000,
+              'at': '2027-01-01T10:00:00Z',
+            },
+          ],
+        },
+      ],
+    };
+    final track = batalha.layouts.first;
+    Future<void> lookAsEve() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(KarTommyApp(eve, key: UniqueKey()));
+      Navigator.push<void>(
+        tester.element(find.text('Friends')),
+        MaterialPageRoute(builder: (_) => LapBoardsScreen(eve, track)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      // Nobody drove on this server, which the page finds out first.
+      await waitFor(tester, find.text('No laps yet.'));
+      eve.sync!.boards.update(track.id, laps);
+      await waitFor(tester, find.text('Rui'));
+      expect(find.byTooltip('Profile of Rui'), findsNothing);
+    }
+
+    await lookAsEve();
+    await waitUntil(
+      tester,
+      () => eve.sync!.picture(mine.myId!, mine.mine!.photo) != null,
+    );
+    await shot('profile_board');
+    await tap(find.byTooltip('Profile of Ana'));
+    await waitFor(tester, find.text('Favourite track'));
+    await shot('profile_public');
+    expect(find.text('Instagram'), findsOneWidget);
+    expect(find.byTooltip('Remove friend'), findsNothing);
+
     // Without the friendship, nothing of it stays on his phone.
     final File face = vlad.sync!.friends.faceOf(mine.myId)!;
     Future<T> done<T>(Future<T> work) async {
@@ -290,12 +362,24 @@ void main() {
 
     // Ana takes the picture away, and finds the rest again after a restart.
     expect(
-      await done(
-        ana.sync!.saveProfile('Ana', mine.mine!.links, changesPhoto: true),
-      ),
+      await done(ana.sync!.saveProfile('Ana', mine.mine!, changesPhoto: true)),
       isNull,
     );
     expect(mine.faceOf(mine.myId), isNull);
+    expect(
+      await done(
+        ana.sync!.saveProfile(
+          'Ana',
+          DriverProfile(links: mine.mine!.links, public: false),
+        ),
+      ),
+      isNull,
+    );
+    expect(mine.mine!.track, isNull);
+    await lookAsEve();
+    await tap(find.byTooltip('Profile of Ana'));
+    await waitFor(tester, find.textContaining('only to friends'));
+    expect(find.text('Instagram'), findsNothing);
     await tester.runAsync(() async {
       final again = await phones.phone('ana');
       expect(again.sync!.friends.mine!.links, hasLength(2));

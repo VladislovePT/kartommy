@@ -150,8 +150,12 @@ from people, only from the files in `tracks`.
 
 People become friends with a request that the other one accepts. To send one you need
 the other person's code, which is in the app under Friends > Add a friend. There is no
-list of everyone to search. Friends see each other's driver profile (name, picture and links),
-the sessions that the other one chose to share, and their live drives. Everything else stays private.
+list of everyone to search. Friends see each other's driver profile, the
+sessions that the other one chose to share, and their live drives. Everything else stays private.
+
+A driver profile has a name, a picture, a favourite track and links. Everyone you let in can
+open it, unless its owner turns "Public profile" off. Then only friends can. It is not on the
+web: the picture needs a sign-in too.
 
 When a server from before version 1.49 is updated, everyone on it becomes friends with
 everyone else, because they could see each other until then. Whoever comes later starts
