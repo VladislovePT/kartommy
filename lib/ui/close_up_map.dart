@@ -251,8 +251,9 @@ class _CloseUpPainter extends CustomPainter {
   /// Pixels per metre. At 60 km/h, 300 ms are 5 metres.
   static const _scale = 9.0;
 
-  /// The kart stays above the buttons.
-  static const _below = 150.0;
+  /// How far the kart is from the lower edge, to see most of what is ahead and
+  /// a ghost just behind.
+  static const _below = 90.0;
 
   @override
   void paint(Canvas canvas, Size size) {

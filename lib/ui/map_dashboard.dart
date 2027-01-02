@@ -8,7 +8,6 @@ import '../core/sample.dart';
 import '../live_session.dart';
 import 'board_strip.dart';
 import 'close_up_map.dart';
-import 'glass.dart';
 import 'plain_dashboard.dart';
 import 'theme.dart';
 
@@ -61,17 +60,31 @@ class MapDashboard extends StatelessWidget {
       final side = !map || upright
           ? 0.0
           : max(250.0, size.width * 0.42) + safe.right;
-      final below = size.height * 0.52;
+      // The footer is solid, so the map ends where it begins.
+      final figures = upright && !map
+          ? 0.0
+          : max(
+              (size.height * (upright ? 0.1 : 0.24)).clamp(76.0, 130.0),
+              // Larger text needs more for the sectors.
+              20 + MediaQuery.textScalerOf(context).scale(45),
+            );
+      final footer = safe.bottom + figures + (upright ? _slabs : 0);
+      // Without a map the buttons need less, and the sectors get the rest.
+      final buttons = upright
+          ? size.width
+          : map
+          ? side
+          : 260 + safe.right;
+      final mapHeight = upright ? size.height * 0.4 : size.height - footer;
       return Stack(
         children: [
           if (map)
             Positioned(
               right: 0,
-              bottom: 0,
+              bottom: footer,
               left: upright ? 0 : null,
-              top: upright ? null : 0,
               width: upright ? null : side + 30,
-              height: upright ? below : null,
+              height: mapHeight,
               child: CloseUpMap(
                 app,
                 session,
@@ -80,88 +93,99 @@ class MapDashboard extends StatelessWidget {
                 still: still,
               ),
             ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: footer,
+            child: const DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.black,
+                border: Border(top: BorderSide(color: Kt.line, width: 2)),
+              ),
+            ),
+          ),
           Positioned.fill(
             child: ListenableBuilder(
               listenable: Listenable.merge([app, app.latest]),
-              builder: (context, _) => upright
-                  ? _upright(context, safe, map ? below : 0)
-                  : _sideways(context, safe, side),
-            ),
-          ),
-          // Outside the builder: the glass stays while the figures run.
-          if (map)
-            Positioned(
-              right: upright ? 16 : safe.right + 12,
-              left: upright ? 16 : null,
-              width: upright ? null : side - safe.right - 16,
-              bottom: max(upright ? 22 : 26, safe.bottom + 6),
-              child: ListenableBuilder(
-                listenable: app,
-                builder: (context, _) => _buttons(small: !upright),
+              builder: (context, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        max(20, safe.left),
+                        max(12, safe.top + (upright ? 12 : 0)),
+                        side > 0 ? side : max(20, safe.right),
+                        upright && map ? mapHeight + 4 : 12,
+                      ),
+                      child: _figures(context, map: map, upright: upright),
+                    ),
+                  ),
+                  if (figures > 0)
+                    SizedBox(
+                      height: figures,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          max(20, safe.left),
+                          map ? 10 : 6,
+                          upright ? max(6, safe.right) : buttons + 4,
+                          map ? 8 : 0,
+                        ),
+                        child: !map
+                            ? _sectors()
+                            : _comparing
+                            ? _row()
+                            : _times(),
+                      ),
+                    ),
+                  SizedBox(height: safe.bottom + (upright ? _slabs : 0)),
+                ],
               ),
             ),
+          ),
+          // Outside the builder: the buttons stay while the figures run.
+          Positioned(
+            right: 0,
+            bottom: 0,
+            width: buttons,
+            height: footer - (upright ? figures : 0) - 2,
+            child: ListenableBuilder(
+              listenable: app,
+              builder: (context, _) =>
+                  _buttons(safe, width: buttons, slanted: !upright),
+            ),
+          ),
         ],
       );
     },
   );
 
-  Widget _upright(BuildContext context, EdgeInsets safe, double below) =>
-      Padding(
-        padding: safe + const EdgeInsets.fromLTRB(20, 12, 20, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _header(context),
-            const SizedBox(height: 10),
-            Expanded(flex: 5, child: _main()),
-            const SizedBox(height: 16),
-            if (below > 0)
-              Expanded(flex: 2, child: _comparing ? _row() : _times())
-            else ...[
-              Expanded(flex: 4, child: _times()),
-              const SizedBox(height: 8),
-              _sectors(),
-            ],
-            if (below > 0)
-              SizedBox(height: below - safe.bottom - 24)
-            else ...[
-              const SizedBox(height: 14),
-              _buttons(),
-            ],
-          ],
-        ),
-      );
+  /// The height of the buttons where they have a row of their own.
+  static const _slabs = 60.0;
 
-  Widget _sideways(BuildContext context, EdgeInsets safe, double side) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        max(20, safe.left),
-        max(12, safe.top),
-        side > 0 ? side : max(20, safe.right),
-        max(12, safe.bottom),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _header(context),
-          const SizedBox(height: 4),
-          Expanded(flex: 5, child: _main()),
-          const SizedBox(height: 10),
-          Expanded(flex: 2, child: _comparing ? _row() : _times()),
-          if (side == 0) ...[
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(child: _sectors()),
-                const SizedBox(width: 12),
-                SizedBox(width: 260, child: _buttons(small: true)),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  /// Everything above the footer. That has the times when there is a map, and
+  /// sideways the sectors when there is none.
+  Widget _figures(
+    BuildContext context, {
+    required bool map,
+    required bool upright,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _header(context),
+      SizedBox(height: upright ? 10 : 4),
+      Expanded(flex: 5, child: _main()),
+      if (!map) ...[
+        SizedBox(height: upright ? 16 : 10),
+        Expanded(
+          flex: upright ? 4 : 2,
+          child: _comparing && !upright ? _row() : _times(),
+        ),
+        if (upright) ...[const SizedBox(height: 8), _sectors()],
+      ],
+    ],
+  );
 
   bool get _comparing => _timer != null && session.delta?.reference != null;
 
@@ -419,42 +443,101 @@ class MapDashboard extends StatelessWidget {
     );
   }
 
-  Widget _buttons({bool small = false}) => Row(
-    children: [
-      if (_timer != null) ...[
+  /// Solid blocks side by side, up to the edges of the screen. [slanted] is
+  /// for the left one, when the times are beside it.
+  Widget _buttons(
+    EdgeInsets safe, {
+    required double width,
+    required bool slanted,
+  }) {
+    Widget slab(
+      Widget child, {
+      Color color = _slab,
+      bool first = false,
+      bool last = false,
+    }) => Material(
+      // The shape is not to change slowly when the phone is turned.
+      animationDuration: Duration.zero,
+      color: color,
+      shape: _Slab(left: !first || slanted, right: !last),
+      child: child,
+    );
+    final foot = EdgeInsets.only(bottom: safe.bottom);
+    // The blocks reach the edge, their words stay clear of the camera.
+    final left = slanted ? foot : foot + EdgeInsets.only(left: safe.left);
+    final right = foot + EdgeInsets.only(right: safe.right);
+    final timed = _timer != null;
+    // The words get the same room in both wide blocks.
+    final words =
+        (width - _ghostWidth - safe.right - (slanted ? 0 : safe.left)) / 2;
+    int flex(double beside) => max(1, (words + beside).round());
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (timed) ...[
+          Expanded(
+            flex: flex(slanted ? 0 : safe.left),
+            child: Padding(
+              padding: EdgeInsets.only(left: slanted ? _Slab.slant / 2 : 0),
+              child: slab(
+                first: true,
+                TargetMenu(
+                  app,
+                  child: Padding(
+                    padding: left,
+                    child: _caption(
+                      TargetMenu.label(app),
+                      Kt.text,
+                      arrow: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: _ghostWidth,
+            child: slab(
+              color: ghost ? Kt.best : _slab,
+              Tooltip(
+                message: ghost ? 'Hide the ghost kart' : 'Ghost kart',
+                child: InkWell(
+                  onTap: onGhost,
+                  child: Padding(
+                    padding: foot,
+                    child: Center(
+                      child: GhostIcon(color: ghost ? Colors.black : Kt.best),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+        if (!timed && slanted) const SizedBox(width: _Slab.slant / 2),
         Expanded(
-          child: _button(
-            TargetMenu(
-              app,
-              child: _caption(TargetMenu.label(app), Kt.text, arrow: true),
+          flex: flex(safe.right),
+          child: slab(
+            color: Kt.slow,
+            first: !timed,
+            last: true,
+            InkWell(
+              onTap: onEnd,
+              child: Padding(
+                padding: timed || slanted
+                    ? right
+                    : right + EdgeInsets.only(left: safe.left),
+                child: _caption('End session', Colors.black),
+              ),
             ),
           ),
         ),
-        SizedBox(width: small ? 8 : 12),
-        Glass(
-          radius: 28,
-          child: IconButton(
-            tooltip: ghost ? 'Hide the ghost kart' : 'Ghost kart',
-            onPressed: onGhost,
-            style: IconButton.styleFrom(
-              fixedSize: const Size.square(56),
-              backgroundColor: ghost ? Kt.best : null,
-            ),
-            icon: GhostIcon(color: ghost ? Colors.black : Kt.best),
-          ),
-        ),
-        SizedBox(width: small ? 8 : 12),
       ],
-      Expanded(
-        child: _button(
-          InkWell(onTap: onEnd, child: _caption('End session', Kt.slow)),
-        ),
-      ),
-    ],
-  );
+    );
+  }
 
-  static Widget _button(Widget child) =>
-      Glass(radius: 28, child: SizedBox(height: 56, child: child));
+  static const _ghostWidth = 68.0;
+  static const _slab = Color(0xFF1F262F);
 
   static Widget _caption(String text, Color color, {bool arrow = false}) =>
       Center(
@@ -467,18 +550,57 @@ class MapDashboard extends StatelessWidget {
               children: [
                 Text(
                   text,
-                  style: TextStyle(
+                  style: Kt.time(
+                    21,
                     color: color,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  ).copyWith(fontStyle: FontStyle.italic),
                 ),
-                if (arrow) const Icon(Icons.expand_more, size: 20),
+                if (arrow) Icon(Icons.expand_more, size: 20, color: color),
               ],
             ),
           ),
         ),
       );
+}
+
+/// A block with sides that lean to the right. They cross the edge of the box
+/// halfway up, so blocks next to each other leave an even gap.
+class _Slab extends ShapeBorder {
+  const _Slab({required this.left, required this.right});
+
+  /// Whether that side leans. Otherwise it is straight, at the screen's edge.
+  final bool left, right;
+
+  /// How much further right the top is than the bottom.
+  static const slant = 24.0;
+  static const _gap = 2.0;
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) {
+    const lean = slant / 2;
+    final l = left ? lean : 0.0, r = right ? lean : 0.0;
+    final x = rect.left + (left ? _gap : 0);
+    final end = rect.right - (right ? _gap : 0);
+    return Path()
+      ..moveTo(x + l, rect.top)
+      ..lineTo(end + r, rect.top)
+      ..lineTo(end - r, rect.bottom)
+      ..lineTo(x - l, rect.bottom)
+      ..close();
+  }
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      getOuterPath(rect);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
+
+  @override
+  ShapeBorder scale(double t) => this;
 }
 
 /// Fills to the left when ahead and to the right when behind. Full at one
