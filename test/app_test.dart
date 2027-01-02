@@ -313,6 +313,26 @@ void main() {
     await tester.pump();
     await shot(tester, 'live_wide');
 
+    // The footer is below the map, and its words stay clear of the camera and
+    // the line at the bottom of an iPhone.
+    tester.view.padding = const FakeViewPadding(
+      left: 118,
+      right: 118,
+      bottom: 42,
+    );
+    await tester.pump();
+    final end = tester.getRect(find.text('End session'));
+    expect(end.right, lessThanOrEqualTo(852 - 59));
+    expect(end.bottom, lessThanOrEqualTo(393 - 21));
+    expect(tester.getRect(find.text('Lap 3')).left, greaterThanOrEqualTo(59));
+    expect(
+      tester.getRect(find.byType(CloseUpMap)).bottom,
+      lessThan(tester.getRect(find.text('Lap 3')).top),
+    );
+    await shot(tester, 'live_wide_notch');
+    tester.view.resetPadding();
+    await tester.pump();
+
     await tester.tap(find.byTooltip('Ghost kart'));
     await tester.pump();
     for (var i = 0; i < 40; i++) {
