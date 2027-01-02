@@ -7,6 +7,7 @@ import 'sync_screen.dart';
 import 'theme.dart';
 
 /// Syncs. Without an account it shows what one is for, and never pushes.
+/// Only the cloud when signed in, to leave room on the main page.
 class SyncButton extends StatelessWidget {
   const SyncButton(this.sync, {super.key});
 
@@ -52,7 +53,8 @@ class SyncButton extends StatelessWidget {
             child: SizedBox(
               height: 48,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                // 13 on both sides of the 22 wide icon makes it round.
+                padding: EdgeInsets.symmetric(horizontal: login ? 14 : 13),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -70,16 +72,18 @@ class SyncButton extends StatelessWidget {
                               color: sync.problem == null ? Kt.good : Kt.danger,
                             ),
                     ),
-                    const SizedBox(width: 9),
-                    Text(
-                      login ? 'Sign in' : 'Sync',
-                      textScaler: TextScaler.noScaling,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: sync.needsSignIn ? Kt.slow : Kt.text,
+                    if (login) ...[
+                      const SizedBox(width: 9),
+                      Text(
+                        'Sign in',
+                        textScaler: TextScaler.noScaling,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: sync.needsSignIn ? Kt.slow : Kt.text,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
