@@ -6,12 +6,14 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import 'access.dart';
+import 'accounts.dart';
 import 'archive.dart';
 import 'events.dart';
 import 'friends.dart';
 import 'laps.dart';
 import 'live.dart';
 import 'profile.dart';
+import 'sign_in.dart';
 import 'tracks.dart';
 import 'transfers.dart';
 
@@ -61,6 +63,8 @@ class _Refusal implements Exception {
 /// The web service:
 ///   GET    /healthz                 no login, for update.sh: {ok, version, busy}
 ///   GET    /signin                  no login: sends the browser on to the app
+///   *      /oauth/..., /.well-known/oauth-authorization-server
+///                                   no login: signing in, see sign_in.dart
 ///   GET    /api/me                  {email, version}
 ///   GET    /api/items               {KIND/ID: {rev, deleted, data}}
 ///   GET    /api/items/KIND/ID       the item
@@ -74,7 +78,8 @@ class _Refusal implements Exception {
 ///                                   "canRemove": a session with "cloud": false
 ///                                   keeps its summary here, not its recording
 ///   GET    /api/tracks              {tracks}: the officially supported ones, in short
-///   GET    /api/tracks/ID           one of them
+///   GET    /api/tracks/ID           one of them. Both need no login, unless the
+///                                   server leaves that to Cloudflare Access
 ///   DELETE /api/tracks/ID           an admin takes it off the list
 ///   POST   /api/tracks/ID/back      an admin brings the version before back
 ///   GET    /api/submissions         {admin, mine, waiting}: tracks that were sent
@@ -168,12 +173,18 @@ class KartommyServer {
     this.tracks,
     this.admins = const {},
     this.storage = const StorageLimits(),
-  });
+    this.signIn,
+  }) : assert(guard != null || signIn != null);
 
   /// The address that opens the app on the phone, at the end of a sign-in.
-  static const appSignIn = 'pt.kartommy.kartommy://signin';
+  static const appSignIn = SignIn.app;
 
-  final AccessGuard guard;
+  /// Lets in who comes through Cloudflare Access, where that is used.
+  final AccessGuard? guard;
+
+  /// The login of the server itself. Both at once is fine, for the move from
+  /// one to the other.
+  final SignInSettings? signIn;
   final Directory folder;
 
   /// Such as "1.25.0 (ea8d819)", empty when it was built by hand.
@@ -211,9 +222,37 @@ class KartommyServer {
   final Map<String, Future<Archive>> _archives = {};
   final _live = LiveStreams();
 
+  late final Future<Accounts> _accounts = _emails().then(
+    (people) => Accounts.open(folder, people),
+  );
+  late final Future<SignIn> _signIn = _accounts.then(
+    (accounts) => SignIn(
+      signIn!,
+      accounts,
+      admins: admins,
+      personByCode: (code) async => (await _friends).byCode(code),
+      welcome: _welcome,
+    ),
+  );
+
+  /// Gives somebody new a name, and asks the friend who let them in.
+  Future<void> _welcome(String who, String? name, String? friend) async {
+    final archive = await _open(who);
+    if (name != null && archive.name == null) {
+      final clean = name.replaceAll(RegExp(r'[\x00-\x1f\x7f\s]+'), ' ').trim();
+      if (clean.isNotEmpty) {
+        await archive.rename(String.fromCharCodes(clean.runes.take(maxName)));
+      }
+    }
+    final friends = await _friends;
+    await friends.meet(who);
+    if (friend != null) await friends.ask(who, friend);
+  }
+
   Future<HttpServer> start(Object address, int port) async {
     // Before the first new person comes in.
     await _friends;
+    if (signIn != null) await _signIn;
     final server = await HttpServer.bind(address, port);
     server.idleTimeout = const Duration(minutes: 2);
     server.listen((request) => unawaited(_handle(request)));
@@ -255,6 +294,28 @@ class KartommyServer {
     }
   }
 
+  Future<Map<String, dynamic>> _track(String id) async =>
+      (await _tracks)[id] ?? (throw const _Refusal(404, 'Not supported'));
+
+  /// Whose request it is.
+  Future<String> _who(HttpRequest request) async {
+    final note = request.headers.value(AccessGuard.header);
+    if (signIn != null && (guard == null || note == null)) {
+      final key = request.headers.value('authorization') ?? '';
+      final who = key.startsWith('Bearer ')
+          ? (await _accounts).byKey(key.substring(7))
+          : null;
+      if (who == null) throw const _Refusal(401, 'Sign in first');
+      return who;
+    }
+    try {
+      return await guard!.email(note);
+    } on NotAllowed catch (e) {
+      stderr.writeln('Refused: ${e.reason}');
+      throw _Refusal(403, e.reason);
+    }
+  }
+
   static void _json(HttpResponse response, Object value) {
     response.headers
       ..contentType = ContentType.json
@@ -284,19 +345,29 @@ class KartommyServer {
         ..headers.set('location', '$appSignIn?${request.uri.query}');
       return;
     }
-    final String email;
-    try {
-      email = await guard.email(request.headers.value(AccessGuard.header));
-    } on NotAllowed catch (e) {
-      stderr.writeln('Refused: ${e.reason}');
-      throw _Refusal(403, e.reason);
+    if (signIn != null && await (await _signIn).handle(request)) return;
+    if (signIn != null && request.method == 'GET') {
+      // No account is needed for these. Cloudflare Access would stop such a
+      // request, and whoever uses only that wants it so.
+      switch (path) {
+        case ['api', 'tracks']:
+          return _json(response, {'tracks': (await _tracks).list});
+        case ['api', 'tracks', final id]:
+          return _json(response, await _track(id));
+      }
     }
+    final email = await _who(request);
     final archive = await _open(email);
     final friends = await _friends;
     await friends.meet(email);
     switch ((request.method, path)) {
       case ('GET', ['api', 'me']):
-        _json(response, {'email': email, 'version': version});
+        _json(response, {
+          'email': signIn == null
+              ? email
+              : await (await _accounts).label(email),
+          'version': version,
+        });
       case ('GET', ['api', 'items']):
         _json(response, archive.index());
       case (final method, ['api', 'items', final kind, final id])
@@ -314,9 +385,7 @@ class KartommyServer {
       case ('GET', ['api', 'tracks']):
         _json(response, {'tracks': (await _tracks).list});
       case ('GET', ['api', 'tracks', final id]):
-        final track = (await _tracks)[id];
-        if (track == null) throw const _Refusal(404, 'Not supported');
-        _json(response, track);
+        _json(response, await _track(id));
       case (final method, ['api', 'tracks', final id, ...final rest])
           when admins.contains(email) && Archive.validId(id):
         final all = await _submissions;

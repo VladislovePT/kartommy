@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../sync/access_login.dart';
 import '../sync/sync_controller.dart';
@@ -7,7 +8,13 @@ import 'pages.dart';
 import 'storage.dart';
 import 'theme.dart';
 
-/// Signing in to the user's own server, and how syncing is going.
+void openSyncScreen(BuildContext context, SyncController sync) =>
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => SyncScreen(sync)),
+    );
+
+/// What an account is good for and signing in, or how syncing is going.
 class SyncScreen extends StatefulWidget {
   const SyncScreen(this.sync, {super.key});
 
@@ -18,7 +25,7 @@ class SyncScreen extends StatefulWidget {
 
   /// One line for the lists that lead here.
   static String status(SyncController sync) {
-    if (!sync.signedIn) return 'Off. Everything is on this phone only.';
+    if (!sync.signedIn) return 'Optional. Everything is saved on this phone.';
     if (sync.syncing) return 'Syncing…';
     if (sync.problem case final problem?) return problem;
     final last = sync.lastSync;
@@ -30,6 +37,13 @@ class _SyncScreenState extends State<SyncScreen> {
   late final _server = TextEditingController(
     text: widget.sync.address ?? SyncController.standardServer,
   );
+
+  static final _hosting = Uri.parse(
+    'https://github.com/VladislovePT/kartommy/tree/main/server',
+  );
+
+  /// Whether to show the field for the address of another server.
+  late bool _choosing = _server.text != SyncController.standardServer;
 
   @override
   void dispose() {
@@ -43,11 +57,11 @@ class _SyncScreenState extends State<SyncScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListPage(
-    title: 'Sync',
-    body: (context, padding) => ListenableBuilder(
-      listenable: widget.sync,
-      builder: (context, _) => ListView(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.sync,
+    builder: (context, _) => ListPage(
+      title: 'Account',
+      body: (context, padding) => ListView(
         padding: padding,
         children: widget.sync.signedIn ? _on() : _off(),
       ),
@@ -56,42 +70,102 @@ class _SyncScreenState extends State<SyncScreen> {
 
   List<Widget> _off() {
     final sync = widget.sync;
+    final standard =
+        AccessLogin.parseServer(_server.text)?.host ==
+        SyncController.standardServer;
     return [
+      Text(
+        'You do not need an account',
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      const SizedBox(height: 6),
       const Text(
-        'Keep your tracks and sessions on your own KarTommy server as well, '
-        'and on your other phones. You sign in with your browser. Without a '
-        'connection the app works as always and catches up later.',
+        'Timing, comparing laps and all dashboards work without one, and '
+        'without a connection. An account adds this:',
         style: TextStyle(fontSize: 16, height: 1.45),
       ),
-      const SizedBox(height: 20),
-      TextField(
-        controller: _server,
-        enabled: !sync.signingIn,
-        keyboardType: TextInputType.url,
-        autocorrect: false,
-        textInputAction: TextInputAction.go,
-        onSubmitted: (_) => _signIn(),
-        decoration: const InputDecoration(
-          labelText: 'Server address',
-          hintText: 'kart.example.com',
-          border: OutlineInputBorder(),
-        ),
+      const SizedBox(height: 16),
+      _Benefit(
+        Icons.cloud_done_outlined,
+        'Your sessions in the cloud',
+        'Safe if you lose your phone, and the same on all your phones.'
+            '${standard ? ' 20 MB for free, roughly 10 to 20 hours of '
+                      'driving.' : ''}',
       ),
-      const SizedBox(height: 12),
+      const _Benefit(
+        Icons.people_outline,
+        'Friends',
+        'Share sessions, compare your laps with theirs and watch each other '
+            'live.',
+      ),
+      const _Benefit(
+        Icons.emoji_events_outlined,
+        'Leaderboards',
+        'Put your fastest laps up and race against those of others.',
+      ),
+      const _Benefit(
+        Icons.flag_outlined,
+        'Team races',
+        'Follow your team live, send the driver messages and plan pit stops '
+            'together.',
+      ),
+      const _Benefit(
+        Icons.route_outlined,
+        'Your own tracks',
+        'Send in a track that you built, so that everyone can drive it. '
+            'Downloading tracks needs no account.',
+      ),
+      const SizedBox(height: 8),
       FilledButton(
         onPressed: sync.signingIn ? null : _signIn,
-        child: Text(sync.signingIn ? 'Signing in…' : 'Sign in'),
+        child: Text(
+          sync.signingIn ? 'Signing in…' : 'Sign in or create an account',
+        ),
       ),
       if (sync.problem case final problem?) ...[
         const SizedBox(height: 16),
         Text(problem, style: const TextStyle(color: Kt.danger)),
       ],
-      const SizedBox(height: 20),
-      const Text(
-        'In Cloudflare, allow this redirect address for the app:',
+      const SizedBox(height: 16),
+      Text(
+        standard
+            ? 'You are signing in to our default server, '
+                  '${SyncController.standardServer}. You can also host your own.'
+            : 'You are signing in to a server of your own choice.',
         style: Kt.label,
       ),
-      const SelectableText(AccessLogin.redirect),
+      Wrap(
+        spacing: 8,
+        children: [
+          if (!_choosing)
+            TextButton(
+              onPressed: () => setState(() => _choosing = true),
+              child: const Text('Use another server'),
+            ),
+          TextButton(
+            onPressed: () =>
+                launchUrl(_hosting, mode: LaunchMode.externalApplication),
+            child: const Text('How to host your own'),
+          ),
+        ],
+      ),
+      if (_choosing) ...[
+        const SizedBox(height: 12),
+        TextField(
+          controller: _server,
+          enabled: !sync.signingIn,
+          keyboardType: TextInputType.url,
+          autocorrect: false,
+          textInputAction: TextInputAction.go,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _signIn(),
+          decoration: const InputDecoration(
+            labelText: 'Server address',
+            hintText: 'kart.example.com',
+            border: OutlineInputBorder(),
+          ),
+        ),
+      ],
     ];
   }
 
@@ -140,6 +214,35 @@ class _SyncScreenState extends State<SyncScreen> {
   }
 }
 
+class _Benefit extends StatelessWidget {
+  const _Benefit(this.icon, this.title, this.text);
+
+  final IconData icon;
+  final String title, text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: Kt.slow, size: 26),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 2),
+              Text(text, style: Kt.label),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Leads to the [SyncScreen].
 class SyncTile extends StatelessWidget {
   const SyncTile(this.sync, {super.key});
@@ -160,7 +263,7 @@ class SyncTile extends StatelessWidget {
               ? Kt.danger
               : Kt.good,
         ),
-        title: const Text('Sync with your server'),
+        title: const Text('Account and sync'),
         subtitle: Text(
           [
             SyncScreen.status(sync),
@@ -168,10 +271,7 @@ class SyncTile extends StatelessWidget {
           ].join('\n'),
         ),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push<void>(
-          context,
-          MaterialPageRoute(builder: (_) => SyncScreen(sync)),
-        ),
+        onTap: () => openSyncScreen(context, sync),
       ),
     ),
   );

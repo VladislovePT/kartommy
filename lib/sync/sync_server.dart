@@ -89,10 +89,15 @@ class ItemRefused implements Exception {
 
 /// Talks to the server. The addresses are listed in server/lib/server.dart.
 class SyncServer {
-  SyncServer(this.login, this.client, {HttpClient? tokens})
-    : _tokens = tokens ?? client;
+  SyncServer(AccessLogin this.login, this.client, {HttpClient? tokens})
+    : address = login.server,
+      _tokens = tokens ?? client;
 
-  final AccessLogin login;
+  /// Without an account, for what the server gives to everyone.
+  SyncServer.guest(this.address, this.client) : login = null, _tokens = client;
+
+  final Uri address;
+  final AccessLogin? login;
   final HttpClient client;
 
   /// Renews the login. Its own when [client] may be closed at any moment: an
@@ -408,7 +413,7 @@ class SyncServer {
   Future<Stream<List<int>>> eventPhoto(String event, String photo) =>
       _open('GET', '/api/events/$event/photos/$photo', item: 'photo');
 
-  /// The server says why, Cloudflare answers with a page of its own.
+  /// The server says why, Cloudflare in front of it with a page of its own.
   static String? _reason(String text) {
     try {
       final reason = (jsonDecode(text) as Map)['error'];
@@ -430,13 +435,15 @@ class SyncServer {
     Stream<List<int>> Function()? body,
   }) async {
     for (var renew = false; ; renew = true) {
-      final token = await login.token(_tokens, renew: renew);
-      final request = await client.openUrl(method, login.server.resolve(path));
+      final token = await login?.token(_tokens, renew: renew);
+      final request = await client.openUrl(method, address.resolve(path));
       request
         ..followRedirects = false
-        ..headers.set('authorization', 'Bearer $token')
         ..headers.set('accept', 'application/json')
         ..contentLength = length;
+      if (token != null) {
+        request.headers.set('authorization', 'Bearer $token');
+      }
       if (body != null) {
         request.headers.contentType = ContentType.binary;
         await request.addStream(body());
@@ -447,12 +454,15 @@ class SyncServer {
       final status = response.statusCode;
       if (status == 200) return response;
       final text = await utf8.decodeStream(response).catchError((_) => '');
+      if (login == null && const {302, 401, 403}.contains(status)) {
+        throw const SyncProblem('This server asks you to sign in first.');
+      }
       if (status == 401 && !renew) continue;
       if (status == 401 || status == 302) throw const SignInNeeded();
       if (status == 403) {
         throw SyncProblem(switch (_reason(text)) {
           final reason? => 'Your server refused the login. $reason',
-          null => 'Cloudflare does not allow this account.',
+          null => 'The server does not allow this account.',
         });
       }
       if (item != null && status >= 400 && status < 500 && status != 429) {

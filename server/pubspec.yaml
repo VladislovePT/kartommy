@@ -1,5 +1,5 @@
 name: kartommy_server
-description: Stores KarTommy tracks and sessions, behind Cloudflare Access.
+description: Stores KarTommy tracks and sessions, with a login of its own or Cloudflare Access.
 publish_to: none
 version: 1.1.0
 

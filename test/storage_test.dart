@@ -52,7 +52,7 @@ void main() {
   });
 
   /// Three drives, of which the server had no room for the last one.
-  Future<void> open(WidgetTester tester, {int? limit = 100000000}) async {
+  Future<void> open(WidgetTester tester, {int? limit = 20000000}) async {
     tester.view.devicePixelRatio = 2;
     tester.view.physicalSize = const Size(390, 844) * 2;
     addTearDown(tester.view.reset);
@@ -93,13 +93,13 @@ void main() {
           'account': 'https://127.0.0.1:9 kart.driver@example.com',
           'cloud': {
             'canRemove': true,
-            'used': 151000 + 226000 + 90 * 1104000,
+            'used': 151000 + 226000 + 17 * 1104000,
             'limit': limit,
             'sizes': {
               's0': 151000,
               's1': 226000,
               // From another phone.
-              for (var i = 0; i < 90; i++) 'x$i': 1104000,
+              for (var i = 0; i < 17; i++) 'x$i': 1104000,
             },
           },
           'noRoom': {'s2': 301000},
@@ -245,8 +245,8 @@ void main() {
   testWidgets('the sync page shows how full the cloud is', (tester) async {
     await open(tester);
     await show(tester, SyncScreen(app.sync!));
-    expect(find.text('99.7 of 100 MB used'), findsOneWidget);
-    expect(find.text('92 sessions'), findsOneWidget);
+    expect(find.text('19.1 of 20 MB used'), findsOneWidget);
+    expect(find.text('19 sessions'), findsOneWidget);
     expect(find.textContaining('From the cloud'), findsOneWidget);
     await shot('storage_sync');
     await close(tester);
@@ -255,7 +255,7 @@ void main() {
   testWidgets('without a limit there is no bar', (tester) async {
     await open(tester, limit: null);
     await show(tester, SyncScreen(app.sync!));
-    expect(find.text('99.7 MB used'), findsOneWidget);
+    expect(find.text('19.1 MB used'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);
     await close(tester);
   });

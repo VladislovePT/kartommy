@@ -165,7 +165,7 @@ class LeaderboardScreen extends StatelessWidget {
             title: const Text('Look for my server name'),
             subtitle: Text(
               server == null
-                  ? 'Sign in with the Sync button on the Drive tab first.'
+                  ? 'This needs an account. See Settings > Account and sync.'
                   : '"$server" also finds a longer name that starts like it.',
             ),
             value: app.boardByServerName && server != null,

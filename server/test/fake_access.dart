@@ -80,6 +80,10 @@ class FakeAccess {
     header: {'kid': 'k1'},
   ).sign(_private, algorithm: JWTAlgorithm.RS256, expiresIn: life);
 
+  /// Signs something else with the same key.
+  String sign(JWT note, Duration life) =>
+      note.sign(_private, algorithm: JWTAlgorithm.RS256, expiresIn: life);
+
   /// Signs in like the browser does and returns where it is sent afterwards.
   Future<String> approve(Uri login) async {
     final client = HttpClient();

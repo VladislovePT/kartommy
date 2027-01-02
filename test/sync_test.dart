@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -14,8 +15,11 @@ import 'package:kartommy/sync/sync_controller.dart';
 import 'package:kartommy/sync/transfers.dart';
 import 'package:kartommy_server/access.dart';
 import 'package:kartommy_server/server.dart';
+import 'package:kartommy_server/sign_in.dart';
 
+import '../server/test/browser.dart';
 import '../server/test/fake_access.dart';
+import '../server/test/fake_service.dart';
 import 'support/befriend.dart';
 import 'support/fake_device.dart';
 import 'support/kart_simulator.dart';
@@ -1138,6 +1142,68 @@ void main() {
     await a.sync.signIn(access.url);
     expect(a.sync.problem, contains('ACCESS_AUD is typo'));
     expect(a.sync.signedIn, isFalse);
+  });
+
+  test('the login moves from Cloudflare to the server itself', () async {
+    final a = await signedIn('a');
+    final info = await a.drive(110);
+    await a.sync.syncNow();
+    final old = a.vault.value!;
+
+    // The owner takes Cloudflare Access away. The server keeps its address.
+    final google = FakeService(access, 'google');
+    final port = http.port;
+    await http.close(force: true);
+    final site = Uri.parse('http://127.0.0.1:$port');
+    http = await KartommyServer(
+      null,
+      Directory('${dir.path}/server'),
+      signIn: SignInSettings(site: site, google: google.service),
+    ).start(InternetAddress.loopbackIPv4, port);
+    Future<String> browser(Uri url) async {
+      final browser = Browser(port);
+      addTearDown(browser.close);
+      final page = await browser.get('${url.path}?${url.query}');
+      final sent = await browser.get('/oauth/google?t=${page.token}');
+      final p = Uri.parse(sent.location!).queryParameters;
+      final done = await browser.post('/oauth/google', {
+        'id_token': google.note(p['nonce']!),
+        'state': p['state']!,
+      });
+      return '${done.app}';
+    }
+
+    // The phone still has the login from Cloudflare, whose address is gone.
+    final login = jsonDecode(old) as Map
+      ..['server'] = '$site'
+      ..['tokenEndpoint'] = '$site/cdn-cgi/access/oauth/token';
+    final vault = MemoryVault()..value = jsonEncode(login);
+    final sync = SyncController(
+      a.app,
+      a.app.store,
+      vault: vault,
+      browser: browser,
+    );
+    addTearDown(sync.dispose);
+    await sync.load();
+    await sync.syncNow();
+    expect(sync.needsSignIn, isTrue);
+
+    await sync.signIn('$site');
+    expect(sync.problem, isNull);
+    expect(sync.email, 'vlad@example.com');
+    expect(a.sessions, [info.id]);
+    expect(sync.cloud!.sizes.keys, [info.id]);
+
+    // Signing out makes the key of this phone worthless.
+    final phones = File('${dir.path}/server/phones.json');
+    expect(jsonDecode(phones.readAsStringSync()), hasLength(1));
+    await sync.signOut();
+    for (var i = 0; i < 200; i++) {
+      if ((jsonDecode(phones.readAsStringSync()) as Map).isEmpty) break;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(jsonDecode(phones.readAsStringSync()), isEmpty);
   });
 
   test('server addresses', () {

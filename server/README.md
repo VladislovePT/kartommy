@@ -1,35 +1,36 @@
 # KarTommy server
 
 Keeps your tracks and sessions on your own machine, so that all your phones have
-them. It runs in Docker behind a Cloudflare Tunnel. Cloudflare Access does the
-login, so there is no password or key in the app, in this repository or on the
-server.
+them. It runs in Docker behind a Cloudflare Tunnel. People sign in with Google
+or Microsoft. There is no password or key of yours in the app,
+in this repository or on the server.
 
-Managed OAuth, the part of Cloudflare Access that lets apps log in, was announced
-as an open beta. It works with this server, but Cloudflare may still change it.
+A server from before version 1.52 leaves the login to Cloudflare Access. It keeps working
+that way until you [move the login](#move-the-login-from-cloudflare-access).
 
 ## Set it up
 
 You need a Debian 12 or 13 machine (or any machine with Docker), a domain at
-Cloudflare, and a tunnel (`cloudflared`). The examples use `kart.example.com`.
+Cloudflare, and a tunnel (`cloudflared`). The examples use `kart.example.com`. Choose at
+least one way to sign in. The server has no passwords of its own.
 
-1. **Access application.** In Cloudflare, go to Zero Trust > Access controls >
-   Applications and add a self-hosted application for `kart.example.com`, with a
-   policy that allows only the Google accounts you choose.
-2. **Login for apps.** Edit the application and turn on **Managed OAuth** under
-   Advanced settings. Add these to the allowed redirect URIs:
+1. **Google.** In the [Google Cloud console](https://console.cloud.google.com/auth/overview),
+   make a project and set up "Google Auth Platform" with the audience "External". Under
+   Audience, press "Publish app", so that not only test users get in. Under Clients, create
+   one of the type "Web application" with this authorized redirect URI:
 
-       pt.kartommy.kartommy://signin
-       https://kart.example.com/signin
+       https://kart.example.com/oauth/google
 
-   The first one is exactly as it is here. The second one is an address of your own
-   server, which sends the browser on to the app. Cloudflare shows it when it asks to
-   allow KarTommy, instead of "null". It needs server 1.32.2 or later: with an older
-   one, update the server before you add it, or signing in stops at that address.
+   Copy the client ID. The server does not need the client secret.
+2. **Microsoft.** In the [Microsoft Entra admin center](https://entra.microsoft.com), which
+   needs an Azure account, go to Entra ID > App registrations > New registration and choose
+   "Personal accounts only". Under Authentication, add the platform "Web" with this redirect
+   URI and turn on "ID tokens (used for implicit and hybrid flows)":
 
-   The grant session duration is how long a phone stays signed in.
-3. **Start the server.** Copy the AUD tag from the application's Additional
-   settings. On a fresh Debian, as root, this installs Docker and the server, and
+       https://kart.example.com/oauth/microsoft
+
+   Copy the application (client) ID. It needs no secret either.
+3. **Start the server.** On a fresh Debian, as root, this installs Docker and the server, and
    asks for what it needs:
 
        apt-get update && apt-get install -y curl
@@ -43,7 +44,7 @@ Cloudflare, and a tunnel (`cloudflared`). The examples use `kart.example.com`.
 
        git clone https://github.com/VladislovePT/kartommy.git
        cd kartommy/server
-       cp .env.example .env      # fill in your team address and the AUD tag
+       cp .env.example .env      # fill in the address and the ways to sign in
        docker compose up -d --build
 
 4. **Tunnel.** Point `kart.example.com` at the address the installer shows. By
@@ -51,20 +52,53 @@ Cloudflare, and a tunnel (`cloudflared`). The examples use `kart.example.com`.
    machine, set `BIND=0.0.0.0` in `.env` and use this machine's address. If
    `cloudflared` runs in Docker on this machine, put it on the same Docker network
    and use `http://kartommy:8080`.
-5. **App.** Settings > Sync with your server, type `kart.example.com`, sign in.
+5. **App.** Settings > Account and sync, type `kart.example.com`, sign in.
 
-Opening `https://kart.example.com/api/me` in a browser should show your email
-address after the login.
+`https://kart.example.com/healthz` shows whether the server can be reached, and its version.
 
 | Message | What to check |
 | --- | --- |
-| "This server does not offer a login for apps" | Managed OAuth is off, or the address is wrong |
-| "Cloudflare did not accept the app" | The redirect URIs in step 2 |
-| "Cloudflare does not allow this account" | The policy of the Access application |
-| "Your server refused the login" | The rest of the message says why. Correct the settings with `bash install.sh --configure` |
+| "This server does not offer a login for apps" | `PUBLIC_URL` is not set, Cloudflare Access is still in front, or the address is wrong |
+| Google says "redirect_uri_mismatch", or Microsoft something like it | The redirect URI in step 1 or 2. It has to be exactly the same |
+| Microsoft says that "response_type" is not allowed | "ID tokens" in step 2 is off |
 | "Your server cannot be reached" | The container or the tunnel is not running |
 
 To change the settings: `bash install.sh --configure`.
+
+## Who can sign in
+
+- **Anyone** can make an account, unless `SIGN_UP=code` is in `.env`. Then somebody new needs
+  the code of a friend who already has one, and the friend gets a friend request from them.
+  The code is in the app under Friends > Add a friend. With that, make your own account
+  before you turn it on, or sign in with Google and an address in `ADMINS`.
+- **Google** leads to the account of that email address, also one from Cloudflare Access.
+- **Microsoft** always has an account of its own, also when the address is the same as at
+  Google, because Microsoft does not promise that the address belongs to that person. Only
+  personal accounts work, not those of a company or school.
+A phone stays signed in until it signs out or was not used for 400 days. To keep someone
+out, stop the server, delete their folder and start it again: see [Your data](#your-data).
+
+## Move the login from Cloudflare Access
+
+Everyone who signed in with Google keeps everything, and signs in once more on each phone.
+
+1. Update the server. The login does not change yet.
+2. Do steps 1 and 2 of the setup, for the ways to sign in that you want.
+3. On the server, as root. It asks for the settings and keeps those of Cloudflare Access:
+
+       bash /opt/kartommy/server/install.sh --configure
+
+4. In Cloudflare, go to Zero Trust > Access controls > Applications and give the
+   application another address that you do not use, such as `unused.example.com`. From then on
+   people reach the login of the server itself. To go back, give it the old address again.
+5. In the app, press "Sign in". With an app from before 1.52, first sign out under
+   Settings > Sync with your server. Nothing is deleted by that.
+6. When all is well, delete the application in Cloudflare, and the lines with `ACCESS_` in
+   `.env`.
+
+To keep using Cloudflare Access, change nothing. Managed OAuth has to stay on there, with
+`pt.kartommy.kartommy://signin` and `https://kart.example.com/signin` as the allowed
+redirect URIs.
 
 ## Update it
 
@@ -81,7 +115,7 @@ opened for GitHub and no password is stored there. The server then
 
 The app shows which version runs under Settings > About, and whether `main` has a newer
 server. It compares the files of the server, so a new version of the app alone does not
-count. `https://kart.example.com/api/me` shows the version too. What happened is in
+count. `https://kart.example.com/healthz` shows the version too. What happened is in
 `journalctl -u kartommy-update` on the server. Pressing the button again tries again.
 
 `install.sh` sets this up. A server from before this existed needs the commands of
@@ -95,7 +129,8 @@ You can still update by hand with `bash install.sh`, or without the installer wi
 
 ## Your data
 
-It is in the Docker volume `kartommy`, in one folder per email address. Recordings are kept
+It is in the Docker volume `kartommy`, in one folder per person: the email address, or a number that ends in
+`@microsoft`. Recordings are kept
 small: 46 minutes of a RaceChrono import went from 6.0 MB to 0.28 MB, and real RaceBox drives,
 which also have shaking sensors in them, should take 1 to 2 MB an hour. Nothing is lost by it.
 Recordings from before 1.45 are made small the first time that version starts. To make a copy:
@@ -105,13 +140,13 @@ Recordings from before 1.45 are made small the first time that version starts. T
 
 ## Storage limit
 
-Each person can keep 100 MB of recordings. What does not fit any more stays on their phone,
+Each person can keep 20 MB of recordings, which should be 10 to 20 hours of driving. What does not fit any more stays on their phone,
 and nothing is deleted. To change that, add these lines to `.env`, or edit them:
 
     cd /opt/kartommy/server
     nano .env
 
-    STORAGE_MB=250
+    STORAGE_MB=50
     STORAGE_MB_FOR=you@example.com=0,ana@example.com=1000
 
 The first is for everybody, in MB, and 0 means no limit. The second is for some people. Then:
@@ -153,7 +188,7 @@ the other person's code, which is in the app under Friends > Add a friend. There
 list of everyone to search. Friends see each other's driver profile, the
 sessions that the other one chose to share, and their live drives. Everything else stays private.
 
-A driver profile has a name, a picture, a favourite track and links. Everyone you let in can
+A driver profile has a name, a picture, a favourite track and links. Everyone with an account here can
 open it, unless its owner turns "Public profile" off. Then only friends can. It is not on the
 web: the picture needs a sign-in too.
 
@@ -168,14 +203,13 @@ RaceBox are not shown to others.
 When someone stops sharing or deletes a session, it can no longer be downloaded,
 but copies already on a friend's phone stay there.
 
-Someone you no longer let in keeps their folder, so friends still see what they shared.
-Delete that folder in `/data` and restart the container to remove it, also from the lists
-of their friends.
+To remove somebody and what they shared, stop the server, delete their folder in `/data` and
+start it again. They are then gone from the lists of their friends too.
 
 ## Leaderboards of published laps
 
 Someone can put the fastest laps of a session on the leaderboard of its track. Everyone
-you let in sees those in the top 20, with the driver's name, and can download the
+with an account here sees those in the top 20, with the driver's name, and can download the
 recording of just that lap. The server keeps no copy: it reads them from the sessions,
 so a lap is gone as soon as its session is deleted or no longer published.
 
@@ -199,8 +233,8 @@ people can send its driver messages, which are only kept in memory too.
 
 ## Team events
 
-Whoever has the six-character code can join the team of an event, once you let them in
-through Cloudflare Access. Only the team sees the event, its drives and the best laps
+Whoever has the six-character code can join the team of an event, once they have
+an account here. Only the team sees the event, its drives and the best laps
 that members share for it. Events are kept in `/data/events`: one file each, and a
 recording of one lap for everyone who shares theirs. The pit plan of an endurance race
 is in the event's file, and pictures of drivers and the team are next to the laps.
@@ -208,9 +242,12 @@ Deleting an event in the app deletes all of it.
 
 ## How it works
 
-- Cloudflare signs a note with the person's email address for every request. The
-  server checks the signature, the team, the application and the time, and refuses
-  everything else, also when someone gets around the tunnel.
+- The app opens the sign-in page of the server in the browser (OAuth 2.1 with PKCE). Google
+  and Microsoft send a signed note with who it is by way of the browser. The server checks
+  the signature, and that the note was made for this login. So it needs no secret of its own.
+- Each phone gets a key. The server keeps only a fingerprint of it, in `phones.json`.
+- Behind Cloudflare Access, the server checks the note that Cloudflare signs for every
+  request instead.
 - The app sends what changed on the phone since the last time and fetches the
   rest. If the same thing changed on two phones, the last one to sync wins.
 - A deleted item leaves a mark, so that other phones delete it too. Something that

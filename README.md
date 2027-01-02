@@ -272,7 +272,8 @@ These tracks are included, with details, layout, numbered corners and satellite 
 - **More tracks:** "Find more tracks" lists the officially supported tracks on the server,
   with Bombarral, Palmela, Almeirim, Carregado, Lourinhã, the Algarve, Viana do Castelo, Braga,
   Baltar, Castelo Branco, Évora, Poiares, Abrantes and Vila Nova de Paiva besides these four.
-  Download one before you go, and it is on your track list, also without a connection.
+  Download one before you go, and it is on your track list, also without a connection. This
+  needs no account.
   Pull the list down to look for new ones.
   Corrections arrive with a sync. Needs a sign-in, see
   [server/README.md](server/README.md).
@@ -413,10 +414,21 @@ from the track page with "Sync with live timing".
 
 ## Friends and sync
 
-All of this is optional, and everything is saved on the phone first and works without a
-connection. The Sync button on the first page signs in with Google. It uses Vlad's
-server unless you type another address in the settings. To run your own, see
+The app works without an account and without a connection. An account adds what is below, and
+20 MB for your sessions in the cloud. Press "Sign in" on the first page to see what you get, and
+use Google or Microsoft. Anyone can make one. It is on our default
+server, unless you choose another one on that page. To run your own, see
 [`server`](server/README.md).
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <b>What an account adds</b><br>
+      <img src="docs/screenshots/account.png" width="230" alt="Account page: you do not need an account, then what one adds, such as the cloud, friends, leaderboards, team races and more tracks"><br>
+      Nothing asks you to sign in. This page opens when you press "Sign in".
+    </td>
+  </tr>
+</table>
 
 <table>
   <tr>
@@ -511,7 +523,7 @@ server unless you type another address in the settings. To run your own, see
     </td>
     <td width="50%" align="center" valign="top">
       <b>How full it is</b><br>
-      <img src="docs/screenshots/storage_sync.png" width="230" alt="Sync page with a red bar, 99.7 of 100 MB used by 92 sessions"><br>
+      <img src="docs/screenshots/storage_sync.png" width="230" alt="Sync page with a red bar, 19.1 of 20 MB used by 19 sessions"><br>
       Under Settings > Sync.
     </td>
   </tr>
