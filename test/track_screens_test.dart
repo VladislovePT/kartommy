@@ -12,6 +12,7 @@ import 'package:kartommy/core/racebox_protocol.dart';
 import 'package:kartommy/core/published.dart';
 import 'package:kartommy/core/venues.dart';
 import 'package:kartommy/core/session_type.dart';
+import 'package:kartommy/core/track.dart';
 import 'package:kartommy/core/weather.dart';
 import 'package:kartommy/data/store.dart';
 import 'package:kartommy/leaderboard/leaderboard.dart';
@@ -28,6 +29,7 @@ import 'package:kartommy/ui/lights_view.dart';
 import 'package:kartommy/ui/session_screen.dart';
 import 'package:kartommy/ui/theme.dart';
 import 'package:kartommy/ui/track_glow.dart';
+import 'package:kartommy/ui/track_icon.dart';
 import 'package:kartommy/ui/track_map.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -372,6 +374,67 @@ void main() {
     expect(loop.computeMetrics().single.isClosed, isTrue);
     expect(loop.contains(const Offset(45, 30)), isTrue);
     expect(loop.contains(const Offset(1, 1)), isFalse);
+  });
+
+  testWidgets('the track list draws the layout of every track', (tester) async {
+    phone(tester, const Size(393, 852));
+    addTearDown(() => useDownloadedVenues(const []));
+    final supported = [
+      for (final f in Directory('server/tracks').listSync().whereType<File>())
+        Venue.fromJson(
+          jsonDecode(f.readAsStringSync()) as Map<String, dynamic>,
+        ),
+    ]..sort((a, b) => a.name.compareTo(b.name));
+    useDownloadedVenues(supported);
+    for (final v in venues) {
+      final points = fitOutline(v.outline, const Size.square(52), margin: 4);
+      var box = Rect.fromPoints(points.first, points.first);
+      for (final p in points) {
+        box = box.expandToInclude(Rect.fromPoints(p, p));
+      }
+      expect(box.longestSide, closeTo(44, 0.01), reason: v.name);
+      expect(box.center.dx, closeTo(26, 0.01), reason: v.name);
+      expect(box.center.dy, closeTo(26, 0.01), reason: v.name);
+    }
+    // North is up: the far end of Batalha's start straight is northeast.
+    final batalhaPoints = fitOutline(batalha.outline, const Size.square(52));
+    expect(batalhaPoints[5].dx, greaterThan(batalhaPoints.first.dx));
+    expect(batalhaPoints[5].dy, lessThan(batalhaPoints.first.dy));
+
+    // Only lines, so there is nothing to draw.
+    await tester.runAsync(
+      () => app.saveTrack(
+        const Track(
+          id: 'mine',
+          name: 'Only a line',
+          finish: Gate(latitude: 38.7, longitude: -9.1, heading: 0),
+        ),
+      ),
+    );
+    await tester.pumpWidget(KarTommyApp(app));
+    await settle(tester);
+    await tester.tap(find.text('Tracks'));
+    await settle(tester);
+    expect(find.byType(TrackIcon), findsNWidgets(mainVenues.length));
+    expect(find.byIcon(Icons.flag_outlined), findsOneWidget);
+    await shot(tester, 'track_icons');
+    await tester.ensureVisible(find.text('Only a line'));
+    await settle(tester);
+    await shot(tester, 'track_icons_end');
+
+    // The same when choosing one.
+    await tester.runAsync(() => app.selectTrack(leiria.layouts.first));
+    await tester.tap(find.text('Drive'));
+    await settle(tester);
+    await tester.tap(find.text(leiria.name));
+    await settle(tester);
+    expect(find.byType(TrackIcon), findsAtLeast(5));
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    await shot(tester, 'choose_track');
+    await tester.scrollUntilVisible(find.text('Only a line'), 200);
+    await settle(tester);
+    await tester.tap(find.text('Only a line'));
+    await waitUntil(tester, () => app.selectedTrack?.id == 'mine');
   });
 
   testWidgets('every included track has its page', (tester) async {

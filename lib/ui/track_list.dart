@@ -11,6 +11,7 @@ import 'profile_screen.dart';
 import 'supported_tracks_screen.dart';
 import 'theme.dart';
 import 'track_detail_screen.dart';
+import 'track_icon.dart';
 import 'track_builder_screen.dart';
 import 'track_review_screen.dart';
 
@@ -95,9 +96,7 @@ class TrackList extends StatelessWidget {
           for (final v in mainVenues) (v, allLayouts(v)),
         ])
           _tile(
-            icon: officialVenues.any((o) => o.id == v.id)
-                ? Icons.flag_rounded
-                : Icons.flag_outlined,
+            icon: TrackIcon(v),
             name: v.name,
             place: [
               v.place.isEmpty ? 'Your own track' : v.place,
@@ -115,7 +114,7 @@ class TrackList extends StatelessWidget {
           ),
         for (final t in others.values)
           _tile(
-            icon: Icons.flag_outlined,
+            icon: const Icon(Icons.flag_outlined, color: Kt.good),
             name: t.name,
             place: 'Your own track',
             where: (s) => s.track?.id == t.id,
@@ -123,7 +122,7 @@ class TrackList extends StatelessWidget {
           ),
         if (app.sessions.any(loose))
           _tile(
-            icon: Icons.question_mark_rounded,
+            icon: const Icon(Icons.question_mark_rounded, color: Kt.good),
             name: 'Without a track',
             place: '',
             where: loose,
@@ -149,7 +148,7 @@ class TrackList extends StatelessWidget {
   }
 
   Widget _tile({
-    required IconData icon,
+    required Widget icon,
     required String name,
     required String place,
     required bool Function(SessionInfo) where,
@@ -173,7 +172,10 @@ class TrackList extends StatelessWidget {
             horizontal: 16,
             vertical: 6,
           ),
-          leading: Icon(icon, color: Kt.good),
+          leading: SizedBox(
+            width: TrackIcon.size,
+            child: Center(child: icon),
+          ),
           title: Text(name),
           subtitle: Text(
             [

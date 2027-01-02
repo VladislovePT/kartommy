@@ -269,6 +269,16 @@ These tracks are included, with details, layout, numbered corners and satellite 
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <b>Your track list</b><br>
+      <img src="docs/screenshots/track_list.png" width="230" alt="The track list with the layout of each track drawn small in green beside its name"><br>
+      Each track has its own layout as its icon, with a white dot on the start line.
+    </td>
+  </tr>
+</table>
+
 - **More tracks:** "Find more tracks" lists the officially supported tracks on the server,
   with Bombarral, Palmela, Almeirim, Carregado, Lourinhã, the Algarve, Viana do Castelo, Braga,
   Baltar, Castelo Branco, Évora, Poiares, Abrantes and Vila Nova de Paiva besides these four.
