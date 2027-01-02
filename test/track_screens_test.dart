@@ -717,7 +717,7 @@ void main() {
     app.sync = sync;
     await tester.pumpWidget(KarTommyApp(app));
     await settle(tester);
-    expect(find.byTooltip('Sign in with Google and sync'), findsOneWidget);
+    expect(find.byTooltip('Sign in and sync'), findsOneWidget);
     await shot(tester, 'home_sync');
     await tester.tap(find.byTooltip('Settings'));
     await settle(tester);

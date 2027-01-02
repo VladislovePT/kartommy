@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../sync/access_login.dart';
 import '../sync/sync_controller.dart';
 import 'home_screen.dart';
 import 'pages.dart';
@@ -86,12 +85,6 @@ class _SyncScreenState extends State<SyncScreen> {
         const SizedBox(height: 16),
         Text(problem, style: const TextStyle(color: Kt.danger)),
       ],
-      const SizedBox(height: 20),
-      const Text(
-        'In Cloudflare, allow this redirect address for the app:',
-        style: Kt.label,
-      ),
-      const SelectableText(AccessLogin.redirect),
     ];
   }
 

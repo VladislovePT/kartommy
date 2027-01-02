@@ -414,8 +414,9 @@ from the track page with "Sync with live timing".
 ## Friends and sync
 
 All of this is optional, and everything is saved on the phone first and works without a
-connection. The Sync button on the first page signs in with Google. It uses Vlad's
-server unless you type another address in the settings. To run your own, see
+connection. The Sync button on the first page signs you in with Google, Microsoft, or
+a username and password. Somebody new needs the code of a friend who already uses it. It
+uses Vlad's server unless you type another address in the settings. To run your own, see
 [`server`](server/README.md).
 
 <table>

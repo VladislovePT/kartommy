@@ -7,8 +7,15 @@ services:
         VERSION: ${KARTOMMY_VERSION:-}
     restart: unless-stopped
     environment:
-      ACCESS_TEAM: ${ACCESS_TEAM:?set it in the .env file}
-      ACCESS_AUD: ${ACCESS_AUD:?set it in the .env file}
+      # The login, explained in .env.example.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      PASSWORDS: ${PASSWORDS:-off}
+      SIGN_UP: ${SIGN_UP:-code}
+      # Only for a server behind Cloudflare Access.
+      ACCESS_TEAM: ${ACCESS_TEAM:-}
+      ACCESS_AUD: ${ACCESS_AUD:-}
       # Who approves tracks, by email address.
       ADMINS: ${ADMINS:-}
       # How many MB of sessions each person can keep, 0 for no limit, and other
@@ -16,7 +23,7 @@ services:
       STORAGE_MB: ${STORAGE_MB:-100}
       STORAGE_MB_FOR: ${STORAGE_MB_FOR:-}
     # Only this machine can reach it, unless BIND says otherwise for a tunnel that
-    # runs elsewhere. Every request needs a signature from Cloudflare either way.
+    # runs elsewhere. Every request needs a login either way.
     ports:
       - "${BIND:-127.0.0.1}:${PORT:-8080}:8080"
     volumes:

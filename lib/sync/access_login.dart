@@ -23,9 +23,10 @@ class SignInNeeded extends SyncProblem {
 /// Opens [url] in the browser and returns the address it is sent to at the end.
 typedef OpenBrowser = Future<String> Function(Uri url);
 
-/// A login at a server behind Cloudflare Access. The app registers itself and
-/// the browser does the login (OAuth 2.1 with PKCE), so there is no secret in
-/// the app and it never sees the Google account.
+/// A login at a server, which does it itself or leaves it to Cloudflare Access
+/// in front of it. To the app both are the same: it registers itself and the
+/// browser does the login (OAuth 2.1 with PKCE), so there is no secret in the app
+/// and it never sees a password or the Google account.
 class AccessLogin {
   AccessLogin._({
     required this.server,
@@ -53,7 +54,7 @@ class AccessLogin {
   static const scheme = 'pt.kartommy.kartommy';
   static const redirect = '$scheme://signin';
 
-  /// The name on Cloudflare's page "Authorize Client", the only text there that
+  /// For servers behind Cloudflare Access: the name on Cloudflare's page "Authorize Client", the only text there that
   /// an app can choose.
   static const name = 'KarTommy, kart lap timer';
 
@@ -146,8 +147,9 @@ class AccessLogin {
     final clientId = registered['client_id'];
     if (status >= 300 || clientId is! String) {
       throw SyncProblem(
-        'Cloudflare did not accept the app${_reason(registered)}. Check that '
-        '$redirect is in the allowed redirect URIs.',
+        'The server did not accept the app${_reason(registered)}. If it is '
+        'behind Cloudflare Access, check that $redirect is in the allowed '
+        'redirect URIs there.',
       );
     }
 
@@ -229,7 +231,9 @@ class AccessLogin {
         'resource': '$server',
       },
     );
-    if (status == 400 || status == 401 || status == 403) {
+    // Also when the login service is not there any more, as after the move of a
+    // server from Cloudflare Access to a login of its own.
+    if (status < 500 && status != 429 && tokens['access_token'] is! String) {
       throw const SignInNeeded();
     }
     if (status != 200 || tokens['access_token'] is! String) {
@@ -240,6 +244,10 @@ class AccessLogin {
     _expires = _expiry(tokens);
     await onChanged?.call(this);
   }
+
+  /// Tells the server to forget this phone. Cloudflare Access has no such thing.
+  Future<void> revoke(HttpClient client) =>
+      _send(client, server.resolve('/oauth/revoke'), form: {'token': _access});
 
   static DateTime _expiry(Map<String, dynamic> tokens) => DateTime.now().add(
     Duration(seconds: (tokens['expires_in'] as num?)?.toInt() ?? 300),
@@ -256,8 +264,8 @@ class AccessLogin {
     );
     if (status == 200 && about['authorization_endpoint'] != null) return about;
     throw const SyncProblem(
-      'This server does not offer a login for apps. Turn on Managed OAuth for '
-      'it in Cloudflare Access, and check the address.',
+      'This server does not offer a login for apps. Check the address. If it is '
+      'behind Cloudflare Access, turn on Managed OAuth there.',
     );
   }
 

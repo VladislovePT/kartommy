@@ -408,7 +408,7 @@ class SyncServer {
   Future<Stream<List<int>>> eventPhoto(String event, String photo) =>
       _open('GET', '/api/events/$event/photos/$photo', item: 'photo');
 
-  /// The server says why, Cloudflare answers with a page of its own.
+  /// The server says why, Cloudflare in front of it with a page of its own.
   static String? _reason(String text) {
     try {
       final reason = (jsonDecode(text) as Map)['error'];
@@ -452,7 +452,7 @@ class SyncServer {
       if (status == 403) {
         throw SyncProblem(switch (_reason(text)) {
           final reason? => 'Your server refused the login. $reason',
-          null => 'Cloudflare does not allow this account.',
+          null => 'The server does not allow this account.',
         });
       }
       if (item != null && status >= 400 && status < 500 && status != 429) {

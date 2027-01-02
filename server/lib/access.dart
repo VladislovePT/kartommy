@@ -1,21 +1,15 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 
-/// Why someone is not let in.
-class NotAllowed implements Exception {
-  const NotAllowed(this.reason);
+import 'keys.dart';
 
-  final String reason;
-}
+export 'keys.dart' show NotAllowed;
 
 /// Checks the signed note that Cloudflare Access adds to every request it lets
 /// through. Without a valid one nobody gets in, so reaching the server around
 /// Cloudflare is no use.
 class AccessGuard {
   AccessGuard({required this.team, required this.audience, Uri? certs})
-    : certs = certs ?? Uri.parse('$team/cdn-cgi/access/certs');
+    : _keys = PublicKeys(certs ?? Uri.parse('$team/cdn-cgi/access/certs'));
 
   /// For example https://example.cloudflareaccess.com
   final String team;
@@ -23,18 +17,9 @@ class AccessGuard {
   /// The application's "AUD tag".
   final String audience;
 
-  /// Cloudflare's public keys.
-  final Uri certs;
+  final PublicKeys _keys;
 
   static const header = 'cf-access-jwt-assertion';
-  static const _retry = Duration(minutes: 1);
-
-  Map<String, JWTKey> _keys = {};
-  DateTime? _fetched;
-  Future<void>? _fetching;
-
-  /// Clocks are never exactly the same.
-  static const _leeway = Duration(minutes: 1);
 
   /// The email address of the person signed in. Throws [NotAllowed] with the
   /// reason, which helps the owner to find a wrong setting. What it tells is in
@@ -47,11 +32,9 @@ class AccessGuard {
       );
     }
     const unreadable = NotAllowed('The note from Cloudflare is not readable.');
-    final JWT note;
     final Map claims;
     try {
-      note = JWT.decode(token);
-      claims = note.payload as Map;
+      claims = JWT.decode(token).payload as Map;
     } catch (_) {
       throw unreadable;
     }
@@ -62,26 +45,7 @@ class AccessGuard {
         'The login is from the team $issuer, but ACCESS_TEAM is $team.',
       );
     }
-    // Only the kind of signature that Cloudflare uses. The note must not be
-    // able to pick its own.
-    if (note.header?['alg'] != 'RS256') throw unreadable;
-    final kid = note.header?['kid'];
-    if (!_keys.containsKey(kid)) await _load();
-    final key = _keys[kid];
-    if (key == null) {
-      throw NotAllowed('$team does not know the key of this login.');
-    }
-    try {
-      JWT.verify(
-        token,
-        key,
-        checkHeaderType: false,
-        checkExpiresIn: false,
-        checkNotBefore: false,
-      );
-    } on JWTException {
-      throw const NotAllowed('The signature of the login is wrong.');
-    }
+    await _keys.check(token, service: team);
 
     // From here on the note is known to be Cloudflare's.
     final aud = claims['aud'];
@@ -91,10 +55,7 @@ class AccessGuard {
         '${aud is List ? aud.join(', ') : aud}, but ACCESS_AUD is $audience.',
       );
     }
-    final now = DateTime.now().millisecondsSinceEpoch / 1000;
-    final until = claims['exp'], from = claims['nbf'] ?? 0;
-    if (until is! num || from is! num) throw unreadable;
-    if (now > until + _leeway.inSeconds || now < from - _leeway.inSeconds) {
+    if (!inTime(claims)) {
       throw NotAllowed(
         'The login is not valid at this time. The clock of the server says '
         '${DateTime.now().toUtc().toIso8601String()}.',
@@ -105,37 +66,5 @@ class AccessGuard {
       throw const NotAllowed('The login has no email address.');
     }
     return email.trim().toLowerCase();
-  }
-
-  /// Cloudflare changes its keys now and then, so an unknown one is looked up,
-  /// but not more than once a minute.
-  Future<void> _load() {
-    final last = _fetched;
-    if (_fetching == null &&
-        last != null &&
-        DateTime.now().difference(last) < _retry) {
-      return Future.value();
-    }
-    return _fetching ??= _fetch().whenComplete(() => _fetching = null);
-  }
-
-  Future<void> _fetch() async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10);
-    try {
-      final response = await (await client.getUrl(certs)).close();
-      final text = await utf8.decodeStream(response);
-      if (response.statusCode != 200) {
-        throw HttpException('Status ${response.statusCode}', uri: certs);
-      }
-      _keys = {
-        for (final k in (jsonDecode(text) as Map)['keys'] as List)
-          if (k['kty'] == 'RSA')
-            k['kid'] as String: JWTKey.fromJWK((k as Map).cast()),
-      };
-      _fetched = DateTime.now();
-    } finally {
-      client.close(force: true);
-    }
   }
 }

@@ -90,35 +90,59 @@ ask() {
   printf '%s' "$answer" | tr -d '[:space:]'
 }
 
-configure() {
-  local team aud where bind admins storage
-  say 'First two values from Cloudflare. Neither is a secret.'
+yes_or_no() {
   while :; do
-    team=$(ask 'Team address (for example my-team.cloudflareaccess.com): ')
-    team=${team,,}
-    team=${team#https://}
-    team=${team%%/*}
-    [[ $team =~ ^[A-Za-z0-9-]+$ ]] && team=$team.cloudflareaccess.com
-    [[ $team =~ ^[A-Za-z0-9-]+\.cloudflareaccess\.com$ ]] && break
-    echo 'That does not look like a team address.'
-  done
-  while :; do
-    aud=$(ask 'AUD tag of the Access application: ')
-    [[ $aud =~ ^[0-9a-f]{64}$ ]] && break
-    echo 'The AUD tag has 64 characters, 0-9 and a-f.'
-  done
-  while :; do
-    where=$(ask 'Does cloudflared run on this same machine? (y/n): ')
-    case $where in
-      [yY]*) bind=127.0.0.1; break ;;
-      [nN]*) bind=0.0.0.0; break ;;
+    case $(ask "$1 (y/n): ") in
+      [yY]*) return 0 ;;
+      [nN]*) return 1 ;;
     esac
   done
+}
+
+configure() {
+  local url google microsoft passwords=off sign_up=code bind=0.0.0.0 admins kept
+  say 'How people sign in. Nothing you type here is a secret.'
+  while :; do
+    url=$(ask 'Address of this server (for example kart.example.com): ')
+    url=${url,,}
+    url=${url#https://}
+    url=${url%%/*}
+    [[ $url =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] && break
+    echo 'That does not look like an address.'
+  done
+  echo 'The next two come from step 1 and 2 of the setup in server/README.md.'
+  while :; do
+    while :; do
+      google=$(ask 'Google client ID, or nothing for no login with Google: ')
+      [[ -z $google || $google =~ ^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$ ]] && break
+      echo 'It ends in .apps.googleusercontent.com.'
+    done
+    while :; do
+      microsoft=$(ask 'Microsoft application (client) ID, or nothing: ')
+      [[ -z $microsoft || $microsoft =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] && break
+      echo 'It looks like 00001111-aaaa-2222-bbbb-3333cccc4444.'
+    done
+    if yes_or_no 'Can people also have a username and password here?'; then passwords=on; fi
+    [ -n "$google$microsoft" ] || [ "$passwords" = on ] && break
+    echo 'Then nobody could sign in. Choose at least one.'
+  done
+  if ! yes_or_no 'Does somebody new need the code of a friend? With "n", anyone can join'; then
+    sign_up=open
+  fi
+  if yes_or_no 'Does cloudflared run on this same machine?'; then bind=127.0.0.1; fi
   admins=$(ask 'Who approves tracks that people send in? Email addresses with a comma between, or nothing: ')
-  # What was set by hand stays.
-  storage=$(grep '^STORAGE_' .env 2>/dev/null || true)
-  printf 'ACCESS_TEAM=https://%s\nACCESS_AUD=%s\nBIND=%s\nADMINS=%s\n%s\n' \
-    "$team" "$aud" "$bind" "${admins,,}" "$storage" > .env
+  # What was set by hand stays, and so does Cloudflare Access until you remove it.
+  kept=$(grep -E '^(STORAGE_|ACCESS_|PORT=)' .env 2>/dev/null || true)
+  cat > .env <<END
+PUBLIC_URL=https://$url
+GOOGLE_CLIENT_ID=$google
+MICROSOFT_CLIENT_ID=$microsoft
+PASSWORDS=$passwords
+SIGN_UP=$sign_up
+BIND=$bind
+ADMINS=${admins,,}
+$kept
+END
 }
 
 wait_until_up() {
@@ -134,9 +158,7 @@ wait_until_up() {
       say 'The server is running.'
       cat <<END
 1. In your Cloudflare Tunnel, point your address at:  http://$host:$port
-2. Open https://YOUR-ADDRESS/api/me in a browser. After the login it should show
-   your email address.
-3. In the app: Settings > Sync with your server.
+2. In the app: Settings > Sync with your server, and sign in.
 
 To update, press "Run workflow" on
 https://github.com/VladislovePT/kartommy/actions/workflows/server.yml

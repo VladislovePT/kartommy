@@ -183,13 +183,15 @@ class SyncController extends ChangeNotifier {
   /// Everything stays on the phone and on the server.
   Future<void> signOut() async {
     _timer?.cancel();
-    _login?.onChanged = null;
+    final old = _login?..onChanged = null;
     _login = null;
     lastSync = null;
     problem = null;
     needsSignIn = false;
     notifyListeners();
     await _vault.write(null);
+    // Without a connection the phone forgets the login all the same.
+    if (old != null) unawaited(old.revoke(_client).catchError((_) {}));
     await friends.forget();
     await transfers.forget();
     await events.forget();
