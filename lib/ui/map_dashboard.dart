@@ -57,15 +57,20 @@ class MapDashboard extends StatelessWidget {
           (ghost ||
               size.longestSide >= 740 &&
                   MediaQuery.textScalerOf(context).scale(1) < 1.25);
+      // A larger phone gives the map more than the delta.
+      final roomy = size.longestSide >= 740;
       final side = !map || upright
           ? 0.0
-          : max(250.0, size.width * 0.42) + safe.right;
+          : max(250.0, size.width * (roomy ? 0.52 : 0.42)) + safe.right;
       // The footer is solid, so the map ends where it begins.
       final figures = upright && !map
           ? 0.0
           : max(
-              (size.height * (upright ? 0.1 : 0.24)).clamp(76.0, 130.0),
-              // Larger text needs more for the sectors.
+              (size.height * (upright ? 0.1 : 0.19)).clamp(
+                upright ? 76.0 : 60.0,
+                130.0,
+              ),
+              // Larger text needs more, most of all for the sectors.
               20 + MediaQuery.textScalerOf(context).scale(45),
             );
       final footer = safe.bottom + figures + (upright ? _slabs : 0);
@@ -73,9 +78,11 @@ class MapDashboard extends StatelessWidget {
       final buttons = upright
           ? size.width
           : map
-          ? side
+          ? max(250.0, size.width * 0.42) + safe.right
           : 260 + safe.right;
-      final mapHeight = upright ? size.height * 0.4 : size.height - footer;
+      final mapHeight = upright
+          ? size.height * (roomy ? 0.5 : 0.4)
+          : size.height - footer;
       return Stack(
         children: [
           if (map)
@@ -128,9 +135,13 @@ class MapDashboard extends StatelessWidget {
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
                           max(20, safe.left),
-                          map ? 10 : 6,
+                          map && upright ? 10 : 6,
                           upright ? max(6, safe.right) : buttons + 4,
-                          map ? 8 : 0,
+                          !map
+                              ? 0
+                              : upright
+                              ? 8
+                              : 6,
                         ),
                         child: !map
                             ? _sectors()
