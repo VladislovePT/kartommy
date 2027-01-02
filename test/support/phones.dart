@@ -30,6 +30,9 @@ class Phones {
   Directory? tracks;
   StorageLimits storage = const StorageLimits();
   final cleanUp = <Future<void> Function()>[];
+
+  /// Closes the app that is open on each phone.
+  final _open = <String, Future<void> Function()>{};
   final _vaults = <String, MemoryVault>{};
 
   Future<void> startServer([int port = 0]) async {
@@ -57,6 +60,7 @@ class Phones {
       await f();
     }
     cleanUp.clear();
+    _open.clear();
   }
 
   Future<void> finish() async {
@@ -79,6 +83,11 @@ class Phones {
   /// Opens the app on the phone called [name]. The same name again is the same
   /// phone after the app was closed, still signed in.
   Future<AppController> phone(String name, {String? as}) async {
+    // Two at once would write over each other's files.
+    if (_open.remove(name) case final close?) {
+      cleanUp.remove(close);
+      await close();
+    }
     final app = AppController(Store(Directory('${dir.path}/$name')));
     final again = _vaults.containsKey(name);
     final sync = app.sync = SyncController(
@@ -88,10 +97,12 @@ class Phones {
       browser: (url) => access.approve(url),
       isRecording: () => app.live != null,
     );
-    cleanUp.add(() async {
+    Future<void> close() async {
       app.sender.dispose();
       sync.dispose();
-    });
+    }
+
+    cleanUp.add(_open[name] = close);
     await app.load();
     await sync.load();
     if (again) return app;
