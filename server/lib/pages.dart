@@ -193,10 +193,10 @@ the app</a>
 your phones. You can also share them with friends, watch each other live, put laps on
 the leaderboards and plan races with a team.</p>
 <h2>Why it asks for your Google or Microsoft account</h2>
-<p>Only to know who you are. The server uses your email address to find your account
-again, and your first name as the name to begin with, which you can change. It gets no
-password and cannot read your mail, files or contacts. You can delete your account in
-the app.</p>
+<p>Only to know who you are. The server finds your account again by your email address
+at Google, or by the ID that Microsoft gives you for KarTommy. Your first name is the
+name you begin with, and you can change it. The server gets no password and cannot read
+your mail, files or contacts. You can delete your account in the app.</p>
 ${_whose(server, signingIn: false)}
 ''', search: true);
 
