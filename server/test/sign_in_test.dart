@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:kartommy_server/access.dart';
+import 'package:kartommy_server/privacy.dart';
 import 'package:kartommy_server/server.dart';
 import 'package:kartommy_server/sign_in.dart';
 import 'package:test/test.dart';
@@ -24,6 +25,8 @@ void main() {
   late HttpServer http;
   final client = HttpClient();
   var open = false, alsoAccess = false;
+  var site = 'https://kart.example.com';
+  PrivacySettings? privacy;
 
   setUpAll(() async {
     access = await FakeAccess.start();
@@ -42,10 +45,11 @@ void main() {
     dir,
     admins: const {'boss@example.com'},
     signIn: SignInSettings(
-      site: Uri.parse('https://kart.example.com'),
+      site: Uri.parse(site),
       google: google.service,
       microsoft: microsoft.service,
       open: open,
+      privacy: privacy,
     ),
   ).start(InternetAddress.loopbackIPv4, 0);
 
@@ -56,6 +60,8 @@ void main() {
 
   setUp(() async {
     open = alsoAccess = false;
+    site = 'https://kart.example.com';
+    privacy = null;
     dir = await Directory.systemTemp.createTemp('kartommy_sign_in');
     // Vlad was here before, through Cloudflare Access.
     await Directory('${dir.path}/vlad@example.com').create();
@@ -669,6 +675,60 @@ void main() {
     expect(home.text, contains('kart lap timer'));
     expect(home.text, contains('This is the KarTommy server kart.example.com'));
     expect(home.text, isNot(contains('noindex')));
+  });
+
+  test('the privacy policy is only on the default server', () async {
+    // The server has another port after each restart.
+    Future<Page> get(String path) async {
+      final browser = Browser(http.port);
+      addTearDown(browser.close);
+      return browser.get(path);
+    }
+
+    const who = PrivacySettings(
+      name: 'Ana <b>',
+      email: 'ana@example.com',
+      backupDays: 7,
+    );
+
+    privacy = who;
+    await restart();
+    expect((await get('/privacy')).status, 404);
+    expect((await get('/')).text, isNot(contains('/privacy')));
+
+    site = 'https://kartommy.vladislove.win';
+    await restart();
+    final page = await get('/privacy');
+    expect(page.status, 200);
+    expect(page.text, contains('Ana &lt;b&gt;, Portugal'));
+    expect(page.text, contains('mailto:ana@example.com'));
+    expect(page.text, contains('7 days'));
+    expect(page.text, contains('Limited Use'));
+    expect(page.text, isNot(contains('noindex')));
+    for (final path in ['/', authorize()]) {
+      expect((await get(path)).text, contains('href="/privacy"'));
+    }
+
+    privacy = null;
+    await restart();
+    expect((await get('/privacy')).status, 404);
+    expect((await get('/')).text, isNot(contains('/privacy')));
+  });
+
+  test('a privacy policy with a gap is refused', () {
+    expect(PrivacySettings.parse('', ' ', ''), isNull);
+    expect(PrivacySettings.parse('Ana', 'ana@example.com', '0')?.backupDays, 0);
+    for (final (name, email, days) in [
+      ('', 'ana@example.com', '0'),
+      ('Ana', 'ana', '0'),
+      ('Ana', 'ana@example.com', ''),
+      ('Ana', 'ana@example.com', '-1'),
+    ]) {
+      expect(
+        () => PrivacySettings.parse(name, email, days),
+        throwsFormatException,
+      );
+    }
   });
 
   test('Microsoft can see whose application it is', () async {

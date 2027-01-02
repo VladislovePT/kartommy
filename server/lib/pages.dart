@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'logo.dart';
+import 'privacy.dart';
 
 /// The pages that the browser shows while somebody signs in. They work without
 /// scripts.
@@ -50,6 +51,12 @@ border:1px solid #4a5563;background:#171b21;cursor:pointer}
 .bad{color:#ff8a8a}
 .links{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:8px}
 .links a{padding:8px 0}
+main.wide{max-width:680px}
+main.wide li{margin:0 0 8px;color:#bfc8d3}
+table{width:100%;border-collapse:collapse;margin:0 0 20px;font-size:15px}
+th,td{padding:8px 10px 8px 0;border-bottom:1px solid #2b323c;text-align:left;
+vertical-align:top;color:#bfc8d3;overflow-wrap:break-word}
+th{color:#f4f6f8}
 .small{margin:20px 0 0;font-size:14px}
 ''';
 
@@ -58,6 +65,7 @@ String _page(
   String body, {
   String head = '',
   bool search = false,
+  bool wide = false,
 }) =>
     '''
 <!DOCTYPE html>
@@ -71,7 +79,7 @@ $head
 <style>$_style</style>
 </head>
 <body>
-<main>
+<main${wide ? ' class="wide"' : ''}>
 <img src="/oauth/logo" alt="KarTommy" width="200" height="109">
 <h1>$title</h1>
 $body
@@ -123,19 +131,21 @@ const _microsoft =
     '<path fill="#ffb900" d="M11 11h9v9h-9z"/></svg>';
 
 /// The server that the app uses unless somebody types another address.
-const _standard = 'kartommy.vladislove.win';
+const standardServer = 'kartommy.vladislove.win';
 
 /// Says whose server this is, and that there can be others.
-String _whose(String server, {bool signingIn = true}) =>
-    '<p class="small">${server == _standard ? '${signingIn ? 'You are signing in to' : 'This is'} the default KarTommy server, $_standard.' : '${signingIn ? 'You are signing in to' : 'This is'} the KarTommy server ${_e(server)}.'} '
+String _whose(String server, {bool signingIn = true, required bool privacy}) =>
+    '<p class="small">${server == standardServer ? '${signingIn ? 'You are signing in to' : 'This is'} the default KarTommy server, $standardServer.' : '${signingIn ? 'You are signing in to' : 'This is'} the KarTommy server ${_e(server)}.'} '
     'You can also <a href="https://github.com/VladislovePT/kartommy/tree/main/server">'
-    'host your own</a> and choose it in the app.</p>';
+    'host your own</a> and choose it in the app.</p>'
+    '${privacy ? '<p class="small"><a href="/privacy">Privacy policy</a></p>' : ''}';
 
 String signInPage(
   String token, {
   required String server,
   required bool google,
   required bool microsoft,
+  required bool privacy,
   String? problem,
 }) {
   final t = Uri.encodeQueryComponent(token);
@@ -144,7 +154,7 @@ String signInPage(
 ${_problem(problem)}
 ${google ? '<a class="b w" href="/oauth/google?t=$t">$_google Continue with Google</a>' : ''}
 ${microsoft ? '<a class="b w" href="/oauth/microsoft?t=$t">$_microsoft Continue with Microsoft</a>' : ''}
-${_whose(server)}
+${_whose(server, privacy: privacy)}
 ''');
 }
 
@@ -157,6 +167,7 @@ String welcomePage(
   String token, {
   required String server,
   required bool asksCode,
+  required bool privacy,
   String? problem,
   String code = '',
   bool? public,
@@ -167,10 +178,11 @@ ${_problem(problem)}
 ${_token(token)}
 ${asksCode ? _codeField(code) : ''}
 ${_profileChoice(public)}
+${privacy ? '<p>You have to be at least 13 to make an account.</p>' : ''}
 <button>Create account</button>
 </form>
 ${_back(token)}
-${_whose(server)}
+${_whose(server, privacy: privacy)}
 ''');
 
 String donePage(String back) => _page(
@@ -182,7 +194,7 @@ String donePage(String back) => _page(
 
 /// What somebody sees who opens the address of the server. Google wants such a page
 /// before it shows the name of the app: what it does and why it asks who you are.
-String homePage(String server) => _page('KarTommy', '''
+String homePage(String server, {required bool privacy}) => _page('KarTommy', '''
 <p>A kart lap timer for Android and iPhone. It reads a RaceBox Mini or Mini S over
 Bluetooth, shows your lap times and the gap to your best lap while you drive, and
 afterwards where on the track you won or lost time.</p>
@@ -197,7 +209,10 @@ the leaderboards and plan races with a team.</p>
 at Google, or by the ID that Microsoft gives you for KarTommy. Your first name is the
 name you begin with, and you can change it. The server gets no password and cannot read
 your mail, files or contacts. You can delete your account in the app.</p>
-${_whose(server, signingIn: false)}
+${_whose(server, signingIn: false, privacy: privacy)}
 ''', search: true);
+
+String privacyPage(PrivacySettings who) =>
+    _page('Privacy policy', privacyText(who), search: true, wide: true);
 
 String messagePage(String text) => _page('KarTommy', '<p>${_e(text)}</p>');

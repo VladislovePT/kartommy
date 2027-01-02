@@ -9,6 +9,7 @@ import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'accounts.dart';
 import 'keys.dart';
 import 'pages.dart';
+import 'privacy.dart';
 
 /// Google or Microsoft: a service that knows who someone is.
 class LoginService {
@@ -79,6 +80,7 @@ class SignInSettings {
     this.google,
     this.microsoft,
     this.open = true,
+    this.privacy,
   });
 
   /// The address of this server, such as https://kart.example.com
@@ -87,6 +89,9 @@ class SignInSettings {
 
   /// Whether anyone can make an account. Otherwise it takes a friend's code.
   final bool open;
+
+  /// Who answers for the data, for the privacy policy.
+  final PrivacySettings? privacy;
 }
 
 /// Someone whom a service knows, but who has no account here.
@@ -183,10 +188,16 @@ class SignIn {
 
   String get _server => settings.site.host;
 
+  /// The policy is that of the default server. Whoever runs another one has to
+  /// write their own.
+  PrivacySettings? get _privacy =>
+      _server == standardServer ? settings.privacy : null;
+
   /// Answers what has to do with signing in. Returns false for the rest.
   Future<bool> handle(HttpRequest q) async {
     final path = q.uri.path;
     if (path != '/' &&
+        path != '/privacy' &&
         path != '/.well-known/oauth-authorization-server' &&
         path != '/.well-known/microsoft-identity-association.json' &&
         !path.startsWith('/oauth/')) {
@@ -218,7 +229,9 @@ class SignIn {
           'code_challenge_methods_supported': ['S256'],
         });
       case ('GET', '/'):
-        _page(q, 200, homePage(_server));
+        _page(q, 200, homePage(_server, privacy: _privacy != null));
+      case ('GET', '/privacy') when _privacy != null:
+        _page(q, 200, privacyPage(_privacy!));
       case ('GET', '/.well-known/microsoft-identity-association.json')
           when settings.microsoft != null:
         // Shows Microsoft that this address belongs to the same owner as the
@@ -314,6 +327,7 @@ class SignIn {
     server: _server,
     google: settings.google != null,
     microsoft: settings.microsoft != null,
+    privacy: _privacy != null,
     problem: problem,
   );
 
@@ -416,7 +430,12 @@ class SignIn {
     _page(
       q,
       200,
-      welcomePage(visit.token, server: _server, asksCode: _asksCode(person)),
+      welcomePage(
+        visit.token,
+        server: _server,
+        asksCode: _asksCode(person),
+        privacy: _privacy != null,
+      ),
     );
   }
 
@@ -436,6 +455,7 @@ class SignIn {
         visit.token,
         server: _server,
         asksCode: asksCode,
+        privacy: _privacy != null,
         problem: problem,
         code: form['code'] ?? '',
         public: public,
