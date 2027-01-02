@@ -16,6 +16,8 @@ class BoardLap {
     required this.from,
     required this.us,
     required this.at,
+    this.profile = false,
+    this.photo,
   });
 
   /// Whose session it is. [name] is the driver.
@@ -28,6 +30,11 @@ class BoardLap {
   final int us;
   final DateTime at;
 
+  /// Whether the user can open the profile of the driver, and which picture is
+  /// in it.
+  final bool profile;
+  final int? photo;
+
   String get key => '$person-$session-$from';
 
   Map<String, Object> toJson() => {
@@ -38,6 +45,8 @@ class BoardLap {
     'from': from,
     'us': us,
     'at': at.toUtc().toIso8601String(),
+    'profile': profile,
+    'photo': ?photo,
   };
 
   static BoardLap? parse(Object? j) {
@@ -61,6 +70,8 @@ class BoardLap {
         from: from,
         us: us,
         at: day,
+        profile: j['profile'] == true,
+        photo: j['photo'] is int ? j['photo'] as int : null,
       );
     }
     return null;

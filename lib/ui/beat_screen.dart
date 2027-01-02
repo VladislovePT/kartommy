@@ -143,7 +143,11 @@ class _BeatScreenState extends State<BeatScreen> {
             ),
             const SizedBox(width: 12),
             if (member != null)
-              Avatar(member.name, id: member.id)
+              Avatar(
+                member.name,
+                id: member.id,
+                photo: app.sync?.picture(member.id, member.photo),
+              )
             else
               const SizedBox(width: 40, child: Icon(Icons.bolt_rounded)),
           ],
@@ -163,7 +167,11 @@ class _BeatScreenState extends State<BeatScreen> {
     padding: const EdgeInsets.only(bottom: 10),
     child: Card(
       child: ListTile(
-        leading: Avatar(m.name, id: m.id),
+        leading: Avatar(
+          m.name,
+          id: m.id,
+          photo: app.sync?.picture(m.id, m.photo),
+        ),
         title: Text(nameOf(m)),
         subtitle: Text(
           m.shares ? 'Has no lap here yet' : 'Has not shared a lap here',

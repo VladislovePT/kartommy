@@ -361,7 +361,7 @@ with "Fastest laps".
   <tr>
     <td align="center" valign="top">
       <b>The top 20</b><br>
-      <img src="docs/screenshots/fastest_laps.png" width="230" alt="The fastest laps at Batalha with 390 cc karts in clear weather: Ana first and second, you third"><br>
+      <img src="docs/screenshots/fastest_laps.png" width="230" alt="The fastest laps at Batalha with 390 cc karts in clear weather: Ana first, with a picture, and Rui second"><br>
       Tap a lap to compare it with your best one on the map.
     </td>
   </tr>
@@ -450,6 +450,32 @@ server unless you type another address in the settings. To run your own, see
   that had the app before version 1.49 keeps the choice it had.
 - **Remove a friend** with the button at the top of their page. Both of you stop seeing each
   other's sessions and drives at once. What was downloaded stays.
+
+### Driver profile
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <b>Your own</b><br>
+      <img src="docs/screenshots/profile_edit.png" width="230" alt="The page with Ana's picture, name, a link to SWS and a name on Instagram"><br>
+      The button with the badge, at the top of the Friends tab.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <b>What friends see</b><br>
+      <img src="docs/screenshots/profile_friend.png" width="230" alt="Ana's page with picture, name, and buttons for SWS and Instagram"><br>
+      Press a friend in the Friends tab. The buttons open their pages.
+    </td>
+  </tr>
+</table>
+
+- **Name, picture, favourite track and links:** SWS, Racefacer, Instagram, Facebook, YouTube and TikTok, all
+  optional. For SWS and Racefacer paste the link of your page; for the others your name there
+  is enough. A link can only lead to the site it is for.
+- **Public at first:** everyone who uses the same server can open your profile, for example
+  by pressing your picture on a leaderboard or your name in an event. Turn "Public profile"
+  off and only your friends can. Your name stays in events and on leaderboards, and only
+  friends see the sessions you share and watch you live.
+- **The picture** is made small on your phone first, without where or when it was taken.
 
 ### Share and compare
 

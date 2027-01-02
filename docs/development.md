@@ -95,6 +95,9 @@ Press it before publishing an app that needs something new from the server. See 
   friends when each wants the other, and a request is half of that, so accepting one is a
   single write. The lists are in memory by person, and no request looks through all people.
   Only `/api/people` and live drives go by friends; an event goes by its team.
+- A driver profile (`server/lib/profile.dart`, `lib/sync/driver_profile.dart`) comes with the
+  list of friends. Its picture is fetched only when its revision changed. A new site for links
+  goes in both files; the server refuses links that lead elsewhere.
 - A new phone lets friends watch live. The app sends nothing when there are no friends, or
   when the server is from before there were requests, as that one shows a drive to everyone.
 - Leaderboards of published laps are not stored anywhere. A published session says where

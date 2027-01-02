@@ -55,10 +55,19 @@ String formatPlace(Track track, String? kart) => [track.name, ?kart].join(', ');
 
 /// The first letter of a name on a colour that stays the same for that person.
 class Avatar extends StatelessWidget {
-  const Avatar(this.name, {super.key, required this.id, this.size = 40});
+  const Avatar(
+    this.name, {
+    super.key,
+    required this.id,
+    this.size = 40,
+    this.photo,
+  });
 
   final String name, id;
   final double size;
+
+  /// Instead of the letter.
+  final ImageProvider? photo;
 
   static const _colors = [
     Color(0xFF3B6CB7),
@@ -79,12 +88,29 @@ class Avatar extends StatelessWidget {
         shape: BoxShape.circle,
         color: _colors[id.codeUnits.fold(0, (a, b) => a + b) % _colors.length],
       ),
-      child: Text(
-        name.characters.firstOrNull?.toUpperCase() ?? '?',
-        textScaler: TextScaler.noScaling,
-        style: TextStyle(fontSize: size * 0.42, fontWeight: FontWeight.w700),
-      ),
+      child: switch (photo) {
+        final photo? => ClipOval(
+          child: Image(
+            image: ResizeImage(
+              photo,
+              width: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+            ),
+            key: ValueKey(photo),
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => _letter,
+          ),
+        ),
+        null => _letter,
+      },
     ),
+  );
+
+  Widget get _letter => Text(
+    name.characters.firstOrNull?.toUpperCase() ?? '?',
+    textScaler: TextScaler.noScaling,
+    style: TextStyle(fontSize: size * 0.42, fontWeight: FontWeight.w700),
   );
 }
 

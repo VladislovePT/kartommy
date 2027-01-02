@@ -243,8 +243,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         SyncButton(sync),
                       if (_tab == _Tab.friends && canRename(app))
                         GlassIconButton(
-                          tooltip: 'Name friends see',
-                          onPressed: () => rename(context, app),
+                          tooltip: 'Your driver profile',
+                          onPressed: () => editProfile(context, app),
                           icon: Icons.badge_outlined,
                         ),
                       GlassIconButton(

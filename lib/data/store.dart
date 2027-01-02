@@ -259,6 +259,7 @@ class SessionInfo {
 ///   boards.json                leaderboards of published laps
 ///   boards/LAP.rbx             laps downloaded from them
 ///   friends/PERSON/ID.rbx      recordings downloaded from them
+///   faces/PERSON-REV.jpg       pictures of friends and of the user
 ///   sessions/ID/session.json   summary and track
 ///   sessions/ID/data.rbx       the messages from the RaceBox, unchanged
 class Store {
@@ -400,6 +401,27 @@ class Store {
 
   Future<List<Sample>> loadBoardLap(String key) => _read(boardLap(key));
 
+  Directory get _faces => Directory('${root.path}/faces');
+
+  /// The picture of a person, in that revision.
+  File face(String person, int rev) => File('${_faces.path}/$person-$rev.jpg');
+
+  Future<void> saveFace(String person, int rev, Stream<List<int>> bytes) =>
+      _receive(face(person, rev), bytes);
+
+  /// The names of the pictures that are on this phone.
+  Future<Set<String>> loadFaces() async => {
+    if (await _faces.exists())
+      await for (final file in _faces.list())
+        if (file is File && file.path.endsWith('.jpg'))
+          file.uri.pathSegments.last,
+  };
+
+  Future<void> deleteFace(String name) async {
+    final file = File('${_faces.path}/$name');
+    if (await file.exists()) await file.delete();
+  }
+
   File friendFile(String person, String session) =>
       File('${root.path}/friends/$person/$session.rbx');
 
@@ -462,8 +484,11 @@ class Store {
   Future<void> saveData(String id, Stream<List<int>> bytes) =>
       _receive(_data(id), bytes);
 
+  static int _received = 0;
+
   static Future<void> _receive(File file, Stream<List<int>> bytes) async {
-    final tmp = File('${file.path}.tmp');
+    // Two may come in at once, such as a picture that is sent and fetched.
+    final tmp = File('${file.path}.${_received++}.tmp');
     await file.parent.create(recursive: true);
     final sink = tmp.openWrite();
     try {

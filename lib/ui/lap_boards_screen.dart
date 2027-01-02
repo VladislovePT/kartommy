@@ -8,6 +8,7 @@ import '../core/lap_timer.dart';
 import '../core/track.dart';
 import '../core/weather.dart';
 import '../sync/lap_boards.dart';
+import 'driver_profile_screen.dart';
 import 'event_parts.dart';
 import 'kart_picker.dart';
 import 'lap_map_screen.dart';
@@ -104,7 +105,12 @@ class _LapBoardsScreenState extends State<LapBoardsScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([app, app.sync!.boards]),
+    listenable: Listenable.merge([
+      app,
+      app.sync,
+      app.sync!.boards,
+      app.sync!.friends,
+    ]),
     builder: (context, _) {
       final boards = app.sync!.boards.of(track.id) ?? const <LapBoard>[];
       final karts = app.kartsAt(track);
@@ -179,7 +185,8 @@ class _LapBoardsScreenState extends State<LapBoardsScreen> {
               const SizedBox(height: 14),
               const Text(
                 'To add your laps, open a session and turn on "Leaderboard". '
-                'Tap a lap to compare it with your best one.',
+                'Tap a lap to compare it with your best one, or a picture to see '
+                'who drove it.',
                 style: Kt.label,
               ),
             ],
@@ -189,14 +196,41 @@ class _LapBoardsScreenState extends State<LapBoardsScreen> {
     },
   );
 
+  /// The picture, which opens the profile.
+  Widget _driver(BoardLap lap) {
+    final avatar = Avatar(
+      lap.name,
+      // Someone else who drove gets a colour of their own.
+      id: lap.profile || lap.mine ? lap.person : lap.name,
+      size: 36,
+      photo: lap.profile ? app.sync?.picture(lap.person, lap.photo) : null,
+    );
+    return lap.profile
+        ? IconButton(
+            tooltip: 'Profile of ${lap.name}',
+            padding: const EdgeInsets.all(4),
+            onPressed: () => openDriver(context, app, lap.person, lap.name),
+            icon: avatar,
+          )
+        : SizedBox.square(dimension: 48, child: Center(child: avatar));
+  }
+
   Widget _lap(LapBoard board, BoardLap lap, int i) => ListTile(
-    leading: SizedBox(
-      width: 30,
-      child: Text(
-        '${i + 1}',
-        textAlign: TextAlign.center,
-        style: Kt.time(24, color: i == 0 ? Kt.best : Kt.muted),
-      ),
+    contentPadding: const EdgeInsets.only(left: 8, right: 16),
+    horizontalTitleGap: 8,
+    leading: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 30,
+          child: Text(
+            '${i + 1}',
+            textAlign: TextAlign.center,
+            style: Kt.time(24, color: i == 0 ? Kt.best : Kt.muted),
+          ),
+        ),
+        _driver(lap),
+      ],
     ),
     title: Text(
       lap.mine ? '${lap.name} (you)' : lap.name,

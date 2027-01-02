@@ -13,6 +13,7 @@ import 'beat_screen.dart';
 import 'sport_tab.dart';
 import 'device_screen.dart';
 import 'event_edit_screen.dart';
+import 'driver_profile_screen.dart';
 import 'event_parts.dart';
 import 'glass.dart';
 import 'live_drives.dart';
@@ -164,6 +165,15 @@ class _EventScreenState extends State<EventScreen> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
+            ListTile(
+              leading: const Icon(Icons.badge_outlined),
+              title: const Text('Driver profile'),
+              onTap: () => Navigator.pop(context, () async {
+                await openDriver(this.context, app, m.id, m.name);
+                return null;
+              }),
+            ),
+            const Divider(indent: 16, endIndent: 16),
             for (final role in Role.values)
               // In a normal race nobody drives first.
               if (e.kind == EventKind.endurance || role != Role.first)
@@ -391,7 +401,11 @@ class _EventScreenState extends State<EventScreen> {
             else
               Row(
                 children: [
-                  Avatar(beat.name, id: beat.id),
+                  Avatar(
+                    beat.name,
+                    id: beat.id,
+                    photo: app.sync?.picture(beat.id, beat.photo),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -438,7 +452,11 @@ class _EventScreenState extends State<EventScreen> {
         for (final (i, m) in e.members.indexed) ...[
           if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
           ListTile(
-            leading: Avatar(m.name, id: m.id),
+            leading: Avatar(
+              m.name,
+              id: m.id,
+              photo: app.sync?.picture(m.id, m.photo),
+            ),
             title: Text(nameOf(m)),
             subtitle: Text(
               m.id == e.captain

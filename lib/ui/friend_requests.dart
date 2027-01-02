@@ -5,6 +5,7 @@ import '../app_controller.dart';
 import '../sync/friends.dart';
 import '../sync/transfers.dart';
 import 'code_boxes.dart';
+import 'driver_profile_screen.dart';
 import 'event_parts.dart';
 import 'pages.dart';
 import 'theme.dart';
@@ -46,8 +47,8 @@ class _RequestTileState extends State<RequestTile> {
         children: [
           Row(
             children: [
-              Avatar(widget.person.name, id: widget.person.id),
-              const SizedBox(width: 12),
+              DriverButton(widget.app, widget.person.id, widget.person.name),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   '${widget.person.name} wants to be your friend',
@@ -281,8 +282,8 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
                   children: [
                     Row(
                       children: [
-                        Avatar(person.name, id: person.id),
-                        const SizedBox(width: 12),
+                        DriverButton(app, person.id, person.name),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             person.name,
