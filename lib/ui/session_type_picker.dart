@@ -14,7 +14,7 @@ class SessionTypeIcon extends StatelessWidget {
   Widget build(BuildContext context) => Icon(
     switch (type) {
       null => Icons.help_outline_rounded,
-      SessionType.practice => Icons.fitness_center_rounded,
+      SessionType.practice => Icons.school_rounded,
       SessionType.qualifying => Icons.timer_outlined,
       SessionType.sprint => Icons.sports_score_rounded,
       SessionType.stint => Icons.hourglass_bottom_rounded,

@@ -330,7 +330,7 @@ These tracks are included, with details, layout, numbered corners and satellite 
     <td align="center" valign="top">
       <b>Your sessions at a track</b><br>
       <img src="docs/screenshots/session_types.png" width="230" alt="Four sessions of Batalha, each with the icon of its kind: an endurance stint, a sprint race, a qualifying and practice"><br>
-      Hourglass: endurance stint. Flag: sprint race. Stopwatch: qualifying. Dumbbell: practice.
+      Hourglass: endurance stint. Flag: sprint race. Stopwatch: qualifying. Graduation cap: practice.
     </td>
   </tr>
 </table>
