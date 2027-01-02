@@ -89,7 +89,7 @@ out, stop the server, delete their folder and start it again: see [Your data](#y
 
 Everyone who signed in with Google keeps everything, and signs in once more on each phone.
 
-1. Update the server. Nothing changes yet.
+1. Update the server. The login does not change yet.
 2. Do steps 1 and 2 of the setup, for the ways to sign in that you want.
 3. On the server, as root. It asks for the settings and keeps those of Cloudflare Access:
 
